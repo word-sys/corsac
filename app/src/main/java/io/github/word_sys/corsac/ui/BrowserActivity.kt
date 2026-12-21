@@ -19,9 +19,12 @@ import io.github.word_sys.corsac.databinding.ViewCrashBannerBinding
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
+import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
+import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
+import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import java.util.UUID
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 
@@ -31,6 +34,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var permissionDelegate: SessionPermissionDelegate
     private lateinit var fullscreenManager: FullscreenManager
     private lateinit var toolbarPositionController: ToolbarPositionController
+    private lateinit var dynamicToolbarController: DynamicToolbarController
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
@@ -57,9 +61,20 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private val navigationListener = object : SessionNavigationDelegate.Listener {
+        override fun onLocationChanged(url: String, hasUserGesture: Boolean) {
+            dynamicToolbarController.onPageNavigation()
+        }
+
+        override fun onExternalUri(uri: String): Boolean =
+            ExternalAppIntentHandler.handleUri(this@BrowserActivity, uri) { fallbackUrl ->
+                activeSession.loadUrl(fallbackUrl)
+            }
+    }
+
     private val contentListener = object : SessionContentDelegate.Listener {
         override fun onFullScreen(fullScreen: Boolean) {
-            toolbarPositionController.setContentOffsetEnabled(!fullScreen)
+            dynamicToolbarController.setFullscreen(fullScreen)
             fullscreenManager.onFullScreenChanged(fullScreen)
         }
 
@@ -90,6 +105,13 @@ class BrowserActivity : AppCompatActivity() {
             contentContainer = binding.contentContainer,
         )
         toolbarPositionController.apply(ToolbarPosition.TOP)
+        dynamicToolbarController = DynamicToolbarController(
+            toolbar = binding.browserToolbar,
+            contentContainer = binding.contentContainer,
+            geckoView = binding.geckoView,
+            positionController = toolbarPositionController,
+        )
+        binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
         binding.browserToolbar.setTabCount(1)
         binding.browserToolbar.onReloadOrStopClicked = {
             if (activeSession.state.isLoading) {
@@ -103,7 +125,7 @@ class BrowserActivity : AppCompatActivity() {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (fullscreenManager.onBackPressed(activeSession.session)) {
-                        toolbarPositionController.setContentOffsetEnabled(true)
+                        dynamicToolbarController.setFullscreen(false)
                         return
                     }
                     if (activeSession.state.canGoBack) {
@@ -143,6 +165,7 @@ class BrowserActivity : AppCompatActivity() {
         setIntent(intent)
         val url = extractSupportedUrl(intent) ?: return
         hideCrashBanner()
+        dynamicToolbarController.onPageNavigation()
         activeSession.loadUrl(url)
     }
 
@@ -163,9 +186,12 @@ class BrowserActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         pendingFilePickerCallback = null
+        dynamicToolbarController.detach()
         fullscreenManager.detach()
         activeSession.onStateChanged = null
+        activeSession.navigationListener = null
         activeSession.contentListener = null
+        activeSession.session.scrollDelegate = null
         activeSession.setPromptActivity(null)
         activeSession.promptDelegate.filePickerLauncher = null
         activeSession.session.permissionDelegate = null
@@ -180,7 +206,9 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun attachSession(session: CorsacSession) {
         session.onStateChanged = { state -> binding.browserToolbar.render(state) }
+        session.navigationListener = navigationListener
         session.contentListener = contentListener
+        session.session.scrollDelegate = dynamicToolbarController
         session.setPromptActivity(this)
         session.promptDelegate.filePickerLauncher = ::launchFilePicker
         session.session.permissionDelegate = permissionDelegate
@@ -243,7 +271,9 @@ class BrowserActivity : AppCompatActivity() {
     private fun replaceCrashedSession() {
         hideCrashBanner()
         activeSession.onStateChanged = null
+        activeSession.navigationListener = null
         activeSession.contentListener = null
+        activeSession.session.scrollDelegate = null
         activeSession.setPromptActivity(null)
         activeSession.promptDelegate.filePickerLauncher = null
         activeSession.session.permissionDelegate = null
@@ -257,6 +287,13 @@ class BrowserActivity : AppCompatActivity() {
             contentContainer = binding.contentContainer,
         )
         toolbarPositionController.apply(ToolbarPosition.TOP)
+        dynamicToolbarController = DynamicToolbarController(
+            toolbar = binding.browserToolbar,
+            contentContainer = binding.contentContainer,
+            geckoView = binding.geckoView,
+            positionController = toolbarPositionController,
+        )
+        binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
         binding.browserToolbar.setTabCount(1)
         binding.browserToolbar.onReloadOrStopClicked = {
             if (activeSession.state.isLoading) {
@@ -270,7 +307,7 @@ class BrowserActivity : AppCompatActivity() {
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (fullscreenManager.onBackPressed(activeSession.session)) {
-                        toolbarPositionController.setContentOffsetEnabled(true)
+                        dynamicToolbarController.setFullscreen(false)
                         return
                     }
                     if (activeSession.state.canGoBack) {
@@ -297,7 +334,9 @@ class BrowserActivity : AppCompatActivity() {
         }
         hideCrashBanner()
         activeSession.onStateChanged = null
+        activeSession.navigationListener = null
         activeSession.contentListener = null
+        activeSession.session.scrollDelegate = null
         activeSession.setPromptActivity(null)
         activeSession.promptDelegate.filePickerLauncher = null
         activeSession.session.permissionDelegate = null
