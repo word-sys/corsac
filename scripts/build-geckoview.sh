@@ -55,3 +55,33 @@ cp "$REPO_ROOT/mozconfig" "$GECKO_DIR/mozconfig"
   fi
   ./mach gradle :geckoview:assembleRelease
 )
+
+AAR_OUT_DIR="$REPO_ROOT/upstream/obj-corsac-armv7/gradle/build/mobile/android/geckoview/outputs/aar"
+aar_src="$(find "$AAR_OUT_DIR" -maxdepth 1 -type f -name 'geckoview-*release*.aar' 2>/dev/null | sort | tail -n 1 || true)"
+if [[ -z "$aar_src" ]]; then
+  aar_src="$(find "$AAR_OUT_DIR" -maxdepth 1 -type f -name 'geckoview-*.aar' 2>/dev/null | sort | tail -n 1 || true)"
+fi
+if [[ -z "$aar_src" || ! -f "$aar_src" ]]; then
+  echo "No geckoview .aar found under $AAR_OUT_DIR" >&2
+  exit 1
+fi
+
+mkdir -p "$REPO_ROOT/app/libs"
+aar_dst="$REPO_ROOT/app/libs/$GECKOVIEW_AAR_NAME"
+cp "$aar_src" "$aar_dst"
+
+zip_entries="$(unzip -Z1 "$aar_dst")"
+if ! printf '%s\n' "$zip_entries" | grep -qx 'jni/armeabi-v7a/libxul.so'; then
+  echo "Missing jni/armeabi-v7a/libxul.so in $aar_dst" >&2
+  exit 1
+fi
+if printf '%s\n' "$zip_entries" | grep -qE '^jni/(arm64-v8a|x86|x86_64)/'; then
+  echo "Forbidden non-armeabi-v7a ABI detected in $aar_dst" >&2
+  exit 1
+fi
+
+aar_size="$(stat -c '%s' "$aar_dst")"
+aar_sha="$(sha256sum "$aar_dst" | awk '{print $1}')"
+echo "EXPORTED_AAR=$aar_dst"
+echo "AAR_SIZE_BYTES=$aar_size"
+echo "AAR_SHA256=$aar_sha"
