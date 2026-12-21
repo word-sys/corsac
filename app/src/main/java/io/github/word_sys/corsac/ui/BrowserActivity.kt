@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -30,7 +32,9 @@ import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import java.util.UUID
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
+import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.StorageController
 
 class BrowserActivity : AppCompatActivity() {
@@ -44,6 +48,8 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var overflowMenu: BrowserOverflowMenu
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
+    private var currentScrollY: Int = 0
+    private var allowSwipeToRefresh: Boolean = true
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
     private var onCloseFindInPage: (() -> Boolean)? = null
     private var onOpenFindInPage: (() -> Unit)? = null
@@ -71,8 +77,16 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    private val sessionScrollDelegate = object : GeckoSession.ScrollDelegate {
+        override fun onScrollChanged(session: GeckoSession, scrollX: Int, scrollY: Int) {
+            currentScrollY = scrollY
+            dynamicToolbarController.onScrollChanged(session, scrollX, scrollY)
+        }
+    }
+
     private val navigationListener = object : SessionNavigationDelegate.Listener {
         override fun onLocationChanged(url: String, hasUserGesture: Boolean) {
+            currentScrollY = 0
             dynamicToolbarController.onPageNavigation()
         }
 
@@ -84,6 +98,10 @@ class BrowserActivity : AppCompatActivity() {
 
     private val contentListener = object : SessionContentDelegate.Listener {
         override fun onFullScreen(fullScreen: Boolean) {
+            binding.swipeRefresh.isEnabled = !fullScreen
+            if (fullScreen) {
+                binding.swipeRefresh.isRefreshing = false
+            }
             dynamicToolbarController.setFullscreen(fullScreen)
             fullscreenManager.onFullScreenChanged(fullScreen)
         }
@@ -122,6 +140,7 @@ class BrowserActivity : AppCompatActivity() {
             positionController = toolbarPositionController,
         )
         binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
+        configureSwipeRefresh()
         awesomeScreenController = AwesomeScreenController(
             binding = binding.awesomeScreen,
             onNavigate = { url -> activeSession.loadUrl(url) },
@@ -189,6 +208,7 @@ class BrowserActivity : AppCompatActivity() {
         setIntent(intent)
         val url = extractSupportedUrl(intent) ?: return
         hideCrashBanner()
+        currentScrollY = 0
         dynamicToolbarController.onPageNavigation()
         activeSession.loadUrl(url)
     }
@@ -255,6 +275,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun handleBackNavigation(callback: OnBackPressedCallback) {
         if (fullscreenManager.onBackPressed(activeSession.session)) {
+            binding.swipeRefresh.isEnabled = true
             dynamicToolbarController.setFullscreen(false)
             return
         }
@@ -309,15 +330,49 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun attachSession(session: CorsacSession) {
-        session.onStateChanged = { state -> binding.browserToolbar.render(state) }
+        session.onStateChanged = { state ->
+            binding.browserToolbar.render(state)
+            if (!state.isLoading && binding.swipeRefresh.isRefreshing) {
+                binding.swipeRefresh.isRefreshing = false
+            }
+        }
         session.navigationListener = navigationListener
         session.contentListener = contentListener
-        session.session.scrollDelegate = dynamicToolbarController
+        session.session.scrollDelegate = sessionScrollDelegate
         session.setPromptActivity(this)
         session.promptDelegate.filePickerLauncher = ::launchFilePicker
         session.session.permissionDelegate = permissionDelegate
         binding.geckoView.setSession(session.session)
         binding.browserToolbar.render(session.state)
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun configureSwipeRefresh() {
+        binding.swipeRefresh.setColorSchemeResources(R.color.corsac_accent)
+        binding.swipeRefresh.setOnRefreshListener {
+            activeSession.reload()
+        }
+        binding.swipeRefresh.setOnChildScrollUpCallback { _, _ ->
+            currentScrollY > 0 || !allowSwipeToRefresh || fullscreenManager.isFullscreen
+        }
+        binding.geckoView.setOnTouchListener { _, event ->
+            if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                allowSwipeToRefresh = false
+                // Dispatch ACTION_DOWN once through onTouchEventForDetailResult to avoid double-handling.
+                binding.geckoView.onTouchEventForDetailResult(event).accept(
+                    { detail ->
+                        allowSwipeToRefresh = detail != null &&
+                            (detail.overscrollDirections() and PanZoomController.OVERSCROLL_FLAG_VERTICAL) != 0 &&
+                            (detail.scrollableDirections() and PanZoomController.SCROLLABLE_FLAG_TOP) == 0 &&
+                            detail.handledResult() != PanZoomController.INPUT_RESULT_HANDLED_CONTENT
+                    },
+                    null,
+                )
+                true
+            } else {
+                false
+            }
+        }
     }
 
     fun showSnackbar(message: CharSequence, duration: Int = Snackbar.LENGTH_SHORT) {
@@ -398,6 +453,7 @@ class BrowserActivity : AppCompatActivity() {
             positionController = toolbarPositionController,
         )
         binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
+        configureSwipeRefresh()
         awesomeScreenController = AwesomeScreenController(
             binding = binding.awesomeScreen,
             onNavigate = { url -> activeSession.loadUrl(url) },
