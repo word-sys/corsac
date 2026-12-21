@@ -6,3 +6,4 @@
 0003-set-ndk-android-api-23-target-triple.patch
 0004-guard-notification-channel-api26.patch
 0005-guard-autofill-framework-api26.patch
+0006-guard-foreground-service-and-audio-focus-api26.patch

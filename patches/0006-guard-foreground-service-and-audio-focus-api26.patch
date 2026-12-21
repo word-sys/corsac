@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 19:00:28 +0300
+Subject: [PATCH 6/6] guard foreground service and audio focus api26
+
+---
+ .../main/java/org/mozilla/geckoview/CrashHandler.java  | 10 ++++++++--
+ 1 file changed, 8 insertions(+), 2 deletions(-)
+
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/CrashHandler.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/CrashHandler.java
+index b953fb8838..15f24ff256 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/CrashHandler.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/CrashHandler.java
+@@ -393,7 +393,11 @@ public class CrashHandler implements Thread.UncaughtExceptionHandler {
+         if (remoteType != null) {
+           intent.putExtra(GeckoRuntime.EXTRA_CRASH_REMOTE_TYPE, remoteType);
+         }
+-        context.startForegroundService(intent);
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++          context.startForegroundService(intent);
++        } else {
++          context.startService(intent);
++        }
+         return true;
+       }
+ 
+@@ -401,7 +405,9 @@ public class CrashHandler implements Thread.UncaughtExceptionHandler {
+           new ArrayList<>(
+               Arrays.asList(
+                   "/system/bin/am",
+-                  "start-foreground-service",
++                  Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
++                      ? "start-foreground-service"
++                      : "startservice",
+                   "--user",
+                   /* USER_CURRENT_OR_SELF */ "-3",
+                   "-a",
