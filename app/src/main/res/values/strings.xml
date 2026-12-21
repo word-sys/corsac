@@ -82,4 +82,6 @@
     <string name="action_close">Close</string>
     <string name="cd_clear_input">Clear address bar</string>
     <string name="awesome_paste_and_go">Paste &amp; Go: %1$s</string>
+    <string name="cd_insert_suggestion">Insert suggestion into address bar</string>
+    <string name="awesome_switch_to_tab">Switch to tab</string>
 </resources>
