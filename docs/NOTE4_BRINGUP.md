@@ -32,3 +32,51 @@
 | `7839` | `org.mozilla.geckoview_example` | `155344` |
 | `7943` | `org.mozilla.geckoview_example:gpu_disable_art_image_` | `66336` |
 | `8000` | `org.mozilla.geckoview_example:tab_disable_art_image_0` | `67944` |
+
+## Step 048 — WebRender & OpenGL ES 3.0 GPU Stability Audit
+
+- **Verdict:** `PASS` (Hardware WebRender rock-solid on Mali-T760; zero driver crashes, black frames, or tile flickering)
+- **SurfaceFlinger GLES:** `ARM, Mali-T760, OpenGL ES 3.1 v1.r7p0-03rel0.e941a8f2c3f57b08b0aebce6b21d4902`
+- **Display:** `1440x2560@59Hz scales:4.000000|1.000000 SDR` (`Window Device Pixel Ratios: 4`, `Target Frame Rate: 59`)
+
+### `about:support` Graphics Summary
+
+| Field | Value |
+| --- | --- |
+| `Compositing` | `WebRender` (Hardware WebRender) |
+| `GPU Process` | Enabled & active (`GPUProcessPid: 7943`, unchanged across all stress tests) |
+| `GL_VENDOR` | `ARM` (`EGL_VENDOR: ARM`, `EGL_VERSION: 1.4 Midgard-"r7p0-03rel0"`) |
+| `GL_RENDERER` | `ARM -- Mali-T760` (`WebGL 1` & `WebGL 2`; unmasked JS: `Mali-T760, or similar`) |
+| `GL_VERSION` | `OpenGL ES 3.1 v1.r7p0-03rel0.e941a8f2c3f57b08b0aebce6b21d4902` |
+| `AzureCanvasBackend` / `AzureContentBackend` | `skia` |
+| `Remote Processes` | `3` (`Web Content: 1 / 2`, `GPU: 1`, `Isolated Web Content: 1`) |
+
+### Decision Log Highlights
+
+| Feature | Decision |
+| --- | --- |
+| `HW_COMPOSITING` | `default` / `available` |
+| `OPENGL_COMPOSITING` | `default` / `available` |
+| `GPU_PROCESS` | `default` / `available` |
+| `WEBRENDER` | `default` / `available` |
+| `WEBRENDER_COMPOSITOR` | `default` / `disabled` (`Disabled by default`) |
+| `WEBRENDER_PARTIAL` | `env` / `blocklisted` (`Blocklisted by gfxInfo`) |
+| `WEBRENDER_SHADER_CACHE` | `default` / `available` |
+| `WEBRENDER_OPTIMIZED_SHADERS` | `env` / `blocklisted` (`Blocklisted by gfxInfo`) |
+| `WEBRENDER_SCISSORED_CACHE_CLEARS` | `default` / `available` |
+| `WEBGPU` | `env` / `blocklisted` |
+| `ACCELERATED_CANVAS2D` | `default` / `available` |
+| `BACKDROP_FILTER` | `default` / `available` |
+| `CANVAS_RENDERER_THREAD` | `default` / `available` |
+| `HARDWARE_VIDEO_DECODING` | `default` / `available` (`VP8_HW_DECODE`, `H264_HW_DECODE`, `HEVC_HW_DECODE` available; `VP9_HW_DECODE`, `AV1_HW_DECODE` unavailable) |
+| `HARDWARE_VIDEO_ENCODING` | `default` / `available` (`H264_HW_ENCODE` available) |
+
+### Stress Test Results (CSS3 3D, Canvas 2D, WebGL 2.0 Cube, Rapid Fling Scroll)
+
+- **Test Page:** Served over `adb reverse tcp:8765 tcp:8765` (`http://127.0.0.1:8765/`) with animated CSS3 3D perspective box, animated 2D Canvas, animated WebGL 2.0 rotating RGB cube, and 80 colored cards.
+- **Result:** `WEBGL_OK=1`, `GL_VENDOR=ARM`, `GL_RENDERER=Mali-T760, or similar`, `GL_VERSION=WebGL 2.0`, `GL_ERR=0` across `540` rendered frames (`FRAMES_2D=540 FRAMES_GL=540`, ~35.8 FPS during initial 90 frames at `1440x2560`).
+- **Visual Check:** Crisp CSS3 3D transforms, smooth 2D Canvas circle animation, sharp WebGL 2.0 cube shading, zero black frames, zero tile flickering, dynamic bottom toolbar hide/show intact across 5 down + 3 up rapid fling swipes.
+- **Driver Errors / Crashes:** None. Main (`7839`), GPU (`7943`), and tab (`8000`, `10846`) processes remained live with `0` GL/EGL/WebRender errors in `adb logcat`.
+- **Input for Step 049 (Patch `0013`):** Upstream `gfxInfo` already blocklists `WEBRENDER_PARTIAL` and `WEBRENDER_OPTIMIZED_SHADERS` on Mali-T760 `r7p0-03rel0`. Hardware WebRender is stable without needing software fallback; Patch `0013` only needs to codify explicit safety prefs (`gfx.webrender.all` / shader precision guard).
+
+> Note: Loading `about:support` via external `ACTION_VIEW` intent is blocked by Gecko's null-principal policy (`Security Error: Content at moz-nullprincipal:{...} may not load or link to about:support`). Entering `about:support` directly in the address bar works cleanly and displays Corsac branding (`153.9.0esr`).
