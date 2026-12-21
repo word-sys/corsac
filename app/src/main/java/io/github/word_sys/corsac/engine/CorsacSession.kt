@@ -46,6 +46,10 @@ class CorsacSession(
     val isOpen: Boolean
         get() = session.isOpen
 
+    init {
+        session.progressDelegate = SessionProgressDelegate(::updateState)
+    }
+
     fun updateState(transform: (TabState) -> TabState) {
         val next = transform(state)
         state = next
