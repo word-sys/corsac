@@ -9,14 +9,14 @@ Subject: [PATCH 03/12] set ndk android api 23 target triple
  2 files changed, 24 insertions(+), 3 deletions(-)
 
 diff --git a/build/moz.configure/android-ndk.configure b/build/moz.configure/android-ndk.configure
-index 48e7cf6431..07f73dd668 100644
+index 48e7cf6431..78a8ed0f29 100644
 --- a/build/moz.configure/android-ndk.configure
 +++ b/build/moz.configure/android-ndk.configure
 @@ -65,6 +65,9 @@ def android_version(value, min_version):
      return version
  
  
-+set_config("ANDROID_VERSION", android_version)
++set_config("ANDROID_VERSION", depends_if(android_version)(lambda v: str(v)))
 +
 +
  @depends("--with-android-ndk", want_bootstrap)

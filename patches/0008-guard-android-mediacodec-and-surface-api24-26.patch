@@ -4,12 +4,48 @@ Date: Mon, 21 Dec 2026 19:07:37 +0300
 Subject: [PATCH 08/12] guard android mediacodec and surface api24 26
 
 ---
+ .../eme/mediadrm/MediaDrmRemoteCDMParent.cpp  |  16 ++-
  gfx/layers/AndroidHardwareBuffer.cpp          | 122 ++++++++++--------
+ media/ffvpx/libavcodec/mediacodec_wrapper.c   |   6 +-
  .../org/mozilla/gecko/media/CodecProxy.java   |   4 +-
  .../java/org/mozilla/gecko/media/Sample.java  |  32 +++--
  widget/android/nsWindow.cpp                   |  22 +++-
- 4 files changed, 112 insertions(+), 68 deletions(-)
+ 6 files changed, 129 insertions(+), 73 deletions(-)
 
+diff --git a/dom/media/eme/mediadrm/MediaDrmRemoteCDMParent.cpp b/dom/media/eme/mediadrm/MediaDrmRemoteCDMParent.cpp
+index 23c6914e78..f382731044 100644
+--- a/dom/media/eme/mediadrm/MediaDrmRemoteCDMParent.cpp
++++ b/dom/media/eme/mediadrm/MediaDrmRemoteCDMParent.cpp
+@@ -4,6 +4,7 @@
+ 
+ #include "MediaDrmRemoteCDMParent.h"
+ 
++#include <dlfcn.h>
+ #include <limits>
+ 
+ #include "mozilla/CheckedInt.h"
+@@ -891,10 +892,17 @@ already_AddRefed<MediaDrmCryptoInfo> MediaDrmRemoteCDMParent::CreateCryptoInfo(
+   }
+ 
+   if (mode == AMEDIACODECRYPTOINFO_MODE_AES_CBC) {
+-    cryptoinfo_pattern_t pattern = {};
+-    pattern.encryptBlocks = cryptoObj.mCryptByteBlock;
+-    pattern.skipBlocks = cryptoObj.mSkipByteBlock;
+-    AMediaCodecCryptoInfo_setPattern(cryptoInfo, &pattern);
++    // AMediaCodecCryptoInfo_setPattern was introduced in API 24.
++    using SetPatternFn =
++        void (*)(AMediaCodecCryptoInfo*, cryptoinfo_pattern_t*);
++    static SetPatternFn sSetPattern = reinterpret_cast<SetPatternFn>(
++        dlsym(RTLD_DEFAULT, "AMediaCodecCryptoInfo_setPattern"));
++    if (sSetPattern) {
++      cryptoinfo_pattern_t pattern = {};
++      pattern.encryptBlocks = cryptoObj.mCryptByteBlock;
++      pattern.skipBlocks = cryptoObj.mSkipByteBlock;
++      sSetPattern(cryptoInfo, &pattern);
++    }
+   }
+ 
+   return MakeAndAddRef<MediaDrmCryptoInfo>(cryptoInfo);
 diff --git a/gfx/layers/AndroidHardwareBuffer.cpp b/gfx/layers/AndroidHardwareBuffer.cpp
 index 2882384a05..2c9b8110d7 100644
 --- a/gfx/layers/AndroidHardwareBuffer.cpp
@@ -183,6 +219,23 @@ index 2882384a05..2c9b8110d7 100644
  }
  
  void AndroidHardwareBuffer::SetReleaseFence(UniqueFileHandle&& aFenceFd) {
+diff --git a/media/ffvpx/libavcodec/mediacodec_wrapper.c b/media/ffvpx/libavcodec/mediacodec_wrapper.c
+index 3eb94143d2..438fe60b84 100644
+--- a/media/ffvpx/libavcodec/mediacodec_wrapper.c
++++ b/media/ffvpx/libavcodec/mediacodec_wrapper.c
+@@ -2244,7 +2244,11 @@ static int mediacodec_ndk_setParameters(FFAMediaCodec *ctx,
+         return AVERROR(EINVAL);
+     }
+ 
+-    status = AMediaCodec_setParameters(codec->impl, format->impl);
++    if (__builtin_available(android 26, *)) {
++        status = AMediaCodec_setParameters(codec->impl, format->impl);
++    } else {
++        return AVERROR(ENOSYS);
++    }
+     if (status != AMEDIA_OK) {
+         av_log(codec, AV_LOG_ERROR, "setParameters failed, %d\n", status);
+         return AVERROR_EXTERNAL;
 diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/CodecProxy.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/CodecProxy.java
 index a58a56f53b..730607ac5b 100644
 --- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/CodecProxy.java

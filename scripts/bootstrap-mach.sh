@@ -32,9 +32,11 @@ fi
 export MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
 
 if command -v rustup >/dev/null 2>&1; then
-  if ! rustup target list --installed | grep -qx 'armv7-linux-androideabi'; then
-    rustup target add armv7-linux-androideabi
-  fi
+  for rust_target in armv7-linux-androideabi thumbv7neon-linux-androideabi; do
+    if ! rustup target list --installed | grep -qx "$rust_target"; then
+      rustup target add "$rust_target"
+    fi
+  done
 fi
 
 if [[ "$skip_mach" -eq 0 ]]; then
