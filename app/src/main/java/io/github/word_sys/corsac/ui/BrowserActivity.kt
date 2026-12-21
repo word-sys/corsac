@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.View
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -44,6 +45,9 @@ class BrowserActivity : AppCompatActivity() {
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
+    private var onCloseFindInPage: (() -> Boolean)? = null
+    private var onOpenFindInPage: (() -> Unit)? = null
+    private var onCloseChildTabToParent: (() -> Boolean)? = null
 
     private val filePickerLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -154,21 +158,7 @@ class BrowserActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (awesomeScreenController.isShowing) {
-                        awesomeScreenController.dismiss()
-                        return
-                    }
-                    if (fullscreenManager.onBackPressed(activeSession.session)) {
-                        dynamicToolbarController.setFullscreen(false)
-                        return
-                    }
-                    if (activeSession.state.canGoBack) {
-                        activeSession.goBack()
-                        return
-                    }
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                    isEnabled = true
+                    handleBackNavigation(this)
                 }
             },
         )
@@ -216,6 +206,85 @@ class BrowserActivity : AppCompatActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         fullscreenManager.onWindowFocusChanged(hasFocus)
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action == KeyEvent.ACTION_DOWN) {
+            if (event.isCtrlPressed) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_L -> {
+                        awesomeScreenController.show(activeSession.state.url)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_T -> {
+                        openUrlInSession(DEFAULT_HOME_URL, isPrivate = false)
+                        return true
+                    }
+                    KeyEvent.KEYCODE_W -> {
+                        replaceCrashedSession()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_F -> {
+                        onOpenFindInPage?.invoke()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_R -> {
+                        activeSession.reload(bypassCache = event.isShiftPressed)
+                        return true
+                    }
+                }
+            } else if (event.isAltPressed) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> {
+                        if (activeSession.state.canGoBack) {
+                            activeSession.goBack()
+                        }
+                        return true
+                    }
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                        if (activeSession.state.canGoForward) {
+                            activeSession.goForward()
+                        }
+                        return true
+                    }
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun handleBackNavigation(callback: OnBackPressedCallback) {
+        if (fullscreenManager.onBackPressed(activeSession.session)) {
+            dynamicToolbarController.setFullscreen(false)
+            return
+        }
+        if (onCloseFindInPage?.invoke() == true) {
+            return
+        }
+        if (awesomeScreenController.isShowing) {
+            awesomeScreenController.dismiss()
+            return
+        }
+        if (overflowMenu.isShowing) {
+            overflowMenu.dismiss()
+            return
+        }
+        if (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStack()
+            return
+        }
+        if (activeSession.state.canGoBack) {
+            activeSession.goBack()
+            return
+        }
+        if (onCloseChildTabToParent?.invoke() == true) {
+            return
+        }
+        if (!moveTaskToBack(true)) {
+            callback.isEnabled = false
+            onBackPressedDispatcher.onBackPressed()
+            callback.isEnabled = true
+        }
     }
 
     override fun onDestroy() {
@@ -365,21 +434,7 @@ class BrowserActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
-                    if (awesomeScreenController.isShowing) {
-                        awesomeScreenController.dismiss()
-                        return
-                    }
-                    if (fullscreenManager.onBackPressed(activeSession.session)) {
-                        dynamicToolbarController.setFullscreen(false)
-                        return
-                    }
-                    if (activeSession.state.canGoBack) {
-                        activeSession.goBack()
-                        return
-                    }
-                    isEnabled = false
-                    onBackPressedDispatcher.onBackPressed()
-                    isEnabled = true
+                    handleBackNavigation(this)
                 }
             },
         )
