@@ -13,3 +13,4 @@
 0010-audit-and-shim-bionic-api24-26-cpp-symbols.patch
 0011-audit-and-shim-rust-crates-api23.patch
 0012-corsac-unofficial-branding-and-geckoview-prefs.patch
+0013-note4-gpu-webrender-compatibility.patch

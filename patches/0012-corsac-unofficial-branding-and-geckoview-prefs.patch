@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Corsac Patch <corsac@local>
 Date: Mon, 21 Dec 2026 19:20:32 +0300
-Subject: [PATCH 12/12] corsac unofficial branding and geckoview prefs
+Subject: [PATCH 12/13] corsac unofficial branding and geckoview prefs
 
 ---
  mobile/android/app/geckoview-prefs.js           | 17 +++++++++++++++--

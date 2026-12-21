@@ -12,8 +12,8 @@
 | Primary ABI | `armeabi-v7a` |
 | Build Fingerprint | `samsung/treltexx/trelte:6.0.1/MMB29K/N910CXXS2DRI2:user/release-keys` |
 | Engine Base | `esr153` (`FIREFOX_153_9_0esr_RELEASE`, `ddb95fa1bb32e33d7ed8c6b615d83b0fb18eadd1`) |
-| `geckoview-corsac-armv7.aar` SHA-256 | `11571f5cd2db3bb308afe09076555df2c5612982098e69b9c40c9f886f222872` |
-| `geckoview_example-debug.apk` SHA-256 | `4ca00e39e5393d49f5228a166461f825c2aa9c879681db188f5ca322d0feb2b5` |
+| `geckoview-corsac-armv7.aar` SHA-256 | `25175e4c40782a3e3108137c7491712dfb6166a416e4e5163e6d93bafd3fe8d6` |
+| `geckoview_example-debug.apk` SHA-256 | `437026fbd16ac852d47e14c40f3b1668b3631b176a2b9b997b23ce5cbc1beedc` |
 
 ## Step 047 — Cold Start & Dynamic Linker Verification
 
@@ -80,3 +80,21 @@
 - **Input for Step 049 (Patch `0013`):** Upstream `gfxInfo` already blocklists `WEBRENDER_PARTIAL` and `WEBRENDER_OPTIMIZED_SHADERS` on Mali-T760 `r7p0-03rel0`. Hardware WebRender is stable without needing software fallback; Patch `0013` only needs to codify explicit safety prefs (`gfx.webrender.all` / shader precision guard).
 
 > Note: Loading `about:support` via external `ACTION_VIEW` intent is blocked by Gecko's null-principal policy (`Security Error: Content at moz-nullprincipal:{...} may not load or link to about:support`). Entering `about:support` directly in the address bar works cleanly and displays Corsac branding (`153.9.0esr`).
+
+## Step 049 — Patch 0013: Note 4 GPU WebRender Compatibility
+
+- **Verdict:** `PASS` (Hardware WebRender compatibility prefs codified and verified live on `SM-N910C`)
+- **Patch:** `patches/0013-note4-gpu-webrender-compatibility.patch` (`patches/series` now contains `13` patches; `apply-patches.sh --check` OK)
+- **Target File:** `mobile/android/app/geckoview-prefs.js`
+  - `gfx.webrender.all = true`
+  - `gfx.webrender.use-optimized-shaders = false`
+  - `gfx.webrender.max-partial-present-rects = 0`
+  - `gfx.webrender.allow-partial-present-buffer-age = false`
+  - `gfx.webrender.program-binary-disk = true`
+- **Artifacts:**
+  - `app/libs/geckoview-corsac-armv7.aar`: `78,396,436` bytes, SHA-256 `25175e4c40782a3e3108137c7491712dfb6166a416e4e5163e6d93bafd3fe8d6` (`audit-aar: PASS`, verified inside `omni.ja` `defaults/pref/armeabi-v7a/geckoview-prefs.js`)
+  - `geckoview_example-debug.apk`: `165,490,519` bytes, SHA-256 `437026fbd16ac852d47e14c40f3b1668b3631b176a2b9b997b23ce5cbc1beedc` (verified inside `omni.ja`)
+- **Note 4 Re-verification:**
+  - `device-smoke-test.sh`: `PASS` (`ThisTime: 608 ms`, `TotalTime: 608 ms`, `0` fatal signatures).
+  - Live PIDs: `16186` (main), `16337` (GPU), `16395` (`:tab_disable_art_image_9`).
+  - `about:support` Decision Log: `Compositing: WebRender`, `GPUProcessPid: 16337`, `WEBRENDER: user / force_enabled (Force enabled by pref)`, `WEBRENDER_PARTIAL: default / disabled (User disabled via pref)`, `WEBRENDER_OPTIMIZED_SHADERS: user / disabled (User disabled via pref)`, `WEBRENDER_SHADER_CACHE: default / available`.
