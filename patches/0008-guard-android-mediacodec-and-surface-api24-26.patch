@@ -1,0 +1,313 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 19:07:37 +0300
+Subject: [PATCH 8/8] guard android mediacodec and surface api24 26
+
+---
+ gfx/layers/AndroidHardwareBuffer.cpp          | 122 ++++++++++--------
+ .../org/mozilla/gecko/media/CodecProxy.java   |   4 +-
+ .../java/org/mozilla/gecko/media/Sample.java  |  32 +++--
+ widget/android/nsWindow.cpp                   |  22 +++-
+ 4 files changed, 112 insertions(+), 68 deletions(-)
+
+diff --git a/gfx/layers/AndroidHardwareBuffer.cpp b/gfx/layers/AndroidHardwareBuffer.cpp
+index 2882384a05..2c9b8110d7 100644
+--- a/gfx/layers/AndroidHardwareBuffer.cpp
++++ b/gfx/layers/AndroidHardwareBuffer.cpp
+@@ -77,14 +77,17 @@ already_AddRefed<AndroidHardwareBuffer> AndroidHardwareBuffer::Create(
+   desc.format = ToAHardwareBuffer_Format(aFormat);
+ 
+   AHardwareBuffer* nativeBuffer = nullptr;
+-  AHardwareBuffer_allocate(&desc, &nativeBuffer);
+-  if (!nativeBuffer) {
++  AHardwareBuffer_Desc bufferInfo = {};
++  if (__builtin_available(android 26, *)) {
++    AHardwareBuffer_allocate(&desc, &nativeBuffer);
++    if (!nativeBuffer) {
++      return nullptr;
++    }
++    AHardwareBuffer_describe(nativeBuffer, &bufferInfo);
++  } else {
+     return nullptr;
+   }
+ 
+-  AHardwareBuffer_Desc bufferInfo = {};
+-  AHardwareBuffer_describe(nativeBuffer, &bufferInfo);
+-
+   RefPtr<AndroidHardwareBuffer> buffer = new AndroidHardwareBuffer(
+       nativeBuffer, aSize, bufferInfo.stride, aFormat);
+   if (auto* manager = AndroidHardwareBufferManager::Get()) {
+@@ -105,12 +108,14 @@ AndroidHardwareBuffer::AndroidHardwareBuffer(AHardwareBuffer* aNativeBuffer,
+       mIsRegistered(false) {
+   MOZ_ASSERT(mNativeBuffer);
+ #ifdef DEBUG
+-  AHardwareBuffer_Desc bufferInfo = {};
+-  AHardwareBuffer_describe(mNativeBuffer, &bufferInfo);
+-  MOZ_ASSERT(mSize.width == (int32_t)bufferInfo.width);
+-  MOZ_ASSERT(mSize.height == (int32_t)bufferInfo.height);
+-  MOZ_ASSERT(mStride == bufferInfo.stride);
+-  MOZ_ASSERT(ToAHardwareBuffer_Format(mFormat) == bufferInfo.format);
++  if (__builtin_available(android 26, *)) {
++    AHardwareBuffer_Desc bufferInfo = {};
++    AHardwareBuffer_describe(mNativeBuffer, &bufferInfo);
++    MOZ_ASSERT(mSize.width == (int32_t)bufferInfo.width);
++    MOZ_ASSERT(mSize.height == (int32_t)bufferInfo.height);
++    MOZ_ASSERT(mStride == bufferInfo.stride);
++    MOZ_ASSERT(ToAHardwareBuffer_Format(mFormat) == bufferInfo.format);
++  }
+ #endif
+ }
+ 
+@@ -118,7 +123,9 @@ AndroidHardwareBuffer::~AndroidHardwareBuffer() {
+   if (mIsRegistered) {
+     AndroidHardwareBufferManager::Get()->Unregister(this);
+   }
+-  AHardwareBuffer_release(mNativeBuffer);
++  if (__builtin_available(android 26, *)) {
++    AHardwareBuffer_release(mNativeBuffer);
++  }
+ }
+ 
+ UniqueFileHandle AndroidHardwareBuffer::SerializeToFileDescriptor() const {
+@@ -131,11 +138,15 @@ UniqueFileHandle AndroidHardwareBuffer::SerializeToFileDescriptor() const {
+ 
+   UniqueFileHandle readerFd(fd[0]);
+   UniqueFileHandle writerFd(fd[1]);
+-  const int ret =
+-      AHardwareBuffer_sendHandleToUnixSocket(mNativeBuffer, writerFd.get());
+-  if (ret < 0) {
+-    gfxCriticalNote << "AndroidHardwareBuffer::SerializeToFileDescriptor: "
+-                       "sendHandleToUnixSocket failed";
++  if (__builtin_available(android 26, *)) {
++    const int ret =
++        AHardwareBuffer_sendHandleToUnixSocket(mNativeBuffer, writerFd.get());
++    if (ret < 0) {
++      gfxCriticalNote << "AndroidHardwareBuffer::SerializeToFileDescriptor: "
++                         "sendHandleToUnixSocket failed";
++      return UniqueFileHandle();
++    }
++  } else {
+     return UniqueFileHandle();
+   }
+ 
+@@ -151,49 +162,58 @@ AndroidHardwareBuffer::DeserializeFromFileDescriptor(UniqueFileHandle&& aFd) {
+     return nullptr;
+   }
+ 
+-  AHardwareBuffer* nativeBuffer = nullptr;
+-  int ret = AHardwareBuffer_recvHandleFromUnixSocket(aFd.get(), &nativeBuffer);
+-  if (ret < 0) {
+-    gfxCriticalNote << "AndroidHardwareBuffer::DeserializeFromFileDescriptor: "
+-                       "recvHandleFromUnixSocket failed";
+-    return nullptr;
+-  }
+-
+-  AHardwareBuffer_Desc desc = {};
+-  AHardwareBuffer_describe(nativeBuffer, &desc);
+-
+-  const auto format = ToSurfaceFormat(desc.format);
+-  if (!format) {
+-    gfxCriticalNote << "AndroidHardwareBuffer::DeserializeFromFileDescriptor: "
+-                       "Unrecognized AHARDWAREBUFFER_FORMAT";
+-    AHardwareBuffer_release(nativeBuffer);
+-    return nullptr;
++  if (__builtin_available(android 26, *)) {
++    AHardwareBuffer* nativeBuffer = nullptr;
++    int ret = AHardwareBuffer_recvHandleFromUnixSocket(aFd.get(), &nativeBuffer);
++    if (ret < 0) {
++      gfxCriticalNote << "AndroidHardwareBuffer::DeserializeFromFileDescriptor: "
++                         "recvHandleFromUnixSocket failed";
++      return nullptr;
++    }
++
++    AHardwareBuffer_Desc desc = {};
++    AHardwareBuffer_describe(nativeBuffer, &desc);
++
++    const auto format = ToSurfaceFormat(desc.format);
++    if (!format) {
++      gfxCriticalNote << "AndroidHardwareBuffer::DeserializeFromFileDescriptor: "
++                         "Unrecognized AHARDWAREBUFFER_FORMAT";
++      AHardwareBuffer_release(nativeBuffer);
++      return nullptr;
++    }
++
++    RefPtr<AndroidHardwareBuffer> buffer = new AndroidHardwareBuffer(
++        nativeBuffer, gfx::IntSize(desc.width, desc.height), desc.stride,
++        *format);
++
++    return buffer.forget();
+   }
+-
+-  RefPtr<AndroidHardwareBuffer> buffer = new AndroidHardwareBuffer(
+-      nativeBuffer, gfx::IntSize(desc.width, desc.height), desc.stride,
+-      *format);
+-
+-  return buffer.forget();
++  return nullptr;
+ }
+ 
+ int AndroidHardwareBuffer::Lock(uint64_t aUsage, const ARect* aRect,
+                                 void** aOutVirtualAddress) {
+-  UniqueFileHandle fd = GetAndResetReleaseFence();
+-  return AHardwareBuffer_lock(mNativeBuffer, aUsage, fd.get(), aRect,
+-                              aOutVirtualAddress);
++  if (__builtin_available(android 26, *)) {
++    UniqueFileHandle fd = GetAndResetReleaseFence();
++    return AHardwareBuffer_lock(mNativeBuffer, aUsage, fd.get(), aRect,
++                                aOutVirtualAddress);
++  }
++  return -1;
+ }
+ 
+ int AndroidHardwareBuffer::Unlock() {
+-  int rawFd = -1;
+-  // XXX All tested recent Android devices did not return valid fence.
+-  int ret = AHardwareBuffer_unlock(mNativeBuffer, &rawFd);
+-  if (ret != 0) {
+-    return ret;
++  if (__builtin_available(android 26, *)) {
++    int rawFd = -1;
++    // XXX All tested recent Android devices did not return valid fence.
++    int ret = AHardwareBuffer_unlock(mNativeBuffer, &rawFd);
++    if (ret != 0) {
++      return ret;
++    }
++
++    SetAcquireFence(UniqueFileHandle(rawFd));
++    return 0;
+   }
+-
+-  SetAcquireFence(UniqueFileHandle(rawFd));
+-  return 0;
++  return -1;
+ }
+ 
+ void AndroidHardwareBuffer::SetReleaseFence(UniqueFileHandle&& aFenceFd) {
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/CodecProxy.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/CodecProxy.java
+index a58a56f53b..730607ac5b 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/CodecProxy.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/CodecProxy.java
+@@ -8,6 +8,7 @@ import android.media.MediaCodec;
+ import android.media.MediaCodec.BufferInfo;
+ import android.media.MediaCodec.CryptoInfo;
+ import android.media.MediaFormat;
++import android.os.Build;
+ import android.os.DeadObjectException;
+ import android.os.RemoteException;
+ import android.util.Log;
+@@ -488,7 +489,8 @@ public final class CodecProxy {
+   @WrapForJNI
+   public static boolean setCryptoPatternIfNeeded(
+       final CryptoInfo info, final int blocksToEncrypt, final int blocksToSkip) {
+-    if (blocksToEncrypt > 0 || blocksToSkip > 0) {
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
++        && (blocksToEncrypt > 0 || blocksToSkip > 0)) {
+       info.setPattern(new CryptoInfo.Pattern(blocksToEncrypt, blocksToSkip));
+       return true;
+     }
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/Sample.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/Sample.java
+index 1c2de33733..3e1dcd89b1 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/Sample.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/Sample.java
+@@ -71,7 +71,9 @@ public final class Sample implements Parcelable {
+ 
+     final int numEncryptBlocks = in.readInt();
+     final int numSkipBlocks = in.readInt();
+-    cryptoInfo.setPattern(new CryptoInfo.Pattern(numEncryptBlocks, numSkipBlocks));
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++      cryptoInfo.setPattern(new CryptoInfo.Pattern(numEncryptBlocks, numSkipBlocks));
++    }
+   }
+ 
+   public Sample set(final BufferInfo info, final CryptoInfo cryptoInfo) {
+@@ -108,11 +110,13 @@ public final class Sample implements Parcelable {
+       // synthesize it by creating a subsample as big as the sample itself.
+       cryptoInfo.set(1, new int[] {0}, new int[] {info.size}, crypto.key, crypto.iv, crypto.mode);
+     }
+-    final CryptoInfo.Pattern pattern = getCryptoPatternCompat(crypto);
+-    if (pattern == null) {
+-      return;
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++      final CryptoInfo.Pattern pattern = getCryptoPatternCompat(crypto);
++      if (pattern == null) {
++        return;
++      }
++      cryptoInfo.setPattern(pattern);
+     }
+-    cryptoInfo.setPattern(pattern);
+   }
+ 
+   @WrapForJNI
+@@ -205,12 +209,17 @@ public final class Sample implements Parcelable {
+       dest.writeIntArray(cryptoInfo.numBytesOfClearData);
+       dest.writeIntArray(cryptoInfo.numBytesOfEncryptedData);
+       dest.writeInt(cryptoInfo.numSubSamples);
+-      final CryptoInfo.Pattern pattern = getCryptoPatternCompat(cryptoInfo);
+-      if (pattern != null) {
+-        dest.writeInt(pattern.getEncryptBlocks());
+-        dest.writeInt(pattern.getSkipBlocks());
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++        final CryptoInfo.Pattern pattern = getCryptoPatternCompat(cryptoInfo);
++        if (pattern != null) {
++          dest.writeInt(pattern.getEncryptBlocks());
++          dest.writeInt(pattern.getSkipBlocks());
++        } else {
++          // Couldn't get pattern - write default values
++          dest.writeInt(0);
++          dest.writeInt(0);
++        }
+       } else {
+-        // Couldn't get pattern - write default values
+         dest.writeInt(0);
+         dest.writeInt(0);
+       }
+@@ -261,6 +270,9 @@ public final class Sample implements Parcelable {
+ 
+   @SuppressLint("DiscouragedPrivateApi")
+   public static CryptoInfo.Pattern getCryptoPatternCompat(final CryptoInfo cryptoInfo) {
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
++      return null;
++    }
+     // getPattern() added in API 31:
+     // https://developer.android.com/reference/android/media/MediaCodec.CryptoInfo#getPattern()
+     if (Build.VERSION.SDK_INT >= 31) {
+diff --git a/widget/android/nsWindow.cpp b/widget/android/nsWindow.cpp
+index ebdd593b4c..ca932f9ea5 100644
+--- a/widget/android/nsWindow.cpp
++++ b/widget/android/nsWindow.cpp
+@@ -1760,11 +1760,19 @@ class LayerViewSupport final
+     MOZ_RELEASE_ASSERT(aHardwareBuffer->mFormat == SurfaceFormat::R8G8B8A8);
+ 
+     UniqueFileHandle acquireFence = aHardwareBuffer->GetAndResetAcquireFence();
+-    uint8_t* srcBuf;
+-    res = AHardwareBuffer_lock(aHardwareBuffer->GetNativeBuffer(),
+-                               AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN,
+-                               acquireFence.release(), nullptr,
+-                               reinterpret_cast<void**>(&srcBuf));
++    uint8_t* srcBuf = nullptr;
++    if (__builtin_available(android 26, *)) {
++      res = AHardwareBuffer_lock(aHardwareBuffer->GetNativeBuffer(),
++                                 AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN,
++                                 acquireFence.release(), nullptr,
++                                 reinterpret_cast<void**>(&srcBuf));
++    } else {
++      result->CompleteExceptionally(
++          java::sdk::IllegalStateException::New(
++              "HardwareBuffer capture requires Android 8+")
++              .Cast<jni::Throwable>());
++      return;
++    }
+     if (res < 0) {
+       result->CompleteExceptionally(
+           java::sdk::IllegalStateException::New(
+@@ -1773,7 +1781,9 @@ class LayerViewSupport final
+       return;
+     }
+     auto hardwareBufferUnlock = MakeScopeExit([&]() {
+-      AHardwareBuffer_unlock(aHardwareBuffer->GetNativeBuffer(), nullptr);
++      if (__builtin_available(android 26, *)) {
++        AHardwareBuffer_unlock(aHardwareBuffer->GetNativeBuffer(), nullptr);
++      }
+     });
+ 
+     uint8_t* destBuf;
