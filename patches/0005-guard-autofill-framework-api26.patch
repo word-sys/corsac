@@ -5,8 +5,8 @@ Subject: [PATCH 05/12] guard autofill framework api26
 
 ---
  .../java/org/mozilla/geckoview/Autofill.java  |  7 +++++++
- .../java/org/mozilla/geckoview/GeckoView.java | 19 ++++++++++++++-----
- 2 files changed, 21 insertions(+), 5 deletions(-)
+ .../java/org/mozilla/geckoview/GeckoView.java | 21 ++++++++++++++-----
+ 2 files changed, 23 insertions(+), 5 deletions(-)
 
 diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/Autofill.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/Autofill.java
 index ec667d8c31..36df397755 100644
@@ -41,10 +41,18 @@ index ec667d8c31..36df397755 100644
        if (DEBUG) {
          Log.d(LOGTAG, "fillViewStructure");
 diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoView.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoView.java
-index 6f296b0126..c5c88a8f74 100644
+index 6f296b0126..9388836d30 100644
 --- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoView.java
 +++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoView.java
-@@ -336,7 +336,9 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+@@ -52,6 +52,7 @@ import androidx.annotation.AnyThread;
+ import androidx.annotation.IntDef;
+ import androidx.annotation.NonNull;
+ import androidx.annotation.Nullable;
++import androidx.annotation.RequiresApi;
+ import androidx.annotation.UiThread;
+ import androidx.core.view.ViewCompat;
+ import androidx.core.view.WindowInsetsCompat;
+@@ -336,7 +337,9 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
        mSelectionActionDelegate = new BasicSelectionActionDelegate(activity);
      }
  
@@ -55,7 +63,7 @@ index 6f296b0126..c5c88a8f74 100644
      mPrintDelegate = new GeckoViewPrintDelegate();
    }
  
-@@ -509,7 +511,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+@@ -509,7 +512,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
        mSession.setSelectionActionDelegate(null);
      }
  
@@ -64,7 +72,7 @@ index 6f296b0126..c5c88a8f74 100644
        mSession.setAutofillDelegate(null);
      }
  
-@@ -615,7 +617,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+@@ -615,7 +618,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
        session.setSelectionActionDelegate(mSelectionActionDelegate);
      }
  
@@ -73,7 +81,7 @@ index 6f296b0126..c5c88a8f74 100644
        session.setAutofillDelegate(mAutofillDelegate);
      }
  
-@@ -995,7 +997,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+@@ -995,7 +998,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
  
    @Override
    public void onProvideAutofillVirtualStructure(final ViewStructure structure, final int flags) {
@@ -82,7 +90,7 @@ index 6f296b0126..c5c88a8f74 100644
        return;
      }
  
-@@ -1008,6 +1010,9 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+@@ -1008,6 +1011,9 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
  
    @Override
    public void autofill(@NonNull final SparseArray<AutofillValue> values) {
@@ -92,7 +100,7 @@ index 6f296b0126..c5c88a8f74 100644
      // Note: we can't use mSession.getAutofillSession() because the app might have swapped
      // the session under us between the onProvideAutofillVirtualStructure and this call
      // so mSession could refer to a different session or we might not have a session at all.
-@@ -1058,7 +1063,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+@@ -1058,7 +1064,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
    public void setAutofillEnabled(final boolean enabled) {
      mAutofillEnabled = enabled;
  
@@ -101,7 +109,13 @@ index 6f296b0126..c5c88a8f74 100644
        if (!enabled && mSession.getAutofillDelegate() == mAutofillDelegate) {
          mSession.setAutofillDelegate(null);
        } else if (enabled) {
-@@ -1079,6 +1084,10 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+@@ -1074,11 +1080,16 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+     return mAutofillEnabled;
+   }
+ 
++  @RequiresApi(Build.VERSION_CODES.O)
+   private class AndroidAutofillDelegate implements Autofill.Delegate {
+     AutofillManager mAutofillManager;
      boolean mDisabled = false;
  
      private void ensureAutofillManager() {

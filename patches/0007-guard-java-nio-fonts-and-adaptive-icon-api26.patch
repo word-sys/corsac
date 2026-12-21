@@ -4,15 +4,46 @@ Date: Mon, 21 Dec 2026 19:04:25 +0300
 Subject: [PATCH 07/12] guard java nio fonts and adaptive icon api26
 
 ---
- .../main/java/org/mozilla/gecko/GeckoAppShell.java   | 10 ++++++++++
- .../java/org/mozilla/gecko/GeckoDragAndDrop.java     | 12 ++++++++++--
- .../org/mozilla/geckoview/GeckoRuntimeSettings.java  |  3 +++
- .../java/org/mozilla/geckoview/GeckoSession.java     |  5 ++++-
- .../mozilla/geckoview_example/GeckoViewActivity.java |  4 +++-
- 5 files changed, 30 insertions(+), 4 deletions(-)
+ .../java/org/mozilla/gecko/Clipboard.java     |  5 +++-
+ .../java/org/mozilla/gecko/GeckoAppShell.java | 19 ++++++++++--
+ .../org/mozilla/gecko/GeckoDragAndDrop.java   | 12 ++++++--
+ .../gecko/crashhelper/CrashHelper.java        |  5 +++-
+ .../org/mozilla/gecko/util/WebAuthnUtils.java |  3 +-
+ .../geckoview/GeckoInputConnection.java       |  4 +++
+ .../geckoview/GeckoPreferenceController.java  | 13 ++++----
+ .../geckoview/GeckoRuntimeSettings.java       | 18 ++++++-----
+ .../org/mozilla/geckoview/GeckoSession.java   | 21 ++++++++-----
+ .../geckoview/IPProtectionController.java     |  7 +++--
+ .../geckoview/SessionAccessibility.java       |  5 +++-
+ .../org/mozilla/geckoview/WebExtension.java   | 30 ++++++++++---------
+ .../geckoview_example/GeckoViewActivity.java  |  4 ++-
+ 13 files changed, 101 insertions(+), 45 deletions(-)
 
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/Clipboard.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/Clipboard.java
+index f97cb942cf..0bb467f837 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/Clipboard.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/Clipboard.java
+@@ -170,7 +170,7 @@ public final class Clipboard {
+     // which is a subclass of android.text.ClipboardManager.
+     final ClipboardManager cm =
+         (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
+-    if (isPrivateData) {
++    if (isPrivateData && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+       final PersistableBundle extras = new PersistableBundle();
+       extras.putBoolean("android.content.extra.IS_SENSITIVE", true);
+       clipData.getDescription().setExtras(extras);
+@@ -296,6 +296,9 @@ public final class Clipboard {
+     if (description == null) {
+       return 0;
+     }
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
++      return 0;
++    }
+     return description.getTimestamp();
+   }
+ 
 diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java
-index 9bd2a25d0b..47d2c93e8f 100644
+index 9bd2a25d0b..8d10e074cc 100644
 --- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java
 +++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java
 @@ -64,6 +64,7 @@ import java.net.InetSocketAddress;
@@ -23,7 +54,18 @@ index 9bd2a25d0b..47d2c93e8f 100644
  import java.util.StringTokenizer;
  import org.jetbrains.annotations.NotNull;
  import org.mozilla.gecko.annotation.RobocopTarget;
-@@ -930,6 +931,9 @@ public class GeckoAppShell {
+@@ -511,7 +512,9 @@ public class GeckoAppShell {
+       final float accuracy = location.hasAccuracy() ? location.getAccuracy() : Float.NaN;
+ 
+       final float altitudeAccuracy =
+-          location.hasVerticalAccuracy() ? location.getVerticalAccuracyMeters() : Float.NaN;
++          Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && location.hasVerticalAccuracy()
++              ? location.getVerticalAccuracyMeters()
++              : Float.NaN;
+ 
+       final float speed = location.hasSpeed() ? location.getSpeed() : Float.NaN;
+ 
+@@ -930,6 +933,9 @@ public class GeckoAppShell {
  
    @WrapForJNI(calledFrom = "gecko")
    private static boolean hasHDRScreen() {
@@ -33,7 +75,7 @@ index 9bd2a25d0b..47d2c93e8f 100644
      final Display display = sScreenCompat.getDisplay(sDisplayId);
      return display != null && display.isHdr();
    }
-@@ -953,6 +957,9 @@ public class GeckoAppShell {
+@@ -953,6 +959,9 @@ public class GeckoAppShell {
  
    @WrapForJNI(calledFrom = "gecko")
    private static float getHDRPeakBrightness() {
@@ -43,7 +85,19 @@ index 9bd2a25d0b..47d2c93e8f 100644
      final Display display = sScreenCompat.getDisplay(sDisplayId);
      if (display != null) {
        final HdrCapabilities hdrCapabilities = display.getHdrCapabilities();
-@@ -1765,6 +1772,9 @@ public class GeckoAppShell {
+@@ -1130,7 +1139,10 @@ public class GeckoAppShell {
+     // TODO(m_kato):
+     // Android 16 will have `layout related APIs such as setLayoutLabelNonLocalized
+     // to get keyboard layout label.
+-    return ims.getLanguageTag();
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++      return ims.getLanguageTag();
++    }
++    return ims.getLocale();
+   }
+ 
+   @WrapForJNI(calledFrom = "gecko")
+@@ -1765,6 +1777,9 @@ public class GeckoAppShell {
  
    @WrapForJNI
    public static String[] getDefaultLocales() {
@@ -88,11 +142,182 @@ index a8b5afa7ac..4b7ea79b40 100644
    }
  
    public static boolean onDragEvent(@NonNull final DragEvent event) {
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/crashhelper/CrashHelper.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/crashhelper/CrashHelper.java
+index cba18e8ab9..03702d0f4f 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/crashhelper/CrashHelper.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/crashhelper/CrashHelper.java
+@@ -10,6 +10,7 @@ import android.content.Context;
+ import android.content.Intent;
+ import android.content.ServiceConnection;
+ import android.os.Binder;
++import android.os.Build;
+ import android.os.DeadObjectException;
+ import android.os.IBinder;
+ import android.os.ParcelFileDescriptor;
+@@ -162,7 +163,9 @@ public final class CrashHelper extends Service {
+           0,
+           breakpad_client_fd,
+           breakpad_server_fd);
+-      Os.setsockoptInt(breakpad_server_fd, OsConstants.SOL_SOCKET, OsConstants.SO_PASSCRED, 1);
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++        Os.setsockoptInt(breakpad_server_fd, OsConstants.SOL_SOCKET, OsConstants.SO_PASSCRED, 1);
++      }
+ 
+       final FileDescriptor client_fd = new FileDescriptor();
+       final FileDescriptor server_fd = new FileDescriptor();
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/util/WebAuthnUtils.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/util/WebAuthnUtils.java
+index d48fe66c43..14139def5e 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/util/WebAuthnUtils.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/util/WebAuthnUtils.java
+@@ -4,6 +4,7 @@
+ 
+ package org.mozilla.gecko.util;
+ 
++import android.text.TextUtils;
+ import android.util.Base64;
+ import android.util.Log;
+ import androidx.annotation.NonNull;
+@@ -236,7 +237,7 @@ public class WebAuthnUtils {
+               Base64.encodeToString(
+                   this.attestationObject, Base64.URL_SAFE | Base64.NO_WRAP | Base64.NO_PADDING))
+           .append(", transports=")
+-          .append(String.join(", ", this.transports));
++          .append(TextUtils.join(", ", this.transports));
+       if (this.authenticatorAttachment != null) {
+         sb.append(", authenticatorAttachment=").append(this.authenticatorAttachment);
+       }
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoInputConnection.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoInputConnection.java
+index 59c4e24b7b..e2bb76ec86 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoInputConnection.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoInputConnection.java
+@@ -9,6 +9,7 @@ import android.content.res.Configuration;
+ import android.graphics.Matrix;
+ import android.graphics.RectF;
+ import android.media.AudioManager;
++import android.os.Build;
+ import android.os.Bundle;
+ import android.os.Handler;
+ import android.os.Looper;
+@@ -27,6 +28,7 @@ import android.view.inputmethod.ExtractedTextRequest;
+ import android.view.inputmethod.InputConnection;
+ import android.view.inputmethod.InputContentInfo;
+ import androidx.annotation.NonNull;
++import androidx.annotation.RequiresApi;
+ import java.io.ByteArrayOutputStream;
+ import java.io.FileNotFoundException;
+ import java.io.IOException;
+@@ -575,6 +577,7 @@ import org.mozilla.gecko.util.ThreadUtils;
+     return getHandler();
+   }
+ 
++  @RequiresApi(Build.VERSION_CODES.N)
+   @Override // InputConnection
+   public void closeConnection() {
+     if (mBatchEditCount != 0) {
+@@ -806,6 +809,7 @@ import org.mozilla.gecko.util.ThreadUtils;
+     am.dispatchMediaKeyEvent(event);
+   }
+ 
++  @RequiresApi(Build.VERSION_CODES.N_MR1)
+   @Override
+   public boolean commitContent(
+       final InputContentInfo inputContentInfo, final int flags, final Bundle opts) {
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoPreferenceController.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoPreferenceController.java
+index 5efd5f52c5..3de252f161 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoPreferenceController.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoPreferenceController.java
+@@ -13,6 +13,7 @@ import androidx.annotation.UiThread;
+ import java.lang.annotation.Retention;
+ import java.lang.annotation.RetentionPolicy;
+ import java.util.ArrayList;
++import java.util.Collections;
+ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Map;
+@@ -48,7 +49,7 @@ public class GeckoPreferenceController {
+       @NonNull final String prefName) {
+     ThreadUtils.assertOnHandlerThread();
+     final GeckoBundle bundle = new GeckoBundle(1);
+-    bundle.putStringArray("prefs", List.of(prefName));
++    bundle.putStringArray("prefs", Collections.singletonList(prefName));
+     return EventDispatcher.getInstance()
+         .queryBundle(GET_PREF, bundle)
+         .map(
+@@ -118,7 +119,7 @@ public class GeckoPreferenceController {
+     ThreadUtils.warnOnHandlerThread();
+     final var pref = SetGeckoPreference.setStringPref(prefName, value, branch);
+     final GeckoBundle requestBundle = new GeckoBundle(1);
+-    requestBundle.putBundleArray("prefs", List.of(pref.toBundle()));
++    requestBundle.putBundleArray("prefs", Collections.singletonList(pref.toBundle()));
+     return EventDispatcher.getInstance()
+         .queryBundle(SET_PREF, requestBundle)
+         .map(
+@@ -150,7 +151,7 @@ public class GeckoPreferenceController {
+     ThreadUtils.warnOnHandlerThread();
+     final var pref = SetGeckoPreference.setIntPref(prefName, value, branch);
+     final GeckoBundle requestBundle = new GeckoBundle(1);
+-    requestBundle.putBundleArray("prefs", List.of(pref.toBundle()));
++    requestBundle.putBundleArray("prefs", Collections.singletonList(pref.toBundle()));
+     return EventDispatcher.getInstance()
+         .queryBundle(SET_PREF, requestBundle)
+         .map(
+@@ -182,7 +183,7 @@ public class GeckoPreferenceController {
+     ThreadUtils.warnOnHandlerThread();
+     final var pref = SetGeckoPreference.setBoolPref(prefName, value, branch);
+     final GeckoBundle requestBundle = new GeckoBundle(1);
+-    requestBundle.putBundleArray("prefs", List.of(pref.toBundle()));
++    requestBundle.putBundleArray("prefs", Collections.singletonList(pref.toBundle()));
+     return EventDispatcher.getInstance()
+         .queryBundle(SET_PREF, requestBundle)
+         .map(
+@@ -298,7 +299,7 @@ public class GeckoPreferenceController {
+     @HandlerThread
+     public static @NonNull GeckoResult<Void> registerPreference(
+         @NonNull final String preferenceName) {
+-      return registerPreferences(List.of(preferenceName));
++      return registerPreferences(Collections.singletonList(preferenceName));
+     }
+ 
+     /**
+@@ -329,7 +330,7 @@ public class GeckoPreferenceController {
+     @UiThread
+     public static @NonNull GeckoResult<Void> unregisterPreference(
+         @NonNull final String preferenceName) {
+-      return unregisterPreferences(List.of(preferenceName));
++      return unregisterPreferences(Collections.singletonList(preferenceName));
+     }
+ 
+     /**
 diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java
-index cb258499ad..7fdca3a64e 100644
+index cb258499ad..a12d9d6a48 100644
 --- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java
 +++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java
-@@ -1546,6 +1546,9 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
+@@ -21,6 +21,7 @@ import androidx.annotation.StringDef;
+ import java.lang.annotation.Retention;
+ import java.lang.annotation.RetentionPolicy;
+ import java.util.Arrays;
++import java.util.Collections;
+ import java.util.LinkedHashMap;
+ import java.util.List;
+ import java.util.Locale;
+@@ -1508,11 +1509,11 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
+     final GeckoBundle data = new GeckoBundle(1);
+     if (mRequestedLocales != null) {
+       // Requested locales should be in language or language-region format
+-      final String[] normalizedRequestedLocales =
+-          Arrays.stream(mRequestedLocales)
+-              .map(Locale::forLanguageTag)
+-              .map(LocaleUtils::getLanguageRegionLocale)
+-              .toArray(String[]::new);
++      final String[] normalizedRequestedLocales = new String[mRequestedLocales.length];
++      for (int i = 0; i < mRequestedLocales.length; i++) {
++        normalizedRequestedLocales[i] =
++            LocaleUtils.getLanguageRegionLocale(Locale.forLanguageTag(mRequestedLocales[i]));
++      }
+       data.putStringArray("requestedLocales", normalizedRequestedLocales);
+     } else {
+       data.putStringArray("requestedLocales", (String[]) null);
+@@ -1546,6 +1547,9 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
    }
  
    private static String[] getSystemLocalesForAcceptLanguage() {
@@ -102,8 +327,26 @@ index cb258499ad..7fdca3a64e 100644
      final LocaleList localeList = LocaleList.getDefault();
      final String[] locales = new String[localeList.size()];
      for (int i = 0; i < localeList.size(); i++) {
+@@ -2353,7 +2357,7 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
+   public @NonNull List<String> getTrustedRecursiveResolverExcludedDomains() {
+     final String domains = mTrustedRecursiveResolverExcludedDomains.get();
+     if (domains.isEmpty()) {
+-      return List.of();
++      return Collections.emptyList();
+     }
+     return Arrays.asList(domains.split("[\\s,]+"));
+   }
+@@ -2367,7 +2371,7 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
+    */
+   public @NonNull GeckoRuntimeSettings setTrustedRecursiveResolverExcludedDomains(
+       final @NonNull List<String> domains) {
+-    mTrustedRecursiveResolverExcludedDomains.commit(String.join(",", domains));
++    mTrustedRecursiveResolverExcludedDomains.commit(TextUtils.join(",", domains));
+     return this;
+   }
+ 
 diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSession.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSession.java
-index ef2510d5bc..d80d8ed3c6 100644
+index ef2510d5bc..b90261f7e0 100644
 --- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSession.java
 +++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSession.java
 @@ -4164,7 +4164,7 @@ public class GeckoSession {
@@ -115,7 +358,37 @@ index ef2510d5bc..d80d8ed3c6 100644
          view.setPointerIcon(icon);
        }
      }
-@@ -8107,6 +8107,9 @@ public class GeckoSession {
+@@ -6203,11 +6203,14 @@ public class GeckoSession {
+         if (Type.FOLDER == type && uris[0] != null) {
+           GeckoBundle[] filesInWebKitDirectory = filesInWebKitDirectory = new GeckoBundle[0];
+           try {
+-            if (DocumentsContract.isTreeUri(uris[0])) {
+-              filesInWebKitDirectory =
+-                  IntentUtils.traverseTreeUri(context, uris[0]).stream()
+-                      .map(f -> f.toGeckoBundle())
+-                      .toArray(GeckoBundle[]::new);
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
++                && DocumentsContract.isTreeUri(uris[0])) {
++              final ArrayList<IntentUtils.ContentMetaData> entries =
++                  IntentUtils.traverseTreeUri(context, uris[0]);
++              filesInWebKitDirectory = new GeckoBundle[entries.size()];
++              for (int i = 0; i < entries.size(); i++) {
++                filesInWebKitDirectory[i] = entries.get(i).toGeckoBundle();
++              }
+             }
+           } catch (final OutOfMemoryError e) {
+             Log.e(LOGTAG, "Cannot traverse child directories", e);
+@@ -6226,7 +6229,8 @@ public class GeckoSession {
+           return uri.getPath();
+         }
+         if ("content".equals(uri.getScheme())) {
+-          if (DocumentsContract.isTreeUri(uri)) {
++          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N
++              && DocumentsContract.isTreeUri(uri)) {
+             return IntentUtils.resolveTreeUri(context, uri);
+           }
+           if (DocumentsContract.isDocumentUri(context, uri)) {
+@@ -8107,6 +8111,9 @@ public class GeckoSession {
    /* package */ void setPointerIcon(
        final int defaultCursor, final @Nullable Bitmap customCursor, final float x, final float y) {
      ThreadUtils.assertOnUiThread();
@@ -125,6 +398,102 @@ index ef2510d5bc..d80d8ed3c6 100644
  
      final PointerIcon icon;
      if (customCursor != null) {
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/IPProtectionController.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/IPProtectionController.java
+index 20c6d2721d..7791051357 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/IPProtectionController.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/IPProtectionController.java
+@@ -12,7 +12,6 @@ import androidx.annotation.Nullable;
+ import androidx.annotation.UiThread;
+ import java.lang.annotation.Retention;
+ import java.lang.annotation.RetentionPolicy;
+-import java.util.function.Consumer;
+ import org.mozilla.gecko.EventDispatcher;
+ import org.mozilla.gecko.util.BundleEventListener;
+ import org.mozilla.gecko.util.EventCallback;
+@@ -526,7 +525,11 @@ public class IPProtectionController {
+       }
+     }
+ 
+-    private void withDelegate(final String event, final Consumer<Delegate> action) {
++    private interface DelegateAction {
++      void accept(Delegate delegate);
++    }
++
++    private void withDelegate(final String event, final DelegateAction action) {
+       if (mDelegate == null) {
+         Log.w(LOGTAG, "Received event " + event + " but no delegate is set");
+         return;
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/SessionAccessibility.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/SessionAccessibility.java
+index 762cf9ce9a..b08fac4cc0 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/SessionAccessibility.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/SessionAccessibility.java
+@@ -7,6 +7,7 @@ package org.mozilla.geckoview;
+ import android.content.Context;
+ import android.graphics.Matrix;
+ import android.graphics.Rect;
++import android.os.Build;
+ import android.os.Bundle;
+ import android.text.InputType;
+ import android.text.TextUtils;
+@@ -817,7 +818,9 @@ public class SessionAccessibility {
+       final Bundle bundle = node.getExtras();
+       if (hint != null) {
+         bundle.putCharSequence("AccessibilityNodeInfo.hint", hint);
+-        node.setHintText(hint);
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++          node.setHintText(hint);
++        }
+       }
+       if (geckoRole != null) {
+         bundle.putCharSequence("AccessibilityNodeInfo.geckoRole", geckoRole);
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/WebExtension.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/WebExtension.java
+index 67619c0b41..c88f53f696 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/WebExtension.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/WebExtension.java
+@@ -17,6 +17,7 @@ import java.lang.annotation.Retention;
+ import java.lang.annotation.RetentionPolicy;
+ import java.util.ArrayList;
+ import java.util.Arrays;
++import java.util.Collections;
+ import java.util.HashMap;
+ import java.util.List;
+ import java.util.Locale;
+@@ -112,20 +113,21 @@ public class WebExtension {
+    * for instance.
+    */
+   public static final List<String> DATA_COLLECTION_PERMISSIONS =
+-      List.of(
+-          "authenticationInfo",
+-          "bookmarksInfo",
+-          "browsingActivity",
+-          "financialAndPaymentInfo",
+-          "healthInfo",
+-          "locationInfo",
+-          "none",
+-          "personalCommunications",
+-          "personallyIdentifyingInfo",
+-          "searchTerms",
+-          "technicalAndInteraction",
+-          "websiteActivity",
+-          "websiteContent");
++      Collections.unmodifiableList(
++          Arrays.asList(
++              "authenticationInfo",
++              "bookmarksInfo",
++              "browsingActivity",
++              "financialAndPaymentInfo",
++              "healthInfo",
++              "locationInfo",
++              "none",
++              "personalCommunications",
++              "personallyIdentifyingInfo",
++              "searchTerms",
++              "technicalAndInteraction",
++              "websiteActivity",
++              "websiteContent"));
+ 
+   // Keep in sync with GeckoViewWebExtension.sys.mjs
+   /** Flags that can be used to configure WebExtension behavior. */
 diff --git a/mobile/android/geckoview_example/src/main/java/org/mozilla/geckoview_example/GeckoViewActivity.java b/mobile/android/geckoview_example/src/main/java/org/mozilla/geckoview_example/GeckoViewActivity.java
 index 3c3754ebc4..fca40996c1 100644
 --- a/mobile/android/geckoview_example/src/main/java/org/mozilla/geckoview_example/GeckoViewActivity.java

@@ -8,9 +8,12 @@ Subject: [PATCH 08/12] guard android mediacodec and surface api24 26
  gfx/layers/AndroidHardwareBuffer.cpp          | 122 ++++++++++--------
  media/ffvpx/libavcodec/mediacodec_wrapper.c   |   6 +-
  .../org/mozilla/gecko/media/CodecProxy.java   |   4 +-
+ .../mozilla/gecko/media/GeckoHlsPlayer.java   |  15 ++-
+ .../gecko/media/GeckoHlsVideoRenderer.java    |  14 +-
+ .../gecko/media/HttpChannelDataSource.java    |   7 +-
  .../java/org/mozilla/gecko/media/Sample.java  |  32 +++--
  widget/android/nsWindow.cpp                   |  22 +++-
- 6 files changed, 129 insertions(+), 73 deletions(-)
+ 9 files changed, 152 insertions(+), 86 deletions(-)
 
 diff --git a/dom/media/eme/mediadrm/MediaDrmRemoteCDMParent.cpp b/dom/media/eme/mediadrm/MediaDrmRemoteCDMParent.cpp
 index 23c6914e78..f382731044 100644
@@ -258,6 +261,84 @@ index a58a56f53b..730607ac5b 100644
        info.setPattern(new CryptoInfo.Pattern(blocksToEncrypt, blocksToSkip));
        return true;
      }
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/GeckoHlsPlayer.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/GeckoHlsPlayer.java
+index b2eb6e48a2..4ba01143ad 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/GeckoHlsPlayer.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/GeckoHlsPlayer.java
+@@ -726,13 +726,14 @@ public class GeckoHlsPlayer
+ 
+   private static String getTrackStatusString(
+       final List<Tracks.Group> trackGroups, final TrackGroup group, final int trackIndex) {
+-
+-    return getTrackStatusString(
+-        trackGroups != null
+-            && !trackGroups.isEmpty()
+-            && trackGroups.stream()
+-                .anyMatch(
+-                    g -> group.equals(g.getMediaTrackGroup()) && g.isTrackSelected(trackIndex)));
++    if (trackGroups != null) {
++      for (final Tracks.Group g : trackGroups) {
++        if (group.equals(g.getMediaTrackGroup()) && g.isTrackSelected(trackIndex)) {
++          return getTrackStatusString(true);
++        }
++      }
++    }
++    return getTrackStatusString(false);
+   }
+ 
+   private static String getTrackStatusString(final boolean enabled) {
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/GeckoHlsVideoRenderer.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/GeckoHlsVideoRenderer.java
+index 5d7bbc37a7..b26a50b174 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/GeckoHlsVideoRenderer.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/GeckoHlsVideoRenderer.java
+@@ -23,7 +23,6 @@ import androidx.media3.exoplayer.mediacodec.MediaCodecSelector;
+ import androidx.media3.exoplayer.mediacodec.MediaCodecUtil;
+ import java.nio.ByteBuffer;
+ import java.util.List;
+-import java.util.Optional;
+ import java.util.concurrent.ConcurrentLinkedQueue;
+ import org.mozilla.gecko.GeckoAppShell;
+ import org.mozilla.geckoview.BuildConfig;
+@@ -114,12 +113,17 @@ public class GeckoHlsVideoRenderer extends GeckoHlsRendererBase {
+     }
+ 
+     final Context ctx = GeckoAppShell.getApplicationContext();
+-    final Optional<MediaCodecInfo> info =
+-        decoderInfos.stream().filter(i -> i.isFormatSupported(ctx, format)).findFirst();
++    MediaCodecInfo info = null;
++    for (final MediaCodecInfo candidate : decoderInfos) {
++      if (candidate.isFormatSupported(ctx, format)) {
++        info = candidate;
++        break;
++      }
++    }
+ 
+     return RendererCapabilities.create(
+-        info.isPresent() ? C.FORMAT_HANDLED : C.FORMAT_EXCEEDS_CAPABILITIES,
+-        info.isPresent() && info.get().adaptive
++        info != null ? C.FORMAT_HANDLED : C.FORMAT_EXCEEDS_CAPABILITIES,
++        info != null && info.adaptive
+             ? RendererCapabilities.ADAPTIVE_SEAMLESS
+             : RendererCapabilities.ADAPTIVE_NOT_SEAMLESS,
+         RendererCapabilities.TUNNELING_NOT_SUPPORTED);
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/HttpChannelDataSource.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/HttpChannelDataSource.java
+index ecd2acb045..c09fee77c4 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/HttpChannelDataSource.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/HttpChannelDataSource.java
+@@ -220,7 +220,12 @@ public final class HttpChannelDataSource extends BaseDataSource implements HttpD
+     // callers can look up headers regardless of the casing Necko delivers.
+     final Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+     for (final Map.Entry<String, String> entry : response.headers.entrySet()) {
+-      headers.computeIfAbsent(entry.getKey(), k -> new ArrayList<>()).add(entry.getValue());
++      List<String> values = headers.get(entry.getKey());
++      if (values == null) {
++        values = new ArrayList<>();
++        headers.put(entry.getKey(), values);
++      }
++      values.add(entry.getValue());
+     }
+     mResponseHeaders = Collections.unmodifiableMap(headers);
+     mFinalUri = response.uri;
 diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/Sample.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/Sample.java
 index 1c2de33733..3e1dcd89b1 100644
 --- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/media/Sample.java
