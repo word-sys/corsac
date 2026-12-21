@@ -1,0 +1,117 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.engine
+
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.GeckoSessionSettings
+
+class CorsacSession(
+    val tabId: String,
+    val isPrivate: Boolean = false,
+    contextId: String? = null,
+    desktopMode: Boolean = false,
+    useTrackingProtection: Boolean = true,
+) {
+    private val settings = GeckoSessionSettings.Builder()
+        .usePrivateMode(isPrivate)
+        .contextId(contextId)
+        .userAgentMode(
+            if (desktopMode) {
+                GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+            } else {
+                GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+            },
+        )
+        .viewportMode(
+            if (desktopMode) {
+                GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+            } else {
+                GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+            },
+        )
+        .useTrackingProtection(useTrackingProtection)
+        .build()
+
+    val session: GeckoSession = GeckoSession(settings)
+
+    var state: TabState = TabState(
+        tabId = tabId,
+        isDesktopMode = desktopMode,
+        isPrivate = isPrivate,
+    )
+        private set
+
+    var onStateChanged: ((TabState) -> Unit)? = null
+
+    val isOpen: Boolean
+        get() = session.isOpen
+
+    fun updateState(transform: (TabState) -> TabState) {
+        val next = transform(state)
+        state = next
+        onStateChanged?.invoke(next)
+    }
+
+    fun open(runtime: GeckoRuntime) {
+        if (!session.isOpen) {
+            session.open(runtime)
+        }
+    }
+
+    fun close() {
+        if (session.isOpen) {
+            session.close()
+        }
+    }
+
+    fun loadUrl(url: String) {
+        session.loadUri(url)
+    }
+
+    fun reload(bypassCache: Boolean = false) {
+        val flags = if (bypassCache) {
+            GeckoSession.LOAD_FLAGS_BYPASS_CACHE
+        } else {
+            GeckoSession.LOAD_FLAGS_NONE
+        }
+        session.reload(flags)
+    }
+
+    fun stop() {
+        session.stop()
+    }
+
+    fun goBack() {
+        session.goBack()
+    }
+
+    fun goForward() {
+        session.goForward()
+    }
+
+    fun setDesktopMode(enabled: Boolean) {
+        session.settings.userAgentMode = if (enabled) {
+            GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
+        } else {
+            GeckoSessionSettings.USER_AGENT_MODE_MOBILE
+        }
+        session.settings.viewportMode = if (enabled) {
+            GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
+        } else {
+            GeckoSessionSettings.VIEWPORT_MODE_MOBILE
+        }
+        updateState { it.copy(isDesktopMode = enabled) }
+    }
+
+    fun restoreState(serializedState: String): Boolean {
+        val parsed = GeckoSession.SessionState.fromString(serializedState) ?: return false
+        session.restoreState(parsed)
+        updateState { it.copy(lastSessionState = serializedState) }
+        return true
+    }
+
+    fun restoreState(sessionState: GeckoSession.SessionState) {
+        session.restoreState(sessionState)
+        updateState { it.copy(lastSessionState = sessionState.toString()) }
+    }
+}
