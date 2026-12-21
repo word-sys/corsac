@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 19:20:32 +0300
+Subject: [PATCH 12/12] corsac unofficial branding and geckoview prefs
+
+---
+ mobile/android/app/geckoview-prefs.js           | 17 +++++++++++++++--
+ mobile/android/branding/unofficial/configure.sh |  2 +-
+ .../branding/unofficial/locales/en-US/brand.ftl |  8 ++++----
+ .../unofficial/locales/en-US/brand.properties   |  4 ++--
+ 4 files changed, 22 insertions(+), 9 deletions(-)
+
+diff --git a/mobile/android/app/geckoview-prefs.js b/mobile/android/app/geckoview-prefs.js
+index 2f5b02eed2..23d91937b8 100644
+--- a/mobile/android/app/geckoview-prefs.js
++++ b/mobile/android/app/geckoview-prefs.js
+@@ -174,7 +174,7 @@ pref("dom.ipc.keepProcessesAlive.extension", 1);
+ pref("dom.ipc.keepProcessesAlive.web", 1);
+ 
+ // Enable the preallocated process on Android
+-pref("dom.ipc.processPrelaunch.enabled", true);
++pref("dom.ipc.processPrelaunch.enabled", false);
+ 
+ // Increase script timeouts (bug 485610)
+ pref("dom.max_script_run_time", 20);
+@@ -385,6 +385,19 @@ pref("xpinstall.whitelist.add", "https://addons.mozilla.org");
+ pref("xpinstall.whitelist.fileRequest", false);
+ 
+ // Pref to enable the IP protection feature
+-pref("browser.ipProtection.enabled", true);
++pref("browser.ipProtection.enabled", false);
+ pref("browser.ipProtection.guardian.endpoint", "https://vpn.mozilla.org/");
+ pref("toolkit.ipProtection.android.authProvider", "fxa");
++
++pref("dom.ipc.processCount", 2);
++pref("image.mem.decode_bytes_at_a_time", 16384);
++pref("image.mem.surfacecache.max_size_kb", 65536);
++pref("browser.cache.memory.capacity", 32768);
++pref("media.memory_cache_max_size", 16384);
++pref("extensions.webextensions.enabled", true);
++pref("datareporting.healthreport.uploadEnabled", false);
++pref("datareporting.policy.dataSubmissionEnabled", false);
++pref("toolkit.telemetry.enabled", false);
++pref("toolkit.telemetry.archive.enabled", false);
++pref("app.shield.optoutstudies.enabled", false);
++pref("extensions.pocket.enabled", false);
+diff --git a/mobile/android/branding/unofficial/configure.sh b/mobile/android/branding/unofficial/configure.sh
+index e317ab7b44..f5cc72b148 100644
+--- a/mobile/android/branding/unofficial/configure.sh
++++ b/mobile/android/branding/unofficial/configure.sh
+@@ -2,4 +2,4 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+-MOZ_APP_DISPLAYNAME="Fennec"
++MOZ_APP_DISPLAYNAME="Corsac"
+diff --git a/mobile/android/branding/unofficial/locales/en-US/brand.ftl b/mobile/android/branding/unofficial/locales/en-US/brand.ftl
+index f69d87c050..8bf3ade33a 100644
+--- a/mobile/android/branding/unofficial/locales/en-US/brand.ftl
++++ b/mobile/android/branding/unofficial/locales/en-US/brand.ftl
+@@ -12,9 +12,9 @@
+ ##
+ ## Reference: https://www.mozilla.org/styleguide/communications/translation/
+ 
+--brand-short-name = Fennec
+--brand-full-name = Mozilla Fennec
++-brand-short-name = Corsac
++-brand-full-name = Corsac
+ # This brand name can be used in messages where the product name needs to
+ # remain unchanged across different versions (Nightly, Beta, etc.).
+--brand-product-name = Firefox
+--vendor-short-name = Mozilla
++-brand-product-name = Corsac
++-vendor-short-name = Corsac
+diff --git a/mobile/android/branding/unofficial/locales/en-US/brand.properties b/mobile/android/branding/unofficial/locales/en-US/brand.properties
+index 9cedd01afc..da12959e55 100644
+--- a/mobile/android/branding/unofficial/locales/en-US/brand.properties
++++ b/mobile/android/branding/unofficial/locales/en-US/brand.properties
+@@ -2,5 +2,5 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+-brandShortName=Fennec
+-brandFullName=Mozilla Fennec
++brandShortName=Corsac
++brandFullName=Corsac
