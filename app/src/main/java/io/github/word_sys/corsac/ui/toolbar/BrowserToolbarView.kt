@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui.toolbar
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.text.SpannableString
 import android.text.Spanned
@@ -14,11 +18,14 @@ import android.text.style.StyleSpan
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.widget.ImageViewCompat
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewBrowserToolbarBinding
+import io.github.word_sys.corsac.databinding.ViewToolbarProgressBinding
 import io.github.word_sys.corsac.engine.TabState
 import java.util.Locale
 
@@ -31,6 +38,9 @@ class BrowserToolbarView @JvmOverloads constructor(
     val binding: ViewBrowserToolbarBinding =
         ViewBrowserToolbarBinding.inflate(LayoutInflater.from(context), this)
 
+    private val progressBinding: ViewToolbarProgressBinding =
+        ViewToolbarProgressBinding.inflate(LayoutInflater.from(context), this, false)
+
     var onUrlClicked: (() -> Unit)? = null
     var onSecurityClicked: (() -> Unit)? = null
     var onReaderClicked: (() -> Unit)? = null
@@ -39,6 +49,9 @@ class BrowserToolbarView @JvmOverloads constructor(
     var onMenuClicked: (() -> Unit)? = null
 
     private var isPrivateMode = false
+    private var isProgressAtTop = false
+    private var wasLoading = false
+    private var progressAnimator: ObjectAnimator? = null
     private var primaryTint = ContextCompat.getColor(context, R.color.corsac_text_primary)
     private var secondaryTint = ContextCompat.getColor(context, R.color.corsac_text_secondary)
 
@@ -46,6 +59,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         orientation = VERTICAL
         setBackgroundColor(ContextCompat.getColor(context, R.color.corsac_toolbar))
         elevation = 2f * resources.displayMetrics.density
+        addView(progressBinding.root)
 
         binding.urlDisplay.setOnClickListener { onUrlClicked?.invoke() }
         binding.btnSecurity.setOnClickListener { onSecurityClicked?.invoke() }
@@ -101,6 +115,98 @@ class BrowserToolbarView @JvmOverloads constructor(
             binding.btnReloadStop.contentDescription = context.getString(R.string.cd_reload)
         }
         ImageViewCompat.setImageTintList(binding.btnReloadStop, ColorStateList.valueOf(primaryTint))
+        updateProgress(state.isLoading, state.progress)
+    }
+
+    fun setProgressAtTop(atTop: Boolean) {
+        if (atTop == isProgressAtTop) return
+        isProgressAtTop = atTop
+        removeView(progressBinding.root)
+        if (atTop) {
+            addView(progressBinding.root, 0)
+        } else {
+            addView(progressBinding.root)
+        }
+    }
+
+    fun updateProgress(isLoading: Boolean, progress: Int) {
+        val progressBar = progressBinding.toolbarProgress
+        val clamped = progress.coerceIn(0, 100)
+        val target = clamped * PROGRESS_SCALE
+
+        if (isLoading) {
+            progressBar.animate().cancel()
+            if (!wasLoading || clamped == 0) {
+                progressAnimator?.cancel()
+                progressBar.progress = 0
+            }
+            progressBar.alpha = 1f
+            progressBar.visibility = View.VISIBLE
+            if (target > progressBar.progress) {
+                progressAnimator?.cancel()
+                progressAnimator = ObjectAnimator.ofInt(
+                    progressBar,
+                    "progress",
+                    progressBar.progress,
+                    target,
+                ).apply {
+                    duration = PROGRESS_ANIM_DURATION_MS
+                    interpolator = DecelerateInterpolator()
+                    start()
+                }
+            }
+        } else if (wasLoading) {
+            progressAnimator?.cancel()
+            if (clamped >= 100 && progressBar.progress < MAX_PROGRESS) {
+                progressAnimator = ObjectAnimator.ofInt(
+                    progressBar,
+                    "progress",
+                    progressBar.progress,
+                    MAX_PROGRESS,
+                ).apply {
+                    duration = PROGRESS_FINISH_DURATION_MS
+                    interpolator = DecelerateInterpolator()
+                    addListener(
+                        object : AnimatorListenerAdapter() {
+                            private var canceled = false
+
+                            override fun onAnimationCancel(animation: Animator) {
+                                canceled = true
+                            }
+
+                            override fun onAnimationEnd(animation: Animator) {
+                                if (!canceled) {
+                                    fadeOutProgress()
+                                }
+                            }
+                        },
+                    )
+                    start()
+                }
+            } else {
+                fadeOutProgress()
+            }
+        }
+        wasLoading = isLoading
+    }
+
+    private fun fadeOutProgress() {
+        val progressBar = progressBinding.toolbarProgress
+        progressBar.animate()
+            .alpha(0f)
+            .setDuration(PROGRESS_FADE_DURATION_MS)
+            .withEndAction {
+                progressBar.visibility = View.INVISIBLE
+                progressBar.progress = 0
+                progressBar.alpha = 1f
+            }
+            .start()
+    }
+
+    override fun onDetachedFromWindow() {
+        progressAnimator?.cancel()
+        progressBinding.toolbarProgress.animate().cancel()
+        super.onDetachedFromWindow()
     }
 
     fun setTabCount(count: Int) {
@@ -143,6 +249,17 @@ class BrowserToolbarView @JvmOverloads constructor(
             strokeWidth,
             primaryTint,
         )
+
+        val progressColor = ContextCompat.getColor(
+            context,
+            if (isPrivate) R.color.corsac_private_accent else R.color.corsac_accent,
+        )
+        val progressLayer =
+            (progressBinding.toolbarProgress.progressDrawable?.mutate() as? LayerDrawable)
+                ?.findDrawableByLayerId(android.R.id.progress)
+        if (progressLayer != null) {
+            DrawableCompat.setTint(progressLayer, progressColor)
+        }
     }
 
     fun formatDisplayUrl(url: String): CharSequence {
@@ -189,5 +306,13 @@ class BrowserToolbarView @JvmOverloads constructor(
                 )
             }
         }
+    }
+
+    companion object {
+        private const val PROGRESS_SCALE = 10
+        private const val MAX_PROGRESS = 100 * PROGRESS_SCALE
+        private const val PROGRESS_ANIM_DURATION_MS = 140L
+        private const val PROGRESS_FINISH_DURATION_MS = 100L
+        private const val PROGRESS_FADE_DURATION_MS = 200L
     }
 }
