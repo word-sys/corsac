@@ -1,0 +1,46 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 19:18:20 +0300
+Subject: [PATCH 11/11] audit and shim rust crates api23
+
+---
+ config/makefiles/rust.mk                     | 2 ++
+ third_party/rust/ashmem/.cargo-checksum.json | 2 +-
+ third_party/rust/ashmem/src/lib.rs           | 2 +-
+ 3 files changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/config/makefiles/rust.mk b/config/makefiles/rust.mk
+index 7601d492bb..0697f19863 100644
+--- a/config/makefiles/rust.mk
++++ b/config/makefiles/rust.mk
+@@ -294,6 +294,8 @@ export PYTHON3
+ ifdef ANDROID_VERSION
+ export ANDROID_API_LEVEL=$(ANDROID_VERSION)
+ export MOZ_ANDROID_API_LEVEL=$(ANDROID_VERSION)
++export CFLAGS_$(rust_cc_env_name)+= -D__ANDROID_API__=$(ANDROID_VERSION)
++export CXXFLAGS_$(rust_cc_env_name)+= -D__ANDROID_API__=$(ANDROID_VERSION)
+ endif
+ export CARGO_PROFILE_RELEASE_OPT_LEVEL
+ export CARGO_PROFILE_DEV_OPT_LEVEL
+diff --git a/third_party/rust/ashmem/.cargo-checksum.json b/third_party/rust/ashmem/.cargo-checksum.json
+index 04f16e1382..8416a07e10 100644
+--- a/third_party/rust/ashmem/.cargo-checksum.json
++++ b/third_party/rust/ashmem/.cargo-checksum.json
+@@ -1 +1 @@
+-{"files":{".cargo_vcs_info.json":"73b93e5f851a566fb1d71e0dcb2280454630ffb18da8e818363ee3f78101e20f","Cargo.toml":"3b0ce20438cc2ce5485f734aaf93b50976757d39eab3d78b788932cf734d7830","Cargo.toml.orig":"7c76d44367e73d8af747a40da2b2831bf37ef4e240acae9fa1b1c84edb4c794a","README.md":"1513a18130cee5213ff581dd1703897ba9ad3f99fc601e502745833f93b78a25","src/lib.rs":"1306aacebf851c0ba32ef6c142dc35db678cf5463f267a226a4a10fd1c02041b"},"package":"b947f77692187a29daa2768b6644e589cef61e7434bb96300197acfb876105ac"}
+\ No newline at end of file
++{"files":{".cargo_vcs_info.json":"73b93e5f851a566fb1d71e0dcb2280454630ffb18da8e818363ee3f78101e20f","Cargo.toml":"3b0ce20438cc2ce5485f734aaf93b50976757d39eab3d78b788932cf734d7830","Cargo.toml.orig":"7c76d44367e73d8af747a40da2b2831bf37ef4e240acae9fa1b1c84edb4c794a","README.md":"1513a18130cee5213ff581dd1703897ba9ad3f99fc601e502745833f93b78a25","src/lib.rs":"54634ab740dece5038276e2f24c17cf1ebdeaa72008abbeb1413c561f7ca9399"},"package":"b947f77692187a29daa2768b6644e589cef61e7434bb96300197acfb876105ac"}
+\ No newline at end of file
+diff --git a/third_party/rust/ashmem/src/lib.rs b/third_party/rust/ashmem/src/lib.rs
+index 93c91c8969..5d850ab12a 100755
+--- a/third_party/rust/ashmem/src/lib.rs
++++ b/third_party/rust/ashmem/src/lib.rs
+@@ -73,7 +73,7 @@ pub unsafe fn ASharedMemory_create(name: *const libc::c_char, size: libc::size_t
+         return fun(name, size);
+     }
+ 
+-    let fd = libc::open(ASHMEM_NAME_DEF, libc::O_RDWR, 0o600);
++    let fd = libc::open(ASHMEM_NAME_DEF, libc::O_RDWR | libc::O_CLOEXEC, 0o600);
+     if fd < 0 {
+         return fd;
+     }
