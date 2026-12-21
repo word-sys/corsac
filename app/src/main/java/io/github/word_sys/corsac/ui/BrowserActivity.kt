@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import io.github.word_sys.corsac.CorsacApplication
@@ -24,6 +27,15 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var fullscreenManager: FullscreenManager
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
+    private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
+
+    private val filePickerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val callback = pendingFilePickerCallback
+        pendingFilePickerCallback = null
+        callback?.invoke(result.resultCode, result.data)
+    }
 
     private val contentListener = object : SessionContentDelegate.Listener {
         override fun onFullScreen(fullScreen: Boolean) {
@@ -111,8 +123,11 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        pendingFilePickerCallback = null
         fullscreenManager.detach()
         activeSession.contentListener = null
+        activeSession.setPromptActivity(null)
+        activeSession.promptDelegate.filePickerLauncher = null
         activeSession.session.permissionDelegate = null
         permissionDelegate.detach()
         binding.geckoView.releaseSession()
@@ -125,8 +140,22 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun attachSession(session: CorsacSession) {
         session.contentListener = contentListener
+        session.setPromptActivity(this)
+        session.promptDelegate.filePickerLauncher = ::launchFilePicker
         session.session.permissionDelegate = permissionDelegate
         binding.geckoView.setSession(session.session)
+    }
+
+    private fun launchFilePicker(intent: Intent, callback: (Int, Intent?) -> Unit): Boolean {
+        pendingFilePickerCallback?.invoke(Activity.RESULT_CANCELED, null)
+        pendingFilePickerCallback = callback
+        return try {
+            filePickerLauncher.launch(intent)
+            true
+        } catch (_: ActivityNotFoundException) {
+            pendingFilePickerCallback = null
+            false
+        }
     }
 
     private fun showCrashBanner(@StringRes messageRes: Int) {
@@ -166,6 +195,8 @@ class BrowserActivity : AppCompatActivity() {
     private fun replaceCrashedSession() {
         hideCrashBanner()
         activeSession.contentListener = null
+        activeSession.setPromptActivity(null)
+        activeSession.promptDelegate.filePickerLauncher = null
         activeSession.session.permissionDelegate = null
         binding.geckoView.releaseSession()
         activeSession.close()
