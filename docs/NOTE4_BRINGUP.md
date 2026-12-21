@@ -12,8 +12,8 @@
 | Primary ABI | `armeabi-v7a` |
 | Build Fingerprint | `samsung/treltexx/trelte:6.0.1/MMB29K/N910CXXS2DRI2:user/release-keys` |
 | Engine Base | `esr153` (`FIREFOX_153_9_0esr_RELEASE`, `ddb95fa1bb32e33d7ed8c6b615d83b0fb18eadd1`) |
-| `geckoview-corsac-armv7.aar` SHA-256 | `25175e4c40782a3e3108137c7491712dfb6166a416e4e5163e6d93bafd3fe8d6` |
-| `geckoview_example-debug.apk` SHA-256 | `437026fbd16ac852d47e14c40f3b1668b3631b176a2b9b997b23ce5cbc1beedc` |
+| `geckoview-corsac-armv7.aar` SHA-256 | `10eaef7303d45a71d63289eaad770b13b3786028d0c28399a92f9d11fc2a6117` |
+| `geckoview_example-debug.apk` SHA-256 | `b881fafdcc0553f5bd831bbf8e8dbb4f5a90f72d0e26fd90d13f27e11340671e` |
 
 ## Step 047 — Cold Start & Dynamic Linker Verification
 
@@ -117,3 +117,20 @@
 
 - **Live Processes (`adb shell ps`):** `19393` (main), `19466` (GPU), `19519` (`:tab_disable_art_image_6`), `20045` (`:tab_disable_art_image_22`).
 - **Observed Responsiveness:** Snappy page loads, crisp WQHD (`1440x2560`) font/vector rendering, and fast ARMv7 WebAssembly execution (`fib(30)` in `21 ms`).
+
+## Step 051 — HTML5 Video & OpenSL ES Audio Playback Verification
+
+- **Verdict:** `PASS` (Hardware H.264/AAC via `MediaCodec`, software VP9/Opus via `FFVPX`, `cubeb` `OpenSL` ES audio, zero AAudio crashes)
+
+| Test Case | Decoder Path | Result | Details |
+| --- | --- | --- | --- |
+| H.264 720p + AAC (61.3s) | Hardware `MediaCodec` (`OMX.Exynos.avc.dec` + `OMX.SEC.aac.dec`) | `PASS` | `1280x720`, `total=1806`, `dropped=0`, `ready=4`, `seek_ok=2` (+5s/-5s flush & resume), `AudioFlinger` 48 kHz `pcm16` (`writeErrors=0 underruns=0`). |
+| VP9 720p + Opus (61.1s) | Software `FFVPX` (`libmozavcodec.so` / `libgkcodecs.so`) | `PASS` | `yuv420p`, `1280x720`, `total=1798`, `dropped=0`, `ready=4`, `seek_ok=2` (+5s/-5s stop/re-init/resume), true-color rendering confirmed visually. |
+| Audio Backend (`cubeb` / `OpenSL`) | `cubeb_opensl.cpp` (`Android version 23`) | `PASS` | `Rate 48000, channels 2, format 2, latency in frames 4800`, `Audio output latency: 60ms`, `Cubeb stream init playback success`, zero AAudio crashes. |
+| Live `https://m.youtube.com` | GeckoView | `PASS` | Mobile YouTube shell loaded cleanly; `YT_ZERO_FATAL_SIGNATURES`. |
+
+### API 23 Bug Found & Fixed (Folded into Patch `0010`)
+
+- **Symptom:** Initial VP9+Opus run failed with `NS_ERROR_DOM_MEDIA_FATAL_ERR - Error no decoder found for audio/opus` (`FFVPX: unable to load library /data/app/.../libmozavutil.so`, `Link result: NoProvidedLib`).
+- **Root Cause:** On Android 6.0.1 (API 23) with `extractNativeLibs="false"`, Bionic's `dladdr()` returns `".../base.apk"` without `"!/lib/armeabi-v7a/<soname>"` (added in API 24), breaking `PR_GetLibraryFilePathname()`.
+- **Fix:** Updated `nsprpub/pr/src/linking/prlink.c` in `patches/0010-audit-and-shim-bionic-api24-26-cpp-symbols.patch` to resolve `MOZ_ANDROID_LIBDIR/<name>` when `dli_fname` ends in `.apk`. Rebuilt `.aar` (`78,396,632` bytes, SHA-256 `10eaef7303d45a71d63289eaad770b13b3786028d0c28399a92f9d11fc2a6117`, `audit-symbols: PASS`, `audit-aar: PASS`) and `geckoview_example-debug.apk` (`165,490,519` bytes, SHA-256 `b881fafdcc0553f5bd831bbf8e8dbb4f5a90f72d0e26fd90d13f27e11340671e`, cold start `591 ms`).

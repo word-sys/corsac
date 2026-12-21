@@ -4,10 +4,11 @@ Date: Mon, 21 Dec 2026 19:14:31 +0300
 Subject: [PATCH 10/13] audit and shim bionic api24 26 cpp symbols
 
 ---
- js/src/threading/posix/PosixThread.cpp   | 2 +-
- netwerk/sctp/src/netinet/sctp_bsd_addr.c | 2 +-
- netwerk/sctp/src/user_recv_thread.c      | 7 +++++++
- 3 files changed, 9 insertions(+), 2 deletions(-)
+ js/src/threading/posix/PosixThread.cpp   |  2 +-
+ netwerk/sctp/src/netinet/sctp_bsd_addr.c |  2 +-
+ netwerk/sctp/src/user_recv_thread.c      |  7 +++++++
+ nsprpub/pr/src/linking/prlink.c          | 24 ++++++++++++++++++++++++
+ 4 files changed, 33 insertions(+), 2 deletions(-)
 
 diff --git a/js/src/threading/posix/PosixThread.cpp b/js/src/threading/posix/PosixThread.cpp
 index 8340ead455..585f431fa8 100644
@@ -60,3 +61,45 @@ index 66be13d749..c12345adc7 100644
  }
  
  static void *
+diff --git a/nsprpub/pr/src/linking/prlink.c b/nsprpub/pr/src/linking/prlink.c
+index 98ef78b956..abff0fe7bb 100644
+--- a/nsprpub/pr/src/linking/prlink.c
++++ b/nsprpub/pr/src/linking/prlink.c
+@@ -5,6 +5,9 @@
+ #include "primpl.h"
+ 
+ #include <string.h>
++#ifdef ANDROID
++#  include <stdlib.h>
++#endif
+ 
+ #ifdef XP_UNIX
+ #  ifdef USE_DLFCN
+@@ -879,6 +882,27 @@ PR_GetLibraryFilePathname(const char* name, PRFuncPtr addr) {
+     DLLErrorInternal(_MD_ERRNO());
+     return NULL;
+   }
++#  if defined(ANDROID)
++  /* On Android API 23, dladdr() returns ".../base.apk" without "!/lib/<abi>/<soname>". */
++  {
++    size_t fname_len = strlen(dli.dli_fname);
++    if (name && fname_len >= 4 &&
++        strcmp(dli.dli_fname + fname_len - 4, ".apk") == 0) {
++      const char* libdir = getenv("MOZ_ANDROID_LIBDIR");
++      if (libdir && libdir[0] != '\0') {
++        size_t dir_len = strlen(libdir);
++        size_t name_len = strlen(name);
++        result = PR_Malloc(dir_len + 1 + name_len + 1);
++        if (result != NULL) {
++          memcpy(result, libdir, dir_len);
++          result[dir_len] = '/';
++          memcpy(result + dir_len + 1, name, name_len + 1);
++        }
++        return result;
++      }
++    }
++  }
++#  endif
+   result = PR_Malloc(strlen(dli.dli_fname) + 1);
+   if (result != NULL) {
+     strcpy(result, dli.dli_fname);
