@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <style name="Theme.Corsac" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/corsac_accent</item>
+        <item name="colorPrimaryVariant">@color/corsac_accent_dark</item>
+        <item name="colorOnPrimary">@color/corsac_on_accent</item>
+        <item name="colorSecondary">@color/corsac_accent</item>
+        <item name="colorOnSecondary">@color/corsac_on_accent</item>
+        <item name="android:colorBackground">@color/corsac_bg</item>
+        <item name="colorSurface">@color/corsac_surface</item>
+        <item name="colorOnSurface">@color/corsac_text_primary</item>
+        <item name="android:textColorPrimary">@color/corsac_text_primary</item>
+        <item name="android:textColorSecondary">@color/corsac_text_secondary</item>
+        <item name="android:statusBarColor">@color/corsac_status_bar</item>
+        <item name="android:navigationBarColor">@color/corsac_nav_bar</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

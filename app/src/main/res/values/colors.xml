@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <color name="corsac_bg">#FAF8F5</color>
+    <color name="corsac_surface">#FFFFFF</color>
+    <color name="corsac_toolbar">#F5F2EC</color>
+    <color name="corsac_url_pill">#EFECE6</color>
+    <color name="corsac_divider">#DED9CF</color>
+
+    <color name="corsac_text_primary">#1E1D1B</color>
+    <color name="corsac_text_secondary">#5F5A52</color>
+
+    <color name="corsac_accent">#D97724</color>
+    <color name="corsac_accent_dark">#B35C14</color>
+    <color name="corsac_on_accent">#FFFFFF</color>
+
+    <color name="corsac_private_bg">#2B1B3D</color>
+    <color name="corsac_private_toolbar">#3C2754</color>
+    <color name="corsac_private_accent">#B388FF</color>
+
+    <color name="corsac_security_secure">#2E7D32</color>
+    <color name="corsac_security_insecure">#C62828</color>
+    <color name="corsac_status_bar">#F5F2EC</color>
+    <color name="corsac_nav_bar">#FAF8F5</color>
+
+    <color name="corsac_launcher_bg">#1F1D1A</color>
+</resources>

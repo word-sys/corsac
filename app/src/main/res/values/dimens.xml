@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <dimen name="toolbar_height">52dp</dimen>
+    <dimen name="url_bar_height">36dp</dimen>
+    <dimen name="url_bar_corner_radius">18dp</dimen>
+    <dimen name="touch_target_min">44dp</dimen>
+    <dimen name="progress_bar_height">2dp</dimen>
+    <dimen name="tab_counter_size">24dp</dimen>
+    <dimen name="tab_counter_stroke">2dp</dimen>
+    <dimen name="spacing_xs">4dp</dimen>
+    <dimen name="spacing_sm">8dp</dimen>
+    <dimen name="spacing_md">12dp</dimen>
+    <dimen name="spacing_lg">16dp</dimen>
+</resources>
