@@ -95,6 +95,14 @@ NEEDED_RE = re.compile(r"\(NEEDED\).*Shared library:\s+\[([^\]]+)\]")
 SYMTAB_HDR_RE = re.compile(r"^\s*Num:\s+Value\s+Size\s+Type\s+Bind\s+Vis\s+Ndx\s+Name")
 
 
+def is_elf(path: pathlib.Path) -> bool:
+    try:
+        with path.open("rb") as f:
+            return f.read(4) == b"\x7fELF"
+    except OSError:
+        return False
+
+
 def inspect_elf(path: pathlib.Path):
     out = subprocess.check_output(
         [readelf_bin, "--wide", "-d", "--dyn-syms", str(path)],
@@ -143,6 +151,8 @@ target_sos = sorted(work_dir.glob("*.so"))
 allowed_libs = {p.name for p in api23_sos} | {p.name for p in target_sos}
 allowed_syms = set()
 for p in api23_sos:
+    if not is_elf(p):
+        continue
     _, defs, _ = inspect_elf(p)
     allowed_syms.update(defs)
 
