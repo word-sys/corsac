@@ -7,3 +7,16 @@ mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-corsac-armv7
 
 ac_add_options --with-android-sdk="${ANDROID_SDK_ROOT:-$HOME/.mozbuild/android-sdk-linux}"
 ac_add_options --with-android-ndk="${ANDROID_NDK_ROOT:-$HOME/.mozbuild/android-ndk-r29}"
+
+ac_add_options --with-branding=mobile/android/branding/unofficial
+ac_add_options --disable-official-branding
+ac_add_options --disable-crashreporter
+ac_add_options --disable-updater
+ac_add_options --disable-tests
+ac_add_options --disable-geckodriver
+ac_add_options --disable-debug-js-modules
+
+export MOZ_TELEMETRY_REPORTING=
+export MOZ_DATA_REPORTING=
+export MOZ_SERVICES_HEALTHREPORT=
+export MOZ_APP_DISPLAYNAME=Corsac
