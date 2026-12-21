@@ -3,11 +3,12 @@ package io.github.word_sys.corsac
 
 import android.app.Application
 import android.content.Context
+import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 
 class CorsacApplication : Application() {
     var preferences: Any? = null
     var database: Any? = null
-    var runtimeManager: Any? = null
+    val runtimeManager: GeckoRuntimeManager by lazy { GeckoRuntimeManager(this) }
     var tabManager: Any? = null
     var extensionManager: Any? = null
 
