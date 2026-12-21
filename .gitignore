@@ -1,0 +1,25 @@
+# SPDX-License-Identifier: MPL-2.0
+.idea/
+.vscode/
+*.code-workspace
+*.iml
+local.properties
+.gradle/
+build/
+app/build/
+app/libs/*.aar
+*.aar
+*.apk
+*.aab
+upstream/
+gecko/
+obj-*
+dist/
+*.keystore
+*.jks
+*.pyc
+__pycache__/
+.DS_Store
+IDEA.md
+PLAN.md
+*.log
