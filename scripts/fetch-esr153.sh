@@ -8,7 +8,7 @@ source "$REPO_ROOT/upstream.env"
 set +a
 
 resolve_latest=0
-depth=200
+depth=1
 
 for arg in "$@"; do
   case "$arg" in
@@ -47,16 +47,31 @@ else
 fi
 
 if [[ "$resolve_latest" -eq 1 ]]; then
-  git -C "$GECKO_DIR" fetch --depth="$depth" --tags origin "$ESR_BRANCH"
+  latest_line="$(git ls-remote --tags "$ESR_REPO" 'FIREFOX_153_*esr_RELEASE' | awk '{print $2, $1}' | sort -V | tail -n 1)"
+  if [[ -n "$latest_line" ]]; then
+    latest_ref="$(printf '%s\n' "$latest_line" | awk '{print $1}')"
+    tag="${latest_ref#refs/tags/}"
+    git -C "$GECKO_DIR" fetch --depth="$depth" --no-tags origin "refs/tags/$tag"
+  else
+    tag="NONE"
+    git -C "$GECKO_DIR" fetch --depth="$depth" --no-tags origin "$ESR_BRANCH"
+  fi
   git -C "$GECKO_DIR" checkout --detach FETCH_HEAD
   sha="$(git -C "$GECKO_DIR" rev-parse HEAD)"
-  tag="$(git -C "$GECKO_DIR" describe --tags --abbrev=0 HEAD 2>/dev/null || echo "NONE")"
   echo "ESR_COMMIT=$sha"
   echo "ESR_TAG=$tag"
 else
   if ! git -C "$GECKO_DIR" cat-file -e "${ESR_COMMIT}^{commit}" 2>/dev/null; then
-    git -C "$GECKO_DIR" fetch --depth="$depth" origin "$ESR_COMMIT" || \
-      git -C "$GECKO_DIR" fetch --depth="$depth" origin "$ESR_BRANCH"
+    fetched=0
+    if [[ -n "${ESR_TAG:-}" && "$ESR_TAG" != "UNPINNED" && "$ESR_TAG" != "NONE" ]]; then
+      if git -C "$GECKO_DIR" fetch --depth="$depth" --no-tags origin "refs/tags/$ESR_TAG"; then
+        fetched=1
+      fi
+    fi
+    if [[ "$fetched" -eq 0 ]]; then
+      git -C "$GECKO_DIR" fetch --depth="$depth" --no-tags origin "$ESR_COMMIT" || \
+        git -C "$GECKO_DIR" fetch --depth="$depth" --no-tags origin "$ESR_BRANCH"
+    fi
   fi
   git -C "$GECKO_DIR" checkout --detach "$ESR_COMMIT"
   echo "fetch-esr153: checked out $ESR_COMMIT"
