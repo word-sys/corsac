@@ -194,3 +194,32 @@
   - Strict error scan: `ZERO_WEBEXT_ERRORS` (`0` `NoSuchMethodError`, `0` `NoClassDefFoundError`, `0` `SecurityException`, `0` `java.nio.file`, `0` `VerifyError`, `0` `UnsatisfiedLinkError`, `0` `SIGSEGV`, `0` `SIGILL`, `0` `FATAL EXCEPTION`).
 - **Profile Resolution (`run-as org.mozilla.geckoview_example`):** Profile `files/mozilla/mnqvlwlj.default/` created and populated cleanly with `extensions.json` (`32` bytes), `prefs.js` (`6,691` bytes), `content-prefs.sqlite`, `storage.sqlite`, and `storage/`.
 - **API 23 Guard Note:** Patch `0007` replaced `List.of(...)` in `WebExtension.<clinit>()` with `Collections.unmodifiableList(Arrays.asList(...))` during Step 041, preventing an API 23 `NoSuchMethodError` on class initialization.
+
+## Step 055 — Engine-First Gate Sign-Off
+
+### Phase 4 Summary (`SM-N910C`, Android 6.0.1 / API 23, `armeabi-v7a`)
+
+| Gate Criterion | Status | Summary |
+| --- | --- | --- |
+| Cold Start | `PASS` | `477–623 ms` cold launch, `GeckoThread: RUNNING`, `0` fatal signatures. |
+| Linker / Symbol & Bytecode Cleanliness | `PASS` | `audit-symbols`: `11/11` OK; `audit-dex-api23`: `0` unguarded (`1267` classes); `audit-aar`: `minSdk=23`, `armeabi-v7a`, `res=clean`; `apply-patches`: `13/13` OK; API 23 `PR_GetLibraryFilePathname` `dladdr()` fix folded into Patch `0010`. |
+| WebRender / GPU | `PASS` | Hardware `WebRender` on `ARM -- Mali-T760` (`OpenGL ES 3.1 v1.r7p0-03rel0`), active `GPUProcessPid`, `540` WebGL 2.0/Canvas2D/CSS3D frames with `GL_ERR=0`, Patch `0013` prefs verified. |
+| Modern JS & WebAssembly | `PASS` | `ES2024_OK=1`, `WASM_OK=1` (`fib(30)=832040` in `21 ms`, linear memory OK), `DOM_KBD_OK=1`, live `example.com`, Wikipedia, GitHub Trending, and `webassembly.org` verified. |
+| HTML5 Video & OpenSL ES Audio | `PASS` | 61.3s H.264 720p+AAC (`OMX.Exynos.avc.dec` `1806/0` frames, `seek_ok=2`), 61.1s VP9 720p+Opus (`FFVPX` `1798/0` frames, `seek_ok=2`), `cubeb_opensl.cpp` 48 kHz / 60 ms latency, `0` AAudio crashes, live `m.youtube.com` OK. |
+| 5-Tab 3 GB RAM Baseline | `PASS` | `581,125 kB` (`~567.5 MiB`) combined `TOTAL PSS` across 8 processes, `~1.1 GiB` free + cached RAM remaining, `0` OOM kills. |
+| TLS 1.3 & Bundled NSS Root CA | `PASS` | Let's Encrypt ISRG Root X1 validated independently of API 23 trust store, `TLS 1.3 OK;`, `expired.badssl.com` rejected (`ERROR_SECURITY_BAD_CERT`). |
+| `WebExtensionController` Init | `PASS` | Clean cold init on `files/mozilla/mnqvlwlj.default/`, `ZERO_WEBEXT_ERRORS`. |
+
+### Frozen Engine Artifact
+
+| Field | Value |
+| --- | --- |
+| Artifact | `app/libs/geckoview-corsac-armv7.aar` |
+| Size (bytes) | `78,396,632` |
+| SHA-256 | `10eaef7303d45a71d63289eaad770b13b3786028d0c28399a92f9d11fc2a6117` |
+| Upstream Base | `FIREFOX_153_9_0esr_RELEASE` (`ddb95fa1bb32e33d7ed8c6b615d83b0fb18eadd1`) |
+| Patch Series | `13` patches (`patches/0001`–`patches/0013`) |
+
+**ENGINE-FIRST GATE: APPROVED**
+
+Phase 5 standalone Android XML UI shell development is now unlocked.
