@@ -98,3 +98,22 @@
   - `device-smoke-test.sh`: `PASS` (`ThisTime: 608 ms`, `TotalTime: 608 ms`, `0` fatal signatures).
   - Live PIDs: `16186` (main), `16337` (GPU), `16395` (`:tab_disable_art_image_9`).
   - `about:support` Decision Log: `Compositing: WebRender`, `GPUProcessPid: 16337`, `WEBRENDER: user / force_enabled (Force enabled by pref)`, `WEBRENDER_PARTIAL: default / disabled (User disabled via pref)`, `WEBRENDER_OPTIMIZED_SHADERS: user / disabled (User disabled via pref)`, `WEBRENDER_SHADER_CACHE: default / available`.
+
+## Step 050 — Modern JavaScript & WebAssembly Smoke Test
+
+- **Verdict:** `PASS` (`0` renderer crashes, `0` fatal `logcat` signatures)
+
+| Test Case | Result | Details |
+| --- | --- | --- |
+| `https://example.com` | `PASS` | Cold launch `474 ms`; multilingual UTF-8 text rendered cleanly. |
+| `https://en.wikipedia.org/wiki/Samsung_Galaxy_Note_4` | `PASS` | Crisp mobile layout, typography, icons, and smooth rapid fling scrolling. |
+| `https://github.com/trending` | `PASS` | Navigation, filters, and trending repository cards rendered and scrolled cleanly. |
+| `https://webassembly.org/` | `PASS` | Public WebAssembly landing page loaded cleanly. |
+| WebAssembly `.wasm` micro-demo (`adb reverse tcp:8766`) | `PASS` | `WASM_OK=1`, `fib(30)=832040`, linear memory `store`/`load` `0x1337beef`, `compile_ms=43.00`, `exec_ms=21.00`. |
+| Modern JS (ES2023/ES2024) | `PASS` | `ES2024_OK=1` (`BigInt=true`, `toSorted=true`, `Object.groupBy=true`, `Promise.withResolvers=true`, `structuredClone=true`). |
+| DOM Interaction & Keyboard Input (`adb reverse tcp:8767`) | `PASS` | `DOM_KBD_OK=1`, `input="corsac"` entered via input tap/text and verified on button click. |
+| Fling Scrolling & Pinch-to-Zoom (`APZ`) | `PASS` | `about:support` confirms `touch input enabled; autoscroll enabled; smooth pinch`; rapid vertical flings on Wikipedia and GitHub stayed responsive. |
+| Renderer Stability (`adb logcat`) | `PASS` | `ZERO_FATAL_SIGNATURES` (`0` `SIGSEGV`, `SIGILL`, `FATAL EXCEPTION`, `UnsatisfiedLinkError`, `NoSuchMethodError`, `onCrash`, `onKill`). |
+
+- **Live Processes (`adb shell ps`):** `19393` (main), `19466` (GPU), `19519` (`:tab_disable_art_image_6`), `20045` (`:tab_disable_art_image_22`).
+- **Observed Responsiveness:** Snappy page loads, crisp WQHD (`1440x2560`) font/vector rendering, and fast ARMv7 WebAssembly execution (`fib(30)` in `21 ms`).
