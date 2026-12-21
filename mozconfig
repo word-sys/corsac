@@ -20,3 +20,17 @@ export MOZ_TELEMETRY_REPORTING=
 export MOZ_DATA_REPORTING=
 export MOZ_SERVICES_HEALTHREPORT=
 export MOZ_APP_DISPLAYNAME=Corsac
+
+ac_add_options --enable-release
+ac_add_options --disable-debug
+ac_add_options --enable-optimize="-O2"
+ac_add_options --enable-linker=lld
+ac_add_options --enable-strip
+ac_add_options --disable-debug-symbols
+ac_add_options --with-android-min-sdk=23
+ac_add_options --with-android-version=23
+# Optional high-RAM opt-in: ac_add_options --enable-lto=cross
+
+export RUSTC_OPT_LEVEL=2
+export MOZ_RUST_DEFAULT_FLAGS="-C opt-level=2"
+mk_add_options MOZ_MAKE_FLAGS="-j$(nproc)"
