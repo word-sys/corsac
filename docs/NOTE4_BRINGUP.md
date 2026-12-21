@@ -167,3 +167,19 @@
 - `MemTotal: 2,896,008 kB` | `MemFree: 110,996 kB` | `Cached: 1,025,936 kB`
 - `SwapTotal: 1,572,860 kB` | `SwapFree: 1,247,432 kB` | `SwapCached: 64,152 kB`
 - `logcat` Crash / OOM Check: `0` `OutOfMemoryError`, `0` `SIGSEGV`, `0` `SIGILL`, `0` `FATAL EXCEPTION`, `0` `onCrash` / `onKill`.
+
+## Step 053 — TLS 1.3 & Bundled NSS Root CA Verification
+
+- **Verdict:** `PASS` (Bundled NSS root store validates modern ISRG Root X1 & TLS 1.3 independently of Android 6.0.1's expired system trust store, and rejects expired certificates)
+
+| Endpoint | Expected | Result | Details |
+| --- | --- | --- | --- |
+| `https://valid-isrgrootx1.letsencrypt.org/` | Valid ISRG Root X1 | `DNS RETIRED` | Returned `ERROR_CATEGORY_URI : ERROR_UNKNOWN_HOST`; substituted active Let's Encrypt ISRG Root X1 endpoints below. |
+| `https://helloworld.letsencrypt.org/` | Valid ISRG Root X1 | `PASS` | Redirected to `https://letsencrypt.org/helloworld/`, loaded `"Hello World, Let's Encrypt"`, `Security status changed to 1`. |
+| `https://letsencrypt.org/` | Valid ISRG Root X1 | `PASS` | Loaded cleanly, `Security status changed to 1`. |
+| `https://tls-v1-2.badssl.com:1012/` | Valid TLS 1.2 | `PASS` | Loaded `"tls-v1-2.badssl.com"`. |
+| `https://tls13.1d.pw/` | Active `TLS 1.3` | `PASS` | Rendered `"Successfully connected"` / `"TLS 1.3 OK;"`, `Security status changed to 1`. |
+| `https://www.howsmyssl.com/a/check` | Valid TLS handshake | `PASS` | Connected with `Security status changed to 1` (`Load nss start` / `Load nss done`). |
+| `https://expired.badssl.com/` | Rejected | `PASS` | Properly blocked: `ERROR_CATEGORY_SECURITY : ERROR_SECURITY_BAD_CERT` (`error category=2 error=50`, `Security status changed to 0`). |
+
+- **Crash / Linker Check:** `0` `SIGSEGV`, `SIGILL`, `FATAL EXCEPTION`, or `UnsatisfiedLinkError`.
