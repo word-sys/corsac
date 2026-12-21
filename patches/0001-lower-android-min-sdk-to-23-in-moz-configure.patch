@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 18:47:36 +0300
+Subject: [PATCH 1/1] lower android min sdk to 23 in moz configure
+
+---
+ build/moz.configure/android-ndk.configure | 2 +-
+ build/moz.configure/android-sdk.configure | 2 +-
+ 2 files changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/build/moz.configure/android-ndk.configure b/build/moz.configure/android-ndk.configure
+index b1b88151f3..48e7cf6431 100644
+--- a/build/moz.configure/android-ndk.configure
++++ b/build/moz.configure/android-ndk.configure
+@@ -34,7 +34,7 @@ option(
+ @dependable
+ def min_android_version():
+     # Sync with android_sdk_version.min_sdk_version
+-    return "26"
++    return "23"
+ 
+ 
+ option(
+diff --git a/build/moz.configure/android-sdk.configure b/build/moz.configure/android-sdk.configure
+index a7e62f389a..67b54c16b2 100644
+--- a/build/moz.configure/android-sdk.configure
++++ b/build/moz.configure/android-sdk.configure
+@@ -157,7 +157,7 @@ def android_sdk_version():
+         compile_sdk_major_version=major,
+         compile_sdk_minor_version=minor,
+         target_sdk_version="36",
+-        min_sdk_version="26",
++        min_sdk_version="23",
+     )
+ 
+ 

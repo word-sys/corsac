@@ -1,3 +1,4 @@
 # SPDX-License-Identifier: MPL-2.0
 # Ordered patch series applied sequentially via `git am --3way` onto upstream esr153.
 # Naming: NNNN-kebab-case-summary.patch — one isolated API 23 or Corsac concern per patch.
+0001-lower-android-min-sdk-to-23-in-moz-configure.patch
