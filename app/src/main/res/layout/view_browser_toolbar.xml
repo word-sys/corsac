@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <LinearLayout
+        android:id="@+id/toolbar_row"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/spacing_sm"
+        android:paddingEnd="@dimen/spacing_xs">
+
+        <LinearLayout
+            android:id="@+id/url_pill"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/url_bar_height"
+            android:layout_weight="1"
+            android:background="@drawable/bg_url_pill"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp">
+
+            <ImageButton
+                android:id="@+id/btn_security"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_site_security"
+                android:padding="6dp"
+                android:scaleType="centerInside"
+                app:srcCompat="@drawable/ic_lock" />
+
+            <TextView
+                android:id="@+id/url_display"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:clickable="true"
+                android:ellipsize="end"
+                android:focusable="true"
+                android:gravity="center_vertical"
+                android:hint="@string/url_bar_hint"
+                android:paddingStart="4dp"
+                android:paddingEnd="4dp"
+                android:singleLine="true"
+                android:textColor="@color/corsac_text_primary"
+                android:textColorHint="@color/corsac_text_secondary"
+                android:textSize="14sp" />
+
+            <ImageButton
+                android:id="@+id/btn_reader"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_reader_mode"
+                android:padding="6dp"
+                android:scaleType="centerInside"
+                android:visibility="gone"
+                app:srcCompat="@drawable/ic_reader" />
+
+            <ImageButton
+                android:id="@+id/btn_reload_stop"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="@string/cd_reload"
+                android:padding="6dp"
+                android:scaleType="centerInside"
+                app:srcCompat="@drawable/ic_reload" />
+        </LinearLayout>
+
+        <FrameLayout
+            android:id="@+id/btn_tabs"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:clickable="true"
+            android:contentDescription="@string/cd_tabs"
+            android:focusable="true">
+
+            <TextView
+                android:id="@+id/tab_counter_text"
+                android:layout_width="@dimen/tab_counter_size"
+                android:layout_height="@dimen/tab_counter_size"
+                android:layout_gravity="center"
+                android:background="@drawable/bg_tab_counter"
+                android:gravity="center"
+                android:text="1"
+                android:textColor="@color/corsac_text_primary"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+        </FrameLayout>
+
+        <ImageButton
+            android:id="@+id/btn_menu"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/cd_menu"
+            android:scaleType="centerInside"
+            app:srcCompat="@drawable/ic_menu_more" />
+    </LinearLayout>
+</merge>
