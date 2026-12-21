@@ -1,0 +1,90 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 18:53:40 +0300
+Subject: [PATCH 3/3] set ndk android api 23 target triple
+
+---
+ build/moz.configure/android-ndk.configure | 23 ++++++++++++++++++++---
+ config/makefiles/rust.mk                  |  4 ++++
+ 2 files changed, 24 insertions(+), 3 deletions(-)
+
+diff --git a/build/moz.configure/android-ndk.configure b/build/moz.configure/android-ndk.configure
+index 48e7cf6431..07f73dd668 100644
+--- a/build/moz.configure/android-ndk.configure
++++ b/build/moz.configure/android-ndk.configure
+@@ -65,6 +65,9 @@ def android_version(value, min_version):
+     return version
+ 
+ 
++set_config("ANDROID_VERSION", android_version)
++
++
+ @depends("--with-android-ndk", want_bootstrap)
+ @imports(_from="os.path", _import="isdir")
+ @imports(_from="mozboot.android", _import="get_os_name_for_android")
+@@ -180,6 +183,9 @@ def android_sysroot(target, android_toolchain):
+     )
+ 
+ 
++set_config("ANDROID_SYSROOT", android_sysroot)
++
++
+ @depends(target, host, ndk, "--with-android-lldb-server")
+ @checking("for the Android LLDB server", lambda x: x or "not found")
+ @imports(_from="os", _import="listdir")
+@@ -272,14 +278,24 @@ def android_toolchain_flags(android_sysroot, toolchain_dir):
+     return flags
+ 
+ 
+-@depends(android_toolchain_flags)
+-def android_flags(android_toolchain_flags):
++@depends(android_toolchain_flags, android_sysroot, target, android_version)
++def android_flags(android_toolchain_flags, android_sysroot, target, android_version):
+     wead_symbols_defines = [
+         "-D__ANDROID_UNAVAILABLE_SYMBOLS_ARE_WEAK__",
+     ]
+     weak_symbols_flags = wead_symbols_defines + [
+         "-Werror=unguarded-availability",
+     ]
++    api_ldflags = []
++    api_asflags = []
++    if android_version:
++        api_asflags.append("-D__ANDROID_API__={}".format(android_version))
++        if android_sysroot:
++            api_ldflags.append(
++                "-L{}/usr/lib/{}/{}".format(
++                    android_sysroot, target.toolchain, android_version
++                )
++            )
+     return namespace(
+         cflags=android_toolchain_flags
+         + [
+@@ -291,11 +307,12 @@ def android_flags(android_toolchain_flags):
+             "-fno-short-enums",
+         ]
+         + weak_symbols_flags,
+-        ldflags=android_toolchain_flags,
++        ldflags=android_toolchain_flags + api_ldflags,
+         asflags=android_toolchain_flags
+         + [
+             "-DANDROID",
+         ]
++        + api_asflags
+         + wead_symbols_defines,
+     )
+ 
+diff --git a/config/makefiles/rust.mk b/config/makefiles/rust.mk
+index 06893db33c..7601d492bb 100644
+--- a/config/makefiles/rust.mk
++++ b/config/makefiles/rust.mk
+@@ -291,6 +291,10 @@ export RUST_BACKTRACE=full
+ export MOZ_TOPOBJDIR=$(topobjdir)
+ export MOZ_FOLD_LIBS
+ export PYTHON3
++ifdef ANDROID_VERSION
++export ANDROID_API_LEVEL=$(ANDROID_VERSION)
++export MOZ_ANDROID_API_LEVEL=$(ANDROID_VERSION)
++endif
+ export CARGO_PROFILE_RELEASE_OPT_LEVEL
+ export CARGO_PROFILE_DEV_OPT_LEVEL
+ 

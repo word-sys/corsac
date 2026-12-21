@@ -3,3 +3,4 @@
 # Naming: NNNN-kebab-case-summary.patch — one isolated API 23 or Corsac concern per patch.
 0001-lower-android-min-sdk-to-23-in-moz-configure.patch
 0002-lower-geckoview-gradle-and-manifest-minsdk-23.patch
+0003-set-ndk-android-api-23-target-triple.patch
