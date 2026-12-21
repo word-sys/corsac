@@ -80,4 +80,6 @@
     <string name="security_clear_site_data">Clear cookies &amp; site data</string>
     <string name="security_site_data_cleared">Cleared cookies and site data for %1$s</string>
     <string name="action_close">Close</string>
+    <string name="cd_clear_input">Clear address bar</string>
+    <string name="awesome_paste_and_go">Paste &amp; Go: %1$s</string>
 </resources>

@@ -21,6 +21,7 @@ import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
+import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
 import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
@@ -37,6 +38,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var fullscreenManager: FullscreenManager
     private lateinit var toolbarPositionController: ToolbarPositionController
     private lateinit var dynamicToolbarController: DynamicToolbarController
+    private lateinit var awesomeScreenController: AwesomeScreenController
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
@@ -114,7 +116,17 @@ class BrowserActivity : AppCompatActivity() {
             positionController = toolbarPositionController,
         )
         binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
+        awesomeScreenController = AwesomeScreenController(
+            binding = binding.awesomeScreen,
+            onNavigate = { url -> activeSession.loadUrl(url) },
+            onVisibilityChanged = { visible ->
+                dynamicToolbarController.setLockedVisible(visible)
+            },
+        )
         binding.browserToolbar.setTabCount(1)
+        binding.browserToolbar.onUrlClicked = {
+            awesomeScreenController.show(activeSession.state.url)
+        }
         binding.browserToolbar.onSecurityClicked = {
             SecurityInfoDialog.show(
                 activity = this,
@@ -138,6 +150,10 @@ class BrowserActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (awesomeScreenController.isShowing) {
+                        awesomeScreenController.dismiss()
+                        return
+                    }
                     if (fullscreenManager.onBackPressed(activeSession.session)) {
                         dynamicToolbarController.setFullscreen(false)
                         return
@@ -308,7 +324,17 @@ class BrowserActivity : AppCompatActivity() {
             positionController = toolbarPositionController,
         )
         binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
+        awesomeScreenController = AwesomeScreenController(
+            binding = binding.awesomeScreen,
+            onNavigate = { url -> activeSession.loadUrl(url) },
+            onVisibilityChanged = { visible ->
+                dynamicToolbarController.setLockedVisible(visible)
+            },
+        )
         binding.browserToolbar.setTabCount(1)
+        binding.browserToolbar.onUrlClicked = {
+            awesomeScreenController.show(activeSession.state.url)
+        }
         binding.browserToolbar.onSecurityClicked = {
             SecurityInfoDialog.show(
                 activity = this,
@@ -332,6 +358,10 @@ class BrowserActivity : AppCompatActivity() {
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
+                    if (awesomeScreenController.isShowing) {
+                        awesomeScreenController.dismiss()
+                        return
+                    }
                     if (fullscreenManager.onBackPressed(activeSession.session)) {
                         dynamicToolbarController.setFullscreen(false)
                         return
