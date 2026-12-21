@@ -45,12 +45,15 @@ class CorsacSession(
 
     var navigationListener: SessionNavigationDelegate.Listener? = null
 
+    var contentListener: SessionContentDelegate.Listener? = null
+
     val isOpen: Boolean
         get() = session.isOpen
 
     init {
         session.progressDelegate = SessionProgressDelegate(::updateState)
         session.navigationDelegate = SessionNavigationDelegate(::updateState) { navigationListener }
+        session.contentDelegate = SessionContentDelegate(::updateState) { contentListener }
     }
 
     fun updateState(transform: (TabState) -> TabState) {
