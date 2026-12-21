@@ -183,3 +183,14 @@
 | `https://expired.badssl.com/` | Rejected | `PASS` | Properly blocked: `ERROR_CATEGORY_SECURITY : ERROR_SECURITY_BAD_CERT` (`error category=2 error=50`, `Security status changed to 0`). |
 
 - **Crash / Linker Check:** `0` `SIGSEGV`, `SIGILL`, `FATAL EXCEPTION`, or `UnsatisfiedLinkError`.
+
+## Step 054 — `WebExtensionController` Initialization Check
+
+- **Verdict:** `PASS` (`GeckoRuntime.getWebExtensionController()` initialized cleanly on Android 6.0.1 with zero API 23 errors)
+- **Cold Start Timing:** `ThisTime: 477 ms`, `TotalTime: 477 ms`, `WaitTime: 484 ms`.
+- **Live Processes (`adb shell ps`):** `28940` (main), `29012` (GPU), `29067` (`:tab_disable_art_image_18`).
+- **Logcat Evidence:**
+  - `addons.xpi WARN Force scan SCOPE_ALL locations on empty XPIStates locations data` (normal initial scan for `geckoview_example` without built-in addons JSON).
+  - Strict error scan: `ZERO_WEBEXT_ERRORS` (`0` `NoSuchMethodError`, `0` `NoClassDefFoundError`, `0` `SecurityException`, `0` `java.nio.file`, `0` `VerifyError`, `0` `UnsatisfiedLinkError`, `0` `SIGSEGV`, `0` `SIGILL`, `0` `FATAL EXCEPTION`).
+- **Profile Resolution (`run-as org.mozilla.geckoview_example`):** Profile `files/mozilla/mnqvlwlj.default/` created and populated cleanly with `extensions.json` (`32` bytes), `prefs.js` (`6,691` bytes), `content-prefs.sqlite`, `storage.sqlite`, and `storage/`.
+- **API 23 Guard Note:** Patch `0007` replaced `List.of(...)` in `WebExtension.<clinit>()` with `Collections.unmodifiableList(Arrays.asList(...))` during Step 041, preventing an API 23 `NoSuchMethodError` on class initialization.
