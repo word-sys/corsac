@@ -4,6 +4,7 @@ package io.github.word_sys.corsac.ui
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import androidx.activity.OnBackPressedCallback
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import io.github.word_sys.corsac.CorsacApplication
@@ -11,6 +12,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ActivityBrowserBinding
 import io.github.word_sys.corsac.databinding.ViewCrashBannerBinding
 import io.github.word_sys.corsac.engine.CorsacSession
+import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import java.util.UUID
@@ -19,10 +21,15 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var activeSession: CorsacSession
     private lateinit var permissionDelegate: SessionPermissionDelegate
+    private lateinit var fullscreenManager: FullscreenManager
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
 
     private val contentListener = object : SessionContentDelegate.Listener {
+        override fun onFullScreen(fullScreen: Boolean) {
+            fullscreenManager.onFullScreenChanged(fullScreen)
+        }
+
         override fun onCrash() {
             showCrashBanner(R.string.crash_banner_crashed)
         }
@@ -40,6 +47,24 @@ class BrowserActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         permissionDelegate = SessionPermissionDelegate(this)
+        fullscreenManager = FullscreenManager(this)
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (fullscreenManager.onBackPressed(activeSession.session)) {
+                        return
+                    }
+                    if (activeSession.state.canGoBack) {
+                        activeSession.goBack()
+                        return
+                    }
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            },
+        )
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         activeSession = CorsacSession(tabId = UUID.randomUUID().toString())
         activeSession.open(runtime)
@@ -80,7 +105,13 @@ class BrowserActivity : AppCompatActivity() {
         }
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        fullscreenManager.onWindowFocusChanged(hasFocus)
+    }
+
     override fun onDestroy() {
+        fullscreenManager.detach()
         activeSession.contentListener = null
         activeSession.session.permissionDelegate = null
         permissionDelegate.detach()
@@ -140,6 +171,24 @@ class BrowserActivity : AppCompatActivity() {
         activeSession.close()
 
         permissionDelegate = SessionPermissionDelegate(this)
+        fullscreenManager = FullscreenManager(this)
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (fullscreenManager.onBackPressed(activeSession.session)) {
+                        return
+                    }
+                    if (activeSession.state.canGoBack) {
+                        activeSession.goBack()
+                        return
+                    }
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            },
+        )
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         activeSession = CorsacSession(tabId = UUID.randomUUID().toString())
         activeSession.open(runtime)
