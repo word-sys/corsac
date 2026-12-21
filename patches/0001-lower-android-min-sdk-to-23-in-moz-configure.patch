@@ -1,7 +1,7 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Corsac Patch <corsac@local>
 Date: Mon, 21 Dec 2026 18:47:36 +0300
-Subject: [PATCH 1/9] lower android min sdk to 23 in moz configure
+Subject: [PATCH 01/10] lower android min sdk to 23 in moz configure
 
 ---
  build/moz.configure/android-ndk.configure | 2 +-

@@ -1,0 +1,62 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 19:14:31 +0300
+Subject: [PATCH 10/10] audit and shim bionic api24 26 cpp symbols
+
+---
+ js/src/threading/posix/PosixThread.cpp   | 2 +-
+ netwerk/sctp/src/netinet/sctp_bsd_addr.c | 2 +-
+ netwerk/sctp/src/user_recv_thread.c      | 7 +++++++
+ 3 files changed, 9 insertions(+), 2 deletions(-)
+
+diff --git a/js/src/threading/posix/PosixThread.cpp b/js/src/threading/posix/PosixThread.cpp
+index 8340ead455..585f431fa8 100644
+--- a/js/src/threading/posix/PosixThread.cpp
++++ b/js/src/threading/posix/PosixThread.cpp
+@@ -123,7 +123,7 @@ void ThisThread::GetName(char* nameBuffer, size_t len) {
+   MOZ_RELEASE_ASSERT(len >= 16);
+ 
+   int rv = -1;
+-#ifdef HAVE_PTHREAD_GETNAME_NP
++#if defined(HAVE_PTHREAD_GETNAME_NP) && (!defined(__ANDROID__) || __ANDROID_API__ >= 26)
+   rv = pthread_getname_np(pthread_self(), nameBuffer, len);
+ #elif defined(HAVE_PTHREAD_GET_NAME_NP)
+   pthread_get_name_np(pthread_self(), nameBuffer, len);
+diff --git a/netwerk/sctp/src/netinet/sctp_bsd_addr.c b/netwerk/sctp/src/netinet/sctp_bsd_addr.c
+index d71426bf1c..fa5f9417ee 100644
+--- a/netwerk/sctp/src/netinet/sctp_bsd_addr.c
++++ b/netwerk/sctp/src/netinet/sctp_bsd_addr.c
+@@ -410,7 +410,7 @@ sctp_init_ifns_for_vrf(int vrfid)
+ static void
+ sctp_init_ifns_for_vrf(int vrfid)
+ {
+-#if defined(INET) || defined(INET6)
++#if (defined(INET) || defined(INET6)) && (!defined(__ANDROID__) || __ANDROID_API__ >= 24)
+ 	int rc;
+ 	struct ifaddrs *ifa, *ifas;
+ 	struct sctp_ifa *sctp_ifa;
+diff --git a/netwerk/sctp/src/user_recv_thread.c b/netwerk/sctp/src/user_recv_thread.c
+index 66be13d749..c12345adc7 100644
+--- a/netwerk/sctp/src/user_recv_thread.c
++++ b/netwerk/sctp/src/user_recv_thread.c
+@@ -100,6 +100,12 @@ sctp_get_rtaddrs(int addrs, struct sockaddr *sa, struct sockaddr **rti_info)
+ static void
+ sctp_handle_ifamsg(unsigned char type, unsigned short index, struct sockaddr *sa)
+ {
++#if defined(__ANDROID__) && (__ANDROID_API__ < 24)
++	(void)type;
++	(void)index;
++	(void)sa;
++	return;
++#else
+ 	int rc;
+ 	struct ifaddrs *ifa, *ifas;
+ 
+@@ -139,6 +145,7 @@ sctp_handle_ifamsg(unsigned char type, unsigned short index, struct sockaddr *sa
+ 		                       ifa->ifa_name);
+ 	}
+ 	freeifaddrs(ifas);
++#endif
+ }
+ 
+ static void *

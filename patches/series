@@ -10,3 +10,4 @@
 0007-guard-java-nio-fonts-and-adaptive-icon-api26.patch
 0008-guard-android-mediacodec-and-surface-api24-26.patch
 0009-disable-or-shim-aaudio-and-asharedmemory-native.patch
+0010-audit-and-shim-bionic-api24-26-cpp-symbols.patch
