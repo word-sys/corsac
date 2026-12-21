@@ -2,3 +2,4 @@
 # Ordered patch series applied sequentially via `git am --3way` onto upstream esr153.
 # Naming: NNNN-kebab-case-summary.patch — one isolated API 23 or Corsac concern per patch.
 0001-lower-android-min-sdk-to-23-in-moz-configure.patch
+0002-lower-geckoview-gradle-and-manifest-minsdk-23.patch
