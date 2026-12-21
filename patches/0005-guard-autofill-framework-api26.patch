@@ -1,0 +1,114 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 18:58:10 +0300
+Subject: [PATCH 5/5] guard autofill framework api26
+
+---
+ .../java/org/mozilla/geckoview/Autofill.java  |  7 +++++++
+ .../java/org/mozilla/geckoview/GeckoView.java | 19 ++++++++++++++-----
+ 2 files changed, 21 insertions(+), 5 deletions(-)
+
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/Autofill.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/Autofill.java
+index ec667d8c31..36df397755 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/Autofill.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/Autofill.java
+@@ -6,6 +6,7 @@ package org.mozilla.geckoview;
+ 
+ import android.graphics.Rect;
+ import android.graphics.RectF;
++import android.os.Build;
+ import android.util.Log;
+ import android.util.SparseArray;
+ import android.view.View;
+@@ -466,6 +467,9 @@ public class Autofill {
+     public void fillViewStructure(
+         @NonNull final View view, @NonNull final ViewStructure structure, final int flags) {
+       ThreadUtils.assertOnUiThread();
++      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
++        return;
++      }
+       fillViewStructure(getRoot(), view, structure, flags);
+     }
+ 
+@@ -484,6 +488,9 @@ public class Autofill {
+         @NonNull final ViewStructure structure,
+         final int flags) {
+       ThreadUtils.assertOnUiThread();
++      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
++        return;
++      }
+ 
+       if (DEBUG) {
+         Log.d(LOGTAG, "fillViewStructure");
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoView.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoView.java
+index 6f296b0126..c5c88a8f74 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoView.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoView.java
+@@ -336,7 +336,9 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+       mSelectionActionDelegate = new BasicSelectionActionDelegate(activity);
+     }
+ 
+-    mAutofillDelegate = new AndroidAutofillDelegate();
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++      mAutofillDelegate = new AndroidAutofillDelegate();
++    }
+     mPrintDelegate = new GeckoViewPrintDelegate();
+   }
+ 
+@@ -509,7 +511,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+       mSession.setSelectionActionDelegate(null);
+     }
+ 
+-    if (mSession.getAutofillDelegate() == mAutofillDelegate) {
++    if (mAutofillDelegate != null && mSession.getAutofillDelegate() == mAutofillDelegate) {
+       mSession.setAutofillDelegate(null);
+     }
+ 
+@@ -615,7 +617,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+       session.setSelectionActionDelegate(mSelectionActionDelegate);
+     }
+ 
+-    if (mAutofillEnabled) {
++    if (mAutofillEnabled && mAutofillDelegate != null) {
+       session.setAutofillDelegate(mAutofillDelegate);
+     }
+ 
+@@ -995,7 +997,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+ 
+   @Override
+   public void onProvideAutofillVirtualStructure(final ViewStructure structure, final int flags) {
+-    if (mSession == null) {
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || mSession == null) {
+       return;
+     }
+ 
+@@ -1008,6 +1010,9 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+ 
+   @Override
+   public void autofill(@NonNull final SparseArray<AutofillValue> values) {
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
++      return;
++    }
+     // Note: we can't use mSession.getAutofillSession() because the app might have swapped
+     // the session under us between the onProvideAutofillVirtualStructure and this call
+     // so mSession could refer to a different session or we might not have a session at all.
+@@ -1058,7 +1063,7 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+   public void setAutofillEnabled(final boolean enabled) {
+     mAutofillEnabled = enabled;
+ 
+-    if (mSession != null) {
++    if (mSession != null && mAutofillDelegate != null) {
+       if (!enabled && mSession.getAutofillDelegate() == mAutofillDelegate) {
+         mSession.setAutofillDelegate(null);
+       } else if (enabled) {
+@@ -1079,6 +1084,10 @@ public class GeckoView extends FrameLayout implements GeckoDisplay.NewSurfacePro
+     boolean mDisabled = false;
+ 
+     private void ensureAutofillManager() {
++      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
++        mDisabled = true;
++        return;
++      }
+       if (mDisabled || mAutofillManager != null) {
+         // Nothing to do
+         return;
