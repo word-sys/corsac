@@ -134,3 +134,36 @@
 - **Symptom:** Initial VP9+Opus run failed with `NS_ERROR_DOM_MEDIA_FATAL_ERR - Error no decoder found for audio/opus` (`FFVPX: unable to load library /data/app/.../libmozavutil.so`, `Link result: NoProvidedLib`).
 - **Root Cause:** On Android 6.0.1 (API 23) with `extractNativeLibs="false"`, Bionic's `dladdr()` returns `".../base.apk"` without `"!/lib/armeabi-v7a/<soname>"` (added in API 24), breaking `PR_GetLibraryFilePathname()`.
 - **Fix:** Updated `nsprpub/pr/src/linking/prlink.c` in `patches/0010-audit-and-shim-bionic-api24-26-cpp-symbols.patch` to resolve `MOZ_ANDROID_LIBDIR/<name>` when `dli_fname` ends in `.apk`. Rebuilt `.aar` (`78,396,632` bytes, SHA-256 `10eaef7303d45a71d63289eaad770b13b3786028d0c28399a92f9d11fc2a6117`, `audit-symbols: PASS`, `audit-aar: PASS`) and `geckoview_example-debug.apk` (`165,490,519` bytes, SHA-256 `b881fafdcc0553f5bd831bbf8e8dbb4f5a90f72d0e26fd90d13f27e11340671e`, cold start `591 ms`).
+
+## Step 052 — Multi-Tab & 3 GB RAM Baseline Measurement
+
+- **Verdict:** `PASS` (5 simultaneous heavy tabs settled with `~567.5 MiB` combined `TOTAL PSS`, `~1.1 GiB` free + cached device RAM remaining, `0` OOM kills or crashes)
+- **Open Tabs Verified:** `5` (`tabs_button` text = `"5"`):
+  1. `https://en.wikipedia.org/wiki/Samsung_Galaxy_Note_4`
+  2. `https://github.com/trending`
+  3. `https://developer.mozilla.org/en-US/docs/Web/API`
+  4. `https://news.ycombinator.com/`
+  5. `https://www.bbc.com/news`
+- **GC Settle Wait:** `10s` after loading tab 5.
+
+### Per-Process `dumpsys meminfo` (kB)
+
+| PID | Process | `TOTAL PSS` | Private Dirty | `Native Heap` | `Graphics` | `Swap` |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| `26056` | `org.mozilla.geckoview_example` | `175,914` | `147,688` | `0`* | `43,236` | `6,172` |
+| `26130` | `org.mozilla.geckoview_example:gpu_disable_art_image_` | `81,688` | `71,732` | `0`* | `41,616` | `6,428` |
+| `26184` | `org.mozilla.geckoview_example:tab_disable_art_image_39` | `15,926` | `12,232` | `0`* | `0` | `6,556` |
+| `26245` | `org.mozilla.geckoview_example:tab_disable_art_image_33` | `43,737` | `37,004` | `0`* | `0` | `6,548` |
+| `26369` | `org.mozilla.geckoview_example:tab_disable_art_image_12` | `80,245` | `72,972` | `0`* | `0` | `6,548` |
+| `26482` | `org.mozilla.geckoview_example:tab_disable_art_image_9` | `46,759` | `40,236` | `0`* | `0` | `6,544` |
+| `26583` | `org.mozilla.geckoview_example:tab_disable_art_image_10` | `24,526` | `19,044` | `0`* | `0` | `6,544` |
+| `26683` | `org.mozilla.geckoview_example:tab_disable_art_image_30` | `112,330` | `98,628` | `0`* | `0` | `6,552` |
+| **Combined** | **8 processes** | **`581,125` (~`567.5 MiB`)** | **`499,536`** | **`0`*** | **`84,852` (~`82.9 MiB`)** | **`51,892` (~`50.7 MiB`)** |
+
+\*Android 6 `dumpsys meminfo` reports `Native Heap: 0` for Gecko because allocations go through `mozjemalloc` and are accounted in `Private Dirty` / `TOTAL PSS`. Total `Dalvik Heap` / `Heap Alloc` across the summary row was `31,146` kB (main), `18,480` kB (GPU), and `7,703`–`8,043` kB per `:tab` process.
+
+### Device `/proc/meminfo` & Stability
+
+- `MemTotal: 2,896,008 kB` | `MemFree: 110,996 kB` | `Cached: 1,025,936 kB`
+- `SwapTotal: 1,572,860 kB` | `SwapFree: 1,247,432 kB` | `SwapCached: 64,152 kB`
+- `logcat` Crash / OOM Check: `0` `OutOfMemoryError`, `0` `SIGSEGV`, `0` `SIGILL`, `0` `FATAL EXCEPTION`, `0` `onCrash` / `onKill`.
