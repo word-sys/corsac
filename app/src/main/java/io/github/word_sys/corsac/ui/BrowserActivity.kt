@@ -12,11 +12,13 @@ import io.github.word_sys.corsac.databinding.ActivityBrowserBinding
 import io.github.word_sys.corsac.databinding.ViewCrashBannerBinding
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.SessionContentDelegate
+import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import java.util.UUID
 
 class BrowserActivity : AppCompatActivity() {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var activeSession: CorsacSession
+    private lateinit var permissionDelegate: SessionPermissionDelegate
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
 
@@ -37,6 +39,7 @@ class BrowserActivity : AppCompatActivity() {
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        permissionDelegate = SessionPermissionDelegate(this)
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         activeSession = CorsacSession(tabId = UUID.randomUUID().toString())
         activeSession.open(runtime)
@@ -67,8 +70,20 @@ class BrowserActivity : AppCompatActivity() {
         activeSession.loadUrl(url)
     }
 
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (!permissionDelegate.onRequestPermissionsResult(requestCode, permissions, grantResults)) {
+            super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        }
+    }
+
     override fun onDestroy() {
         activeSession.contentListener = null
+        activeSession.session.permissionDelegate = null
+        permissionDelegate.detach()
         binding.geckoView.releaseSession()
         if (isFinishing) {
             activeSession.close()
@@ -79,6 +94,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun attachSession(session: CorsacSession) {
         session.contentListener = contentListener
+        session.session.permissionDelegate = permissionDelegate
         binding.geckoView.setSession(session.session)
     }
 
@@ -119,9 +135,11 @@ class BrowserActivity : AppCompatActivity() {
     private fun replaceCrashedSession() {
         hideCrashBanner()
         activeSession.contentListener = null
+        activeSession.session.permissionDelegate = null
         binding.geckoView.releaseSession()
         activeSession.close()
 
+        permissionDelegate = SessionPermissionDelegate(this)
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         activeSession = CorsacSession(tabId = UUID.randomUUID().toString())
         activeSession.open(runtime)

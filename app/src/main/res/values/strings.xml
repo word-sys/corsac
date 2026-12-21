@@ -31,4 +31,24 @@
     <string name="external_app_dialog_message">Leave Corsac to open %1$s in %2$s?</string>
     <string name="external_app_open">Open</string>
     <string name="action_cancel">Cancel</string>
+    <string name="permission_dialog_title">Site permission</string>
+    <string name="permission_dialog_message">Allow %1$s to access %2$s?</string>
+    <string name="permission_allow">Allow</string>
+    <string name="permission_deny">Deny</string>
+    <string name="permission_geolocation">your location</string>
+    <string name="permission_notifications">notifications</string>
+    <string name="permission_persistent_storage">persistent storage</string>
+    <string name="permission_autoplay_audible">audible media autoplay</string>
+    <string name="permission_autoplay_inaudible">media autoplay</string>
+    <string name="permission_drm">protected media playback</string>
+    <string name="permission_xr">virtual reality devices</string>
+    <string name="permission_storage_access">cross-site cookies</string>
+    <string name="permission_local_device">local device access</string>
+    <string name="permission_local_network">local network access</string>
+    <string name="permission_generic">site permissions</string>
+    <string name="permission_camera">your camera</string>
+    <string name="permission_screen">your screen</string>
+    <string name="permission_microphone">your microphone</string>
+    <string name="permission_camera_and_microphone">your camera and microphone</string>
+    <string name="permission_screen_and_microphone">your screen and microphone</string>
 </resources>
