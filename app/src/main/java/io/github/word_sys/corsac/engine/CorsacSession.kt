@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.engine
 
+import android.app.Activity
+import java.lang.ref.WeakReference
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
@@ -47,6 +49,10 @@ class CorsacSession(
 
     var contentListener: SessionContentDelegate.Listener? = null
 
+    private var promptActivityRef: WeakReference<Activity?> = WeakReference(null)
+
+    val promptDelegate: SessionPromptDelegate = SessionPromptDelegate { promptActivityRef.get() }
+
     val isOpen: Boolean
         get() = session.isOpen
 
@@ -54,6 +60,11 @@ class CorsacSession(
         session.progressDelegate = SessionProgressDelegate(::updateState)
         session.navigationDelegate = SessionNavigationDelegate(::updateState) { navigationListener }
         session.contentDelegate = SessionContentDelegate(::updateState) { contentListener }
+        session.promptDelegate = promptDelegate
+    }
+
+    fun setPromptActivity(activity: Activity?) {
+        promptActivityRef = WeakReference(activity)
     }
 
     fun updateState(transform: (TabState) -> TabState) {
