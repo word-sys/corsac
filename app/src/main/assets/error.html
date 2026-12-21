@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Page Load Error</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #F8F6F2;
+      --card: #FFFFFF;
+      --border: #E5E0D8;
+      --text: #1F1D1A;
+      --muted: #5F5A54;
+      --accent: #D97724;
+      --accent-text: #FFFFFF;
+      --secondary-bg: #EFECE6;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #18181A;
+        --card: #232327;
+        --border: #34343A;
+        --text: #F2EFEA;
+        --muted: #ABA59D;
+        --accent: #E68A3C;
+        --accent-text: #18181A;
+        --secondary-bg: #2E2E34;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: sans-serif;
+      line-height: 1.45;
+    }
+
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 24px 20px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      font-weight: 600;
+    }
+
+    p {
+      margin: 0 0 12px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    .uri {
+      margin: 12px 0;
+      padding: 10px 12px;
+      background: var(--secondary-bg);
+      border-radius: 6px;
+      font-size: 12px;
+      color: var(--text);
+      word-break: break-all;
+      font-family: monospace;
+    }
+
+    .uri:empty {
+      display: none;
+    }
+
+    .code {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: monospace;
+      margin-bottom: 18px;
+    }
+
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 6px;
+      padding: 10px 16px;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .primary {
+      background: var(--accent);
+      color: var(--accent-text);
+    }
+
+    .secondary {
+      background: var(--secondary-bg);
+      color: var(--text);
+    }
+
+    .hidden {
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1 id="error-title">Page failed to load</h1>
+    <p id="error-msg">An error occurred while loading this page.</p>
+    <div id="error-uri" class="uri"></div>
+    <div id="error-code" class="code"></div>
+    <div class="actions">
+      <button id="retry-btn" class="primary" type="button">Try Again</button>
+      <button id="http-btn" class="secondary hidden" type="button">Continue to HTTP Site</button>
+    </div>
+  </main>
+  <script>
+    (function () {
+      var docUri = document.documentURI || "";
+      var qIndex = docUri.indexOf("?");
+      var rawQuery = qIndex >= 0 ? docUri.slice(qIndex + 1) : (window.location.search || "").replace(/^\?/, "");
+      var hashIndex = rawQuery.indexOf("#");
+      if (hashIndex >= 0) {
+        rawQuery = rawQuery.slice(0, hashIndex);
+      }
+
+      var params = {};
+      if (rawQuery) {
+        var pairs = rawQuery.split("&");
+        for (var i = 0; i < pairs.length; i++) {
+          var eq = pairs[i].indexOf("=");
+          if (eq < 0) continue;
+          var key = decodeURIComponent(pairs[i].slice(0, eq).replace(/\+/g, " "));
+          var val = decodeURIComponent(pairs[i].slice(eq + 1).replace(/\+/g, " "));
+          params[key] = val;
+        }
+      }
+
+      if (params.title) {
+        document.getElementById("error-title").textContent = params.title;
+        document.title = params.title;
+      }
+      if (params.msg) {
+        document.getElementById("error-msg").textContent = params.msg;
+      }
+      if (params.uri) {
+        document.getElementById("error-uri").textContent = params.uri;
+      }
+      if (params.code) {
+        document.getElementById("error-code").textContent = params.code;
+      }
+
+      document.getElementById("retry-btn").addEventListener("click", function () {
+        if (window.location.protocol === "resource:" && params.uri && /^https?:\/\//i.test(params.uri)) {
+          window.location.href = params.uri;
+        } else {
+          window.location.reload();
+        }
+      });
+
+      if (params.httpsOnly === "1" && typeof document.reloadWithHttpsOnlyException === "function") {
+        var httpBtn = document.getElementById("http-btn");
+        httpBtn.classList.remove("hidden");
+        httpBtn.addEventListener("click", function () {
+          document.reloadWithHttpsOnlyException();
+        });
+      }
+    })();
+  </script>
+</body>
+</html>
