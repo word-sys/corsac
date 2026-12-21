@@ -11,6 +11,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
+import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ActivityBrowserBinding
@@ -19,6 +20,8 @@ import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
+import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
+import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import java.util.UUID
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 
@@ -27,6 +30,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var activeSession: CorsacSession
     private lateinit var permissionDelegate: SessionPermissionDelegate
     private lateinit var fullscreenManager: FullscreenManager
+    private lateinit var toolbarPositionController: ToolbarPositionController
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
@@ -55,6 +59,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private val contentListener = object : SessionContentDelegate.Listener {
         override fun onFullScreen(fullScreen: Boolean) {
+            toolbarPositionController.setContentOffsetEnabled(!fullScreen)
             fullscreenManager.onFullScreenChanged(fullScreen)
         }
 
@@ -79,12 +84,26 @@ class BrowserActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         permissionDelegate = SessionPermissionDelegate(this)
-        fullscreenManager = FullscreenManager(this)
+        fullscreenManager = FullscreenManager(this) { binding.browserToolbar }
+        toolbarPositionController = ToolbarPositionController(
+            toolbar = binding.browserToolbar,
+            contentContainer = binding.contentContainer,
+        )
+        toolbarPositionController.apply(ToolbarPosition.TOP)
+        binding.browserToolbar.setTabCount(1)
+        binding.browserToolbar.onReloadOrStopClicked = {
+            if (activeSession.state.isLoading) {
+                activeSession.stop()
+            } else {
+                activeSession.reload()
+            }
+        }
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (fullscreenManager.onBackPressed(activeSession.session)) {
+                        toolbarPositionController.setContentOffsetEnabled(true)
                         return
                     }
                     if (activeSession.state.canGoBack) {
@@ -145,6 +164,7 @@ class BrowserActivity : AppCompatActivity() {
     override fun onDestroy() {
         pendingFilePickerCallback = null
         fullscreenManager.detach()
+        activeSession.onStateChanged = null
         activeSession.contentListener = null
         activeSession.setPromptActivity(null)
         activeSession.promptDelegate.filePickerLauncher = null
@@ -159,11 +179,19 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun attachSession(session: CorsacSession) {
+        session.onStateChanged = { state -> binding.browserToolbar.render(state) }
         session.contentListener = contentListener
         session.setPromptActivity(this)
         session.promptDelegate.filePickerLauncher = ::launchFilePicker
         session.session.permissionDelegate = permissionDelegate
         binding.geckoView.setSession(session.session)
+        binding.browserToolbar.render(session.state)
+    }
+
+    fun showSnackbar(message: CharSequence, duration: Int = Snackbar.LENGTH_SHORT) {
+        toolbarPositionController.anchorSnackbar(
+            Snackbar.make(binding.browserRoot, message, duration),
+        ).show()
     }
 
     private fun launchFilePicker(intent: Intent, callback: (Int, Intent?) -> Unit): Boolean {
@@ -214,6 +242,7 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun replaceCrashedSession() {
         hideCrashBanner()
+        activeSession.onStateChanged = null
         activeSession.contentListener = null
         activeSession.setPromptActivity(null)
         activeSession.promptDelegate.filePickerLauncher = null
@@ -222,12 +251,26 @@ class BrowserActivity : AppCompatActivity() {
         activeSession.close()
 
         permissionDelegate = SessionPermissionDelegate(this)
-        fullscreenManager = FullscreenManager(this)
+        fullscreenManager = FullscreenManager(this) { binding.browserToolbar }
+        toolbarPositionController = ToolbarPositionController(
+            toolbar = binding.browserToolbar,
+            contentContainer = binding.contentContainer,
+        )
+        toolbarPositionController.apply(ToolbarPosition.TOP)
+        binding.browserToolbar.setTabCount(1)
+        binding.browserToolbar.onReloadOrStopClicked = {
+            if (activeSession.state.isLoading) {
+                activeSession.stop()
+            } else {
+                activeSession.reload()
+            }
+        }
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
                 override fun handleOnBackPressed() {
                     if (fullscreenManager.onBackPressed(activeSession.session)) {
+                        toolbarPositionController.setContentOffsetEnabled(true)
                         return
                     }
                     if (activeSession.state.canGoBack) {
@@ -253,6 +296,7 @@ class BrowserActivity : AppCompatActivity() {
             return
         }
         hideCrashBanner()
+        activeSession.onStateChanged = null
         activeSession.contentListener = null
         activeSession.setPromptActivity(null)
         activeSession.promptDelegate.filePickerLauncher = null
