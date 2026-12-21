@@ -3,15 +3,34 @@ package io.github.word_sys.corsac.ui
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import io.github.word_sys.corsac.CorsacApplication
+import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ActivityBrowserBinding
+import io.github.word_sys.corsac.databinding.ViewCrashBannerBinding
 import io.github.word_sys.corsac.engine.CorsacSession
+import io.github.word_sys.corsac.engine.SessionContentDelegate
 import java.util.UUID
 
 class BrowserActivity : AppCompatActivity() {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var activeSession: CorsacSession
+    private var crashBannerBinding: ViewCrashBannerBinding? = null
+    private var isActivityResumed = false
+
+    private val contentListener = object : SessionContentDelegate.Listener {
+        override fun onCrash() {
+            showCrashBanner(R.string.crash_banner_crashed)
+        }
+
+        override fun onKill() {
+            if (isActivityResumed) {
+                showCrashBanner(R.string.crash_banner_killed)
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -21,25 +40,93 @@ class BrowserActivity : AppCompatActivity() {
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         activeSession = CorsacSession(tabId = UUID.randomUUID().toString())
         activeSession.open(runtime)
-        binding.geckoView.setSession(activeSession.session)
+        attachSession(activeSession)
 
         val initialUrl = extractSupportedUrl(intent) ?: DEFAULT_HOME_URL
         activeSession.loadUrl(initialUrl)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        isActivityResumed = true
+        if (activeSession.state.isSuspended) {
+            recoverActiveSession()
+        }
+    }
+
+    override fun onPause() {
+        isActivityResumed = false
+        super.onPause()
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         val url = extractSupportedUrl(intent) ?: return
+        hideCrashBanner()
         activeSession.loadUrl(url)
     }
 
     override fun onDestroy() {
+        activeSession.contentListener = null
         binding.geckoView.releaseSession()
         if (isFinishing) {
             activeSession.close()
         }
+        crashBannerBinding = null
         super.onDestroy()
+    }
+
+    private fun attachSession(session: CorsacSession) {
+        session.contentListener = contentListener
+        binding.geckoView.setSession(session.session)
+    }
+
+    private fun showCrashBanner(@StringRes messageRes: Int) {
+        val banner = crashBannerBinding ?: run {
+            val view = layoutInflater.inflate(
+                R.layout.view_crash_banner,
+                binding.contentContainer,
+                false,
+            )
+            binding.contentContainer.addView(view)
+            ViewCrashBannerBinding.bind(view).also {
+                it.crashBannerReload.setOnClickListener { recoverActiveSession() }
+                it.crashBannerClose.setOnClickListener { replaceCrashedSession() }
+                crashBannerBinding = it
+            }
+        }
+        banner.crashBannerMessage.setText(messageRes)
+        banner.root.visibility = View.VISIBLE
+    }
+
+    private fun hideCrashBanner() {
+        crashBannerBinding?.root?.visibility = View.GONE
+    }
+
+    private fun recoverActiveSession() {
+        hideCrashBanner()
+        val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
+        val restored = activeSession.recover(runtime)
+        if (binding.geckoView.session !== activeSession.session) {
+            binding.geckoView.setSession(activeSession.session)
+        }
+        if (!restored) {
+            activeSession.loadUrl(DEFAULT_HOME_URL)
+        }
+    }
+
+    private fun replaceCrashedSession() {
+        hideCrashBanner()
+        activeSession.contentListener = null
+        binding.geckoView.releaseSession()
+        activeSession.close()
+
+        val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
+        activeSession = CorsacSession(tabId = UUID.randomUUID().toString())
+        activeSession.open(runtime)
+        attachSession(activeSession)
+        activeSession.loadUrl(DEFAULT_HOME_URL)
     }
 
     private fun extractSupportedUrl(intent: Intent?): String? {

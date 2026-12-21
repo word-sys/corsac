@@ -18,4 +18,6 @@ data class TabState(
     val isDesktopMode: Boolean = false,
     val isPrivate: Boolean = false,
     val lastSessionState: String? = null,
+    val isSuspended: Boolean = false,
+    val isCrashed: Boolean = false,
 )

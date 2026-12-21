@@ -124,4 +124,18 @@ class CorsacSession(
         session.restoreState(sessionState)
         updateState { it.copy(lastSessionState = sessionState.toString()) }
     }
+
+    fun recover(runtime: GeckoRuntime): Boolean {
+        open(runtime)
+        updateState { it.copy(isCrashed = false, isSuspended = false) }
+        val saved = state.lastSessionState
+        if (!saved.isNullOrEmpty() && restoreState(saved)) {
+            return true
+        }
+        if (state.url.isNotBlank()) {
+            loadUrl(state.url)
+            return true
+        }
+        return false
+    }
 }

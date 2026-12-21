@@ -61,12 +61,12 @@ class SessionContentDelegate(
     }
 
     override fun onCrash(session: GeckoSession) {
-        updateState { it.copy(isLoading = false) }
+        updateState { it.copy(isLoading = false, isCrashed = true, isSuspended = false) }
         listenerProvider()?.onCrash()
     }
 
     override fun onKill(session: GeckoSession) {
-        updateState { it.copy(isLoading = false) }
+        updateState { it.copy(isLoading = false, isSuspended = true, isCrashed = false) }
         listenerProvider()?.onKill()
     }
 }
