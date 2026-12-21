@@ -1,0 +1,190 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.ui.menu
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.PopupWindow
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
+import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.databinding.PopupBrowserMenuBinding
+import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
+
+class BrowserOverflowMenu(private val context: Context) {
+
+    data class State(
+        val canGoForward: Boolean,
+        val isLoading: Boolean,
+        val isBookmarked: Boolean,
+        val isDesktopMode: Boolean,
+        val isReaderable: Boolean,
+        val isReaderActive: Boolean,
+        val showQuit: Boolean = false,
+    )
+
+    interface Callbacks {
+        fun onForward() {}
+        fun onReloadOrStop() {}
+        fun onToggleBookmark() {}
+        fun onShare() {}
+        fun onSiteInfo() {}
+        fun onNewTab() {}
+        fun onNewPrivateTab() {}
+        fun onBookmarks() {}
+        fun onHistory() {}
+        fun onDownloads() {}
+        fun onExtensions() {}
+        fun onFindInPage() {}
+        fun onToggleDesktopSite() {}
+        fun onToggleReaderMode() {}
+        fun onAddToHomeScreen() {}
+        fun onSaveAsPdf() {}
+        fun onSettings() {}
+        fun onQuit() {}
+    }
+
+    private var popupWindow: PopupWindow? = null
+
+    val isShowing: Boolean
+        get() = popupWindow?.isShowing == true
+
+    fun show(
+        anchor: View,
+        toolbarPosition: ToolbarPosition,
+        state: State,
+        callbacks: Callbacks,
+        onPopulateExtensions: ((LinearLayout) -> Unit)? = null,
+    ) {
+        dismiss()
+
+        val binding = PopupBrowserMenuBinding.inflate(LayoutInflater.from(context))
+        val density = context.resources.displayMetrics.density
+        val primaryTint = ColorStateList.valueOf(
+            ContextCompat.getColor(context, R.color.corsac_text_primary),
+        )
+        val disabledTint = ColorStateList.valueOf(
+            ContextCompat.getColor(context, R.color.corsac_text_secondary),
+        )
+        val accentTint = ColorStateList.valueOf(
+            ContextCompat.getColor(context, R.color.corsac_accent),
+        )
+
+        binding.menuBtnForward.isEnabled = state.canGoForward
+        binding.menuBtnForward.alpha = if (state.canGoForward) 1f else 0.4f
+        ImageViewCompat.setImageTintList(
+            binding.menuBtnForward,
+            if (state.canGoForward) primaryTint else disabledTint,
+        )
+
+        if (state.isLoading) {
+            binding.menuBtnReloadStop.setImageResource(R.drawable.ic_stop)
+            binding.menuBtnReloadStop.contentDescription = context.getString(R.string.cd_stop)
+        } else {
+            binding.menuBtnReloadStop.setImageResource(R.drawable.ic_reload)
+            binding.menuBtnReloadStop.contentDescription = context.getString(R.string.cd_reload)
+        }
+        ImageViewCompat.setImageTintList(binding.menuBtnReloadStop, primaryTint)
+
+        if (state.isBookmarked) {
+            binding.menuBtnBookmark.setImageResource(R.drawable.ic_star_filled)
+            ImageViewCompat.setImageTintList(binding.menuBtnBookmark, accentTint)
+        } else {
+            binding.menuBtnBookmark.setImageResource(R.drawable.ic_star_outline)
+            ImageViewCompat.setImageTintList(binding.menuBtnBookmark, primaryTint)
+        }
+
+        ImageViewCompat.setImageTintList(binding.menuBtnShare, primaryTint)
+        ImageViewCompat.setImageTintList(binding.menuBtnSiteInfo, primaryTint)
+
+        binding.menuDesktopSiteCheckbox.isChecked = state.isDesktopMode
+        val readerEnabled = state.isReaderable || state.isReaderActive
+        binding.menuReaderMode.isEnabled = readerEnabled
+        binding.menuReaderMode.alpha = if (readerEnabled) 1f else 0.45f
+        binding.menuQuit.visibility = if (state.showQuit) View.VISIBLE else View.GONE
+
+        if (onPopulateExtensions != null) {
+            onPopulateExtensions(binding.menuExtensionsSlot)
+            binding.menuExtensionsSlot.visibility =
+                if (binding.menuExtensionsSlot.childCount > 0) View.VISIBLE else View.GONE
+        }
+
+        fun bindAction(view: View, action: () -> Unit) {
+            view.setOnClickListener {
+                dismiss()
+                action()
+            }
+        }
+
+        bindAction(binding.menuBtnForward, callbacks::onForward)
+        bindAction(binding.menuBtnReloadStop, callbacks::onReloadOrStop)
+        bindAction(binding.menuBtnBookmark, callbacks::onToggleBookmark)
+        bindAction(binding.menuBtnShare, callbacks::onShare)
+        bindAction(binding.menuBtnSiteInfo, callbacks::onSiteInfo)
+        bindAction(binding.menuNewTab, callbacks::onNewTab)
+        bindAction(binding.menuNewPrivateTab, callbacks::onNewPrivateTab)
+        bindAction(binding.menuBookmarks, callbacks::onBookmarks)
+        bindAction(binding.menuHistory, callbacks::onHistory)
+        bindAction(binding.menuDownloads, callbacks::onDownloads)
+        bindAction(binding.menuExtensions, callbacks::onExtensions)
+        bindAction(binding.menuFindInPage, callbacks::onFindInPage)
+        bindAction(binding.menuDesktopSiteRow, callbacks::onToggleDesktopSite)
+        bindAction(binding.menuReaderMode, callbacks::onToggleReaderMode)
+        bindAction(binding.menuAddToHome, callbacks::onAddToHomeScreen)
+        bindAction(binding.menuSavePdf, callbacks::onSaveAsPdf)
+        bindAction(binding.menuSettings, callbacks::onSettings)
+        bindAction(binding.menuQuit, callbacks::onQuit)
+
+        val widthPx = (256 * density).toInt()
+        val displayMetrics = context.resources.displayMetrics
+        val maxHeightPx = (displayMetrics.heightPixels * 0.78f).toInt()
+
+        binding.root.measure(
+            View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(maxHeightPx, View.MeasureSpec.AT_MOST),
+        )
+        val measuredHeight = binding.root.measuredHeight.coerceAtMost(maxHeightPx)
+
+        val background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 8f * density
+            setColor(ContextCompat.getColor(context, R.color.corsac_surface))
+        }
+
+        val popup = PopupWindow(
+            binding.root,
+            widthPx,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true,
+        ).apply {
+            isOutsideTouchable = true
+            elevation = 8f * density
+            setBackgroundDrawable(background)
+            setOnDismissListener { popupWindow = null }
+        }
+
+        val location = IntArray(2)
+        anchor.getLocationOnScreen(location)
+        val marginPx = (8 * density).toInt()
+        val x = (location[0] + anchor.width - widthPx)
+            .coerceIn(marginPx, displayMetrics.widthPixels - widthPx - marginPx)
+        val y = if (toolbarPosition == ToolbarPosition.TOP) {
+            (location[1] + anchor.height).coerceAtMost(displayMetrics.heightPixels - measuredHeight - marginPx)
+        } else {
+            (location[1] - measuredHeight).coerceAtLeast(marginPx)
+        }
+
+        popupWindow = popup
+        popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, x, y)
+    }
+
+    fun dismiss() {
+        popupWindow?.dismiss()
+        popupWindow = null
+    }
+}

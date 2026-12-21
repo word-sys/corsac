@@ -22,6 +22,7 @@ import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
+import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
@@ -39,6 +40,7 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var toolbarPositionController: ToolbarPositionController
     private lateinit var dynamicToolbarController: DynamicToolbarController
     private lateinit var awesomeScreenController: AwesomeScreenController
+    private lateinit var overflowMenu: BrowserOverflowMenu
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
@@ -127,6 +129,8 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserToolbar.onUrlClicked = {
             awesomeScreenController.show(activeSession.state.url)
         }
+        overflowMenu = BrowserOverflowMenu(this)
+        binding.browserToolbar.onMenuClicked = { showOverflowMenu() }
         binding.browserToolbar.onSecurityClicked = {
             SecurityInfoDialog.show(
                 activity = this,
@@ -215,6 +219,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        overflowMenu.dismiss()
         pendingFilePickerCallback = null
         dynamicToolbarController.detach()
         fullscreenManager.detach()
@@ -335,6 +340,8 @@ class BrowserActivity : AppCompatActivity() {
         binding.browserToolbar.onUrlClicked = {
             awesomeScreenController.show(activeSession.state.url)
         }
+        overflowMenu = BrowserOverflowMenu(this)
+        binding.browserToolbar.onMenuClicked = { showOverflowMenu() }
         binding.browserToolbar.onSecurityClicked = {
             SecurityInfoDialog.show(
                 activity = this,
@@ -408,6 +415,53 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun onDownloadImageRequested(@Suppress("UNUSED_PARAMETER") url: String) {
         Toast.makeText(this, R.string.toast_download_queued, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun showOverflowMenu() {
+        val state = activeSession.state
+        overflowMenu.show(
+            anchor = binding.browserToolbar.binding.btnMenu,
+            toolbarPosition = toolbarPositionController.position,
+            state = BrowserOverflowMenu.State(
+                canGoForward = state.canGoForward,
+                isLoading = state.isLoading,
+                isBookmarked = false,
+                isDesktopMode = state.isDesktopMode,
+                isReaderable = state.isReaderable,
+                isReaderActive = state.isReaderActive,
+                showQuit = false,
+            ),
+            callbacks = object : BrowserOverflowMenu.Callbacks {
+                override fun onForward() = activeSession.goForward()
+                override fun onReloadOrStop() {
+                    if (activeSession.state.isLoading) activeSession.stop() else activeSession.reload()
+                }
+                override fun onShare() = shareCurrentUrl()
+                override fun onSiteInfo() {
+                    binding.browserToolbar.binding.btnSecurity.performClick()
+                }
+                override fun onNewTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = false)
+                override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
+                override fun onToggleDesktopSite() {
+                    activeSession.setDesktopMode(!activeSession.state.isDesktopMode)
+                    activeSession.reload()
+                }
+                override fun onQuit() = finish()
+            },
+        )
+    }
+
+    private fun shareCurrentUrl() {
+        val url = activeSession.state.url
+        if (url.isBlank()) return
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, url)
+        }
+        try {
+            startActivity(Intent.createChooser(sendIntent, null))
+        } catch (_: ActivityNotFoundException) {
+        }
     }
 
     private fun clearSiteDataForHost(host: String) {

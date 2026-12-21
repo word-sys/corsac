@@ -88,4 +88,9 @@
     <string name="top_site_pin">Pin shortcut</string>
     <string name="top_site_unpin">Unpin shortcut</string>
     <string name="top_site_remove">Remove</string>
+    <string name="cd_bookmark">Bookmark page</string>
+    <string name="menu_reader_mode">Reader Mode</string>
+    <string name="menu_add_to_home">Add to Home screen</string>
+    <string name="menu_save_pdf">Save as PDF</string>
+    <string name="menu_quit">Quit</string>
 </resources>
