@@ -70,4 +70,14 @@
     <string name="context_copy_image_url">Copy image URL</string>
     <string name="toast_copied">Copied to clipboard</string>
     <string name="toast_download_queued">Download queued</string>
+    <string name="security_status_https">Secure HTTPS</string>
+    <string name="security_status_http">Insecure HTTP</string>
+    <string name="security_status_local">Local page</string>
+    <string name="security_cert_subject">Issued to: %1$s</string>
+    <string name="security_cert_issuer">Issued by: %1$s</string>
+    <string name="security_cert_protocol">Protocol: %1$s</string>
+    <string name="security_tracking_protection">Tracking protection</string>
+    <string name="security_clear_site_data">Clear cookies &amp; site data</string>
+    <string name="security_site_data_cleared">Cleared cookies and site data for %1$s</string>
+    <string name="action_close">Close</string>
 </resources>

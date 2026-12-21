@@ -1,0 +1,130 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.ui.toolbar
+
+import android.app.Activity
+import android.content.res.ColorStateList
+import android.net.Uri
+import android.view.LayoutInflater
+import android.view.View
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
+import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.databinding.DialogSecurityInfoBinding
+import io.github.word_sys.corsac.engine.TabState
+import java.util.Locale
+import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
+
+object SecurityInfoDialog {
+    private val LOCAL_SCHEMES = setOf(
+        "about",
+        "file",
+        "resource",
+        "moz-extension",
+        "data",
+        "blob",
+    )
+
+    fun show(
+        activity: Activity,
+        state: TabState,
+        trackingProtectionEnabled: Boolean,
+        onToggleTrackingProtection: (Boolean) -> Unit,
+        onClearSiteData: (String) -> Unit,
+    ) {
+        if (activity.isFinishing || activity.isDestroyed) return
+
+        val binding = DialogSecurityInfoBinding.inflate(LayoutInflater.from(activity))
+        val uri = Uri.parse(state.url)
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        val isLocal = scheme == null || scheme in LOCAL_SCHEMES
+        val info = state.securityInfo
+        val host = info?.host?.takeIf { it.isNotBlank() }
+            ?: uri.host?.takeIf { it.isNotBlank() }
+            ?: state.url
+
+        binding.securityHost.text = host
+
+        val (iconRes, colorRes, statusRes) = when {
+            isLocal -> Triple(
+                R.drawable.ic_lock,
+                R.color.corsac_text_secondary,
+                R.string.security_status_local,
+            )
+            state.isSecure || scheme == "https" -> Triple(
+                R.drawable.ic_lock,
+                R.color.corsac_security_secure,
+                R.string.security_status_https,
+            )
+            else -> Triple(
+                R.drawable.ic_warning,
+                R.color.corsac_security_insecure,
+                R.string.security_status_http,
+            )
+        }
+        val statusColor = ContextCompat.getColor(activity, colorRes)
+        binding.securityStatusIcon.setImageResource(iconRes)
+        ImageViewCompat.setImageTintList(
+            binding.securityStatusIcon,
+            ColorStateList.valueOf(statusColor),
+        )
+        binding.securityStatusText.setText(statusRes)
+        binding.securityStatusText.setTextColor(statusColor)
+
+        val cert = info?.certificate
+        if (cert != null) {
+            binding.securityCertContainer.visibility = View.VISIBLE
+            val subject = extractCommonName(cert.subjectX500Principal.name)
+            val issuer = extractCommonName(cert.issuerX500Principal.name)
+            val modeLabel = when (info.securityMode) {
+                SecurityInformation.SECURITY_MODE_VERIFIED -> "Verified"
+                SecurityInformation.SECURITY_MODE_IDENTIFIED -> "Identified"
+                else -> "Standard"
+            }
+            binding.securityCertSubject.text = activity.getString(R.string.security_cert_subject, subject)
+            binding.securityCertIssuer.text = activity.getString(R.string.security_cert_issuer, issuer)
+            binding.securityCertProtocol.text = activity.getString(
+                R.string.security_cert_protocol,
+                "TLS ($modeLabel, ${cert.sigAlgName})",
+            )
+        }
+
+        val hasWebHost = !isLocal && !uri.host.isNullOrBlank()
+        if (hasWebHost) {
+            binding.securityTrackingRow.visibility = View.VISIBLE
+            binding.securityClearSiteData.visibility = View.VISIBLE
+            binding.securityTrackingSwitch.isChecked = trackingProtectionEnabled
+            binding.securityTrackingSwitch.setOnCheckedChangeListener { _, isChecked ->
+                onToggleTrackingProtection(isChecked)
+            }
+        } else {
+            binding.securityTrackingRow.visibility = View.GONE
+            binding.securityClearSiteData.visibility = View.GONE
+        }
+
+        val dialog = AlertDialog.Builder(activity)
+            .setView(binding.root)
+            .setPositiveButton(R.string.action_close, null)
+            .create()
+
+        binding.securityClearSiteData.setOnClickListener {
+            dialog.dismiss()
+            onClearSiteData(host)
+        }
+
+        dialog.show()
+    }
+
+    private fun extractCommonName(dn: String): String {
+        val parts = dn.split(",")
+        val cn = parts.firstOrNull { it.trim().startsWith("CN=", ignoreCase = true) }
+        if (cn != null) {
+            return cn.trim().substring(3).trim()
+        }
+        val org = parts.firstOrNull { it.trim().startsWith("O=", ignoreCase = true) }
+        if (org != null) {
+            return org.trim().substring(2).trim()
+        }
+        return dn
+    }
+}

@@ -22,11 +22,13 @@ import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
+import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import java.util.UUID
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
+import org.mozilla.geckoview.StorageController
 
 class BrowserActivity : AppCompatActivity() {
     private lateinit var binding: ActivityBrowserBinding
@@ -113,6 +115,18 @@ class BrowserActivity : AppCompatActivity() {
         )
         binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
         binding.browserToolbar.setTabCount(1)
+        binding.browserToolbar.onSecurityClicked = {
+            SecurityInfoDialog.show(
+                activity = this,
+                state = activeSession.state,
+                trackingProtectionEnabled = activeSession.session.settings.useTrackingProtection,
+                onToggleTrackingProtection = { enabled ->
+                    activeSession.session.settings.useTrackingProtection = enabled
+                    activeSession.reload()
+                },
+                onClearSiteData = ::clearSiteDataForHost,
+            )
+        }
         binding.browserToolbar.onReloadOrStopClicked = {
             if (activeSession.state.isLoading) {
                 activeSession.stop()
@@ -295,6 +309,18 @@ class BrowserActivity : AppCompatActivity() {
         )
         binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
         binding.browserToolbar.setTabCount(1)
+        binding.browserToolbar.onSecurityClicked = {
+            SecurityInfoDialog.show(
+                activity = this,
+                state = activeSession.state,
+                trackingProtectionEnabled = activeSession.session.settings.useTrackingProtection,
+                onToggleTrackingProtection = { enabled ->
+                    activeSession.session.settings.useTrackingProtection = enabled
+                    activeSession.reload()
+                },
+                onClearSiteData = ::clearSiteDataForHost,
+            )
+        }
         binding.browserToolbar.onReloadOrStopClicked = {
             if (activeSession.state.isLoading) {
                 activeSession.stop()
@@ -352,6 +378,19 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun onDownloadImageRequested(@Suppress("UNUSED_PARAMETER") url: String) {
         Toast.makeText(this, R.string.toast_download_queued, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun clearSiteDataForHost(host: String) {
+        CorsacApplication.from(this).runtimeManager.getOrCreate()
+            .storageController
+            .clearDataFromHost(host, StorageController.ClearFlags.SITE_DATA)
+            .accept(
+                {
+                    showSnackbar(getString(R.string.security_site_data_cleared, host))
+                    activeSession.reload()
+                },
+                null,
+            )
     }
 
     private fun extractSupportedUrl(intent: Intent?): String? {
