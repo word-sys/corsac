@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: MPL-2.0
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+trim_trailing_whitespace = true
+indent_style = space
+
+[*.{kt,java,xml,kts}]
+indent_size = 4
+
+[*.{sh,yml,yaml,md,json}]
+indent_size = 2
+
+[*.patch]
+end_of_line = unset
+insert_final_newline = false
+trim_trailing_whitespace = false
