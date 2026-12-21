@@ -1,0 +1,97 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 19:10:40 +0300
+Subject: [PATCH 9/9] disable or shim aaudio and asharedmemory native
+
+---
+ ipc/glue/SharedMemoryPlatform_android.cpp | 53 +++++++++++++++++++++--
+ 1 file changed, 50 insertions(+), 3 deletions(-)
+
+diff --git a/ipc/glue/SharedMemoryPlatform_android.cpp b/ipc/glue/SharedMemoryPlatform_android.cpp
+index 646f96375c..9833365582 100644
+--- a/ipc/glue/SharedMemoryPlatform_android.cpp
++++ b/ipc/glue/SharedMemoryPlatform_android.cpp
+@@ -7,13 +7,22 @@
+ 
+ #include "SharedMemoryPlatform.h"
+ 
++#include <dlfcn.h>
+ #include <errno.h>
+ #include <fcntl.h>
++#include <sys/ioctl.h>
+ #include <sys/mman.h>
+ #include <sys/stat.h>
+ #include <unistd.h>
+ 
+-#include <android/sharedmem.h>
++#if __has_include(<linux/ashmem.h>)
++#  include <linux/ashmem.h>
++#endif
++#ifndef ASHMEM_SET_SIZE
++#  define __ASHMEMIOC 0x77
++#  define ASHMEM_SET_SIZE _IOW(__ASHMEMIOC, 3, size_t)
++#  define ASHMEM_SET_PROT_MASK _IOW(__ASHMEMIOC, 5, unsigned long)
++#endif
+ 
+ #ifdef MOZ_VALGRIND
+ #  include <valgrind/valgrind.h>
+@@ -26,11 +35,49 @@
+ 
+ namespace mozilla::ipc::shared_memory {
+ 
++static void* ResolveSharedMemSym(const char* aName) {
++  if (void* sym = dlsym(RTLD_DEFAULT, aName)) {
++    return sym;
++  }
++  static void* sLibAndroid = dlopen("libandroid.so", RTLD_LAZY);
++  return sLibAndroid ? dlsym(sLibAndroid, aName) : nullptr;
++}
++
++static int CreateSharedMemoryFd(size_t aSize) {
++  using CreateFn = int (*)(const char*, size_t);
++  static CreateFn sCreate =
++      reinterpret_cast<CreateFn>(ResolveSharedMemSym("ASharedMemory_create"));
++  if (sCreate) {
++    return sCreate(nullptr, aSize);
++  }
++  int fd = open("/dev/ashmem", O_RDWR | O_CLOEXEC);
++  if (fd < 0) {
++    return -1;
++  }
++  if (ioctl(fd, ASHMEM_SET_SIZE, aSize) != 0) {
++    int err = errno;
++    close(fd);
++    errno = err;
++    return -1;
++  }
++  return fd;
++}
++
++static int SetSharedMemoryProt(int aFd, int aProt) {
++  using SetProtFn = int (*)(int, int);
++  static SetProtFn sSetProt =
++      reinterpret_cast<SetProtFn>(ResolveSharedMemSym("ASharedMemory_setProt"));
++  if (sSetProt) {
++    return sSetProt(aFd, aProt);
++  }
++  return ioctl(aFd, ASHMEM_SET_PROT_MASK, static_cast<unsigned long>(aProt));
++}
++
+ // Right now we do nothing different for freezable shared memory on Android.
+ static Maybe<PlatformHandle> CreateImpl(size_t aSize, bool aFreezable) {
+   MOZ_ASSERT(aSize > 0);
+ 
+-  int fd = ASharedMemory_create(nullptr, aSize);
++  int fd = CreateSharedMemoryFd(aSize);
+   if (fd < 0) {
+     MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning, "failed to open shm: {}",
+                 strerror(errno));
+@@ -71,7 +118,7 @@ PlatformHandle Platform::CloneHandle(const PlatformHandle& aHandle) {
+ }
+ 
+ bool Platform::Freeze(FreezableHandle& aHandle) {
+-  if (ASharedMemory_setProt(aHandle.mHandle.get(), PROT_READ) != 0) {
++  if (SetSharedMemoryProt(aHandle.mHandle.get(), PROT_READ) != 0) {
+     MOZ_LOG_FMT(gSharedMemoryLog, LogLevel::Warning,
+                 "failed to set sharedmem read-only: {}", strerror(errno));
+     return false;
