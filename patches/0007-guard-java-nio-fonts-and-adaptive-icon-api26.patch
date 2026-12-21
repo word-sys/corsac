@@ -1,0 +1,145 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Mon, 21 Dec 2026 19:04:25 +0300
+Subject: [PATCH 7/7] guard java nio fonts and adaptive icon api26
+
+---
+ .../main/java/org/mozilla/gecko/GeckoAppShell.java   | 10 ++++++++++
+ .../java/org/mozilla/gecko/GeckoDragAndDrop.java     | 12 ++++++++++--
+ .../org/mozilla/geckoview/GeckoRuntimeSettings.java  |  3 +++
+ .../java/org/mozilla/geckoview/GeckoSession.java     |  5 ++++-
+ .../mozilla/geckoview_example/GeckoViewActivity.java |  4 +++-
+ 5 files changed, 30 insertions(+), 4 deletions(-)
+
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java
+index 9bd2a25d0b..47d2c93e8f 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoAppShell.java
+@@ -64,6 +64,7 @@ import java.net.InetSocketAddress;
+ import java.net.Proxy;
+ import java.nio.ByteBuffer;
+ import java.util.List;
++import java.util.Locale;
+ import java.util.StringTokenizer;
+ import org.jetbrains.annotations.NotNull;
+ import org.mozilla.gecko.annotation.RobocopTarget;
+@@ -930,6 +931,9 @@ public class GeckoAppShell {
+ 
+   @WrapForJNI(calledFrom = "gecko")
+   private static boolean hasHDRScreen() {
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
++      return false;
++    }
+     final Display display = sScreenCompat.getDisplay(sDisplayId);
+     return display != null && display.isHdr();
+   }
+@@ -953,6 +957,9 @@ public class GeckoAppShell {
+ 
+   @WrapForJNI(calledFrom = "gecko")
+   private static float getHDRPeakBrightness() {
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
++      return 80.0f;
++    }
+     final Display display = sScreenCompat.getDisplay(sDisplayId);
+     if (display != null) {
+       final HdrCapabilities hdrCapabilities = display.getHdrCapabilities();
+@@ -1765,6 +1772,9 @@ public class GeckoAppShell {
+ 
+   @WrapForJNI
+   public static String[] getDefaultLocales() {
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
++      return new String[] {Locale.getDefault().toLanguageTag()};
++    }
+     final LocaleList list = LocaleList.getDefault();
+     final int n = list.size();
+     final String[] locales = new String[n];
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoDragAndDrop.java b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoDragAndDrop.java
+index a8b5afa7ac..4b7ea79b40 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoDragAndDrop.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/gecko/GeckoDragAndDrop.java
+@@ -9,6 +9,7 @@ import android.content.ClipDescription;
+ import android.graphics.Bitmap;
+ import android.graphics.Canvas;
+ import android.graphics.Point;
++import android.os.Build;
+ import android.text.TextUtils;
+ import android.util.Log;
+ import android.view.DragEvent;
+@@ -97,13 +98,20 @@ public class GeckoDragAndDrop {
+     }
+   }
+ 
++  @SuppressWarnings("deprecation")
+   public static void startDragAndDrop(final View view, final Bitmap bitmap) {
+-    view.startDragAndDrop(sDragClipData, new DrawDragImage(bitmap), null, View.DRAG_FLAG_GLOBAL);
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++      view.startDragAndDrop(sDragClipData, new DrawDragImage(bitmap), null, View.DRAG_FLAG_GLOBAL);
++    } else {
++      view.startDrag(sDragClipData, new DrawDragImage(bitmap), null, 0);
++    }
+     sDragClipData = null;
+   }
+ 
+   public static void updateDragImage(final View view, final Bitmap bitmap) {
+-    view.updateDragShadow(new DrawDragImage(bitmap));
++    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
++      view.updateDragShadow(new DrawDragImage(bitmap));
++    }
+   }
+ 
+   public static boolean onDragEvent(@NonNull final DragEvent event) {
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java
+index cb258499ad..7fdca3a64e 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoRuntimeSettings.java
+@@ -1546,6 +1546,9 @@ public final class GeckoRuntimeSettings extends RuntimeSettings {
+   }
+ 
+   private static String[] getSystemLocalesForAcceptLanguage() {
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
++      return new String[] {LocaleUtils.getLanguageRegionLocale(Locale.getDefault())};
++    }
+     final LocaleList localeList = LocaleList.getDefault();
+     final String[] locales = new String[localeList.size()];
+     for (int i = 0; i < localeList.size(); i++) {
+diff --git a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSession.java b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSession.java
+index ef2510d5bc..d80d8ed3c6 100644
+--- a/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSession.java
++++ b/mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoSession.java
+@@ -4164,7 +4164,7 @@ public class GeckoSession {
+     default void onPointerIconChange(
+         @NonNull final GeckoSession session, @NonNull final PointerIcon icon) {
+       final View view = session.getTextInput().getView();
+-      if (view != null) {
++      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N && view != null) {
+         view.setPointerIcon(icon);
+       }
+     }
+@@ -8107,6 +8107,9 @@ public class GeckoSession {
+   /* package */ void setPointerIcon(
+       final int defaultCursor, final @Nullable Bitmap customCursor, final float x, final float y) {
+     ThreadUtils.assertOnUiThread();
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
++      return;
++    }
+ 
+     final PointerIcon icon;
+     if (customCursor != null) {
+diff --git a/mobile/android/geckoview_example/src/main/java/org/mozilla/geckoview_example/GeckoViewActivity.java b/mobile/android/geckoview_example/src/main/java/org/mozilla/geckoview_example/GeckoViewActivity.java
+index 3c3754ebc4..fca40996c1 100644
+--- a/mobile/android/geckoview_example/src/main/java/org/mozilla/geckoview_example/GeckoViewActivity.java
++++ b/mobile/android/geckoview_example/src/main/java/org/mozilla/geckoview_example/GeckoViewActivity.java
+@@ -506,10 +506,12 @@ public class GeckoViewActivity extends AppCompatActivity
+   private HashMap<Integer, GeckoResult<Intent>> mPendingActivityResult = new HashMap<>();
+ 
+   private boolean supportsPip() {
+-    return getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
++    return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
++        && getPackageManager().hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE);
+   }
+ 
+   private boolean maybeEnterPip() {
++    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false;
+     if (!supportsPip()) return false;
+     if (!mPipFullscreenMedia || !mPipIsPlaying) return false;
+     try {
