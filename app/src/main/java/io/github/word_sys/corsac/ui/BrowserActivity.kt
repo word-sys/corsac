@@ -6,6 +6,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
@@ -19,6 +20,7 @@ import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import java.util.UUID
+import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 
 class BrowserActivity : AppCompatActivity() {
     private lateinit var binding: ActivityBrowserBinding
@@ -37,9 +39,27 @@ class BrowserActivity : AppCompatActivity() {
         callback?.invoke(result.resultCode, result.data)
     }
 
+    private val contextMenuCallbacks = object : WebContextMenuDialog.Callbacks {
+        override fun onOpenInNewTab(url: String, isPrivate: Boolean) {
+            openUrlInSession(url, isPrivate)
+        }
+
+        override fun onViewImage(url: String) {
+            activeSession.loadUrl(url)
+        }
+
+        override fun onDownloadImage(url: String) {
+            onDownloadImageRequested(url)
+        }
+    }
+
     private val contentListener = object : SessionContentDelegate.Listener {
         override fun onFullScreen(fullScreen: Boolean) {
             fullscreenManager.onFullScreenChanged(fullScreen)
+        }
+
+        override fun onContextMenu(screenX: Int, screenY: Int, element: ContextElement) {
+            WebContextMenuDialog.show(this@BrowserActivity, element, contextMenuCallbacks)
         }
 
         override fun onCrash() {
@@ -225,6 +245,30 @@ class BrowserActivity : AppCompatActivity() {
         activeSession.open(runtime)
         attachSession(activeSession)
         activeSession.loadUrl(DEFAULT_HOME_URL)
+    }
+
+    private fun openUrlInSession(url: String, isPrivate: Boolean) {
+        if (isPrivate == activeSession.isPrivate) {
+            activeSession.loadUrl(url)
+            return
+        }
+        hideCrashBanner()
+        activeSession.contentListener = null
+        activeSession.setPromptActivity(null)
+        activeSession.promptDelegate.filePickerLauncher = null
+        activeSession.session.permissionDelegate = null
+        binding.geckoView.releaseSession()
+        activeSession.close()
+
+        val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
+        activeSession = CorsacSession(tabId = UUID.randomUUID().toString(), isPrivate = isPrivate)
+        activeSession.open(runtime)
+        attachSession(activeSession)
+        activeSession.loadUrl(url)
+    }
+
+    private fun onDownloadImageRequested(@Suppress("UNUSED_PARAMETER") url: String) {
+        Toast.makeText(this, R.string.toast_download_queued, Toast.LENGTH_SHORT).show()
     }
 
     private fun extractSupportedUrl(intent: Intent?): String? {

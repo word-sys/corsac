@@ -61,4 +61,13 @@
     <string name="prompt_before_unload_stay">Stay</string>
     <string name="prompt_file_chooser_title">Choose file</string>
     <string name="prompt_color_title">Choose color</string>
+    <string name="context_open_new_tab">Open in new tab</string>
+    <string name="context_open_private_tab">Open in private tab</string>
+    <string name="context_copy_link">Copy link</string>
+    <string name="context_share_link">Share link</string>
+    <string name="context_view_image">View image</string>
+    <string name="context_download_image">Download image</string>
+    <string name="context_copy_image_url">Copy image URL</string>
+    <string name="toast_copied">Copied to clipboard</string>
+    <string name="toast_download_queued">Download queued</string>
 </resources>
