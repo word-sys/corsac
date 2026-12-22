@@ -26,7 +26,7 @@ class HistoryRepository(
         val nextCount = (existing?.visitCount ?: 0) + 1
         val nextTitle = title.trim().ifEmpty { existing?.title ?: cleanUrl }
         val nextLastVisited = maxOf(existing?.lastVisitedAt ?: 0L, visitedAt)
-        val frecency = computeFrecency(nextCount, nextLastVisited, visitedAt)
+        val frecency = computeFrecency(nextCount, nextLastVisited, maxOf(clock(), nextLastVisited))
         val entity = HistoryEntity(
             id = existing?.id ?: 0L,
             url = cleanUrl,
