@@ -52,6 +52,7 @@ import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
 import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
 import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
 import io.github.word_sys.corsac.ui.downloads.DownloadsFragment
+import io.github.word_sys.corsac.ui.extensions.ExtensionPopupDialogFragment
 import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
@@ -71,7 +72,9 @@ import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
+import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.PanZoomController
+import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebResponse
 
 class BrowserActivity :
@@ -79,7 +82,8 @@ class BrowserActivity :
     TabTrayFragment.Callbacks,
     BookmarksFragment.Callbacks,
     HistoryFragment.Callbacks,
-    DownloadsFragment.Callbacks {
+    DownloadsFragment.Callbacks,
+    ExtensionPopupDialogFragment.Callbacks {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var tabManager: TabManager
     private var activeSession: CorsacSession? = null
@@ -98,6 +102,9 @@ class BrowserActivity :
     private var pinnedExtensionAction: ExtensionActionState? = null
     private val extensionActionsListener = CorsacActionDelegate.Listener { _, actions ->
         updatePinnedExtensionUi(actions)
+    }
+    private val extensionPopupHandler = CorsacActionDelegate.PopupHandler { extension, _, isToggle ->
+        openExtensionPopup(extension, isToggle)
     }
     private lateinit var topSitesStore: TopSitesStore
     private lateinit var topSitesAdapter: TopSitesAdapter
@@ -387,6 +394,7 @@ class BrowserActivity :
         }
         onCloseChildTabToParent = { closeChildTabToParent() }
         app.extensionManager.actionDelegate.addListener(extensionActionsListener)
+        app.extensionManager.actionDelegate.setPopupHandler(extensionPopupHandler)
         binding.browserToolbar.onUrlClicked = {
             awesomeScreenController.show(currentTabState().url)
         }
@@ -650,6 +658,7 @@ class BrowserActivity :
         val extManager = CorsacApplication.from(this).extensionManager
         extManager.detachPromptActivity(this)
         extManager.actionDelegate.removeListener(extensionActionsListener)
+        extManager.actionDelegate.clearPopupHandler(extensionPopupHandler)
         undoSnackbar?.dismiss()
         undoSnackbar = null
         if (::tabManager.isInitialized) {
@@ -1354,6 +1363,47 @@ class BrowserActivity :
                 },
             )
         }
+    }
+
+    override fun onExtensionPopupNewSession(uri: String): GeckoResult<GeckoSession> {
+        val created = tabManager.openChildTabForNewSession(activeTabId.orEmpty(), uri)
+        binding.browserRoot.post {
+            if (!isDestroyed && tabManager.tabStore.getTab(created.tab.id) != null) {
+                tabManager.selectTab(created.tab.id)
+            }
+        }
+        return GeckoResult.fromValue(created.session.session)
+    }
+
+    private fun openExtensionPopup(
+        extension: WebExtension,
+        isToggle: Boolean,
+    ): GeckoResult<GeckoSession> {
+        if (isDestroyed || isFinishing || supportFragmentManager.isStateSaved) {
+            return GeckoResult.fromValue(null)
+        }
+        val existing = supportFragmentManager
+            .findFragmentByTag(ExtensionPopupDialogFragment.TAG) as? ExtensionPopupDialogFragment
+        if (existing != null) {
+            val sameExtension = existing.extensionId == extension.id
+            existing.dismissAllowingStateLoss()
+            if (isToggle && sameExtension) {
+                return GeckoResult.fromValue(null)
+            }
+        }
+        val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
+        val settings = GeckoSessionSettings.Builder()
+            .usePrivateMode(isPrivate)
+            .build()
+        val popupSession = GeckoSession(settings)
+        popupSession.open(CorsacApplication.from(this).runtimeManager.getOrCreate())
+        val title = extension.metaData.name?.takeIf { it.isNotBlank() } ?: extension.id
+        ExtensionPopupDialogFragment.newInstance(
+            extensionId = extension.id,
+            title = title,
+            session = popupSession,
+        ).show(supportFragmentManager, ExtensionPopupDialogFragment.TAG)
+        return GeckoResult.fromValue(popupSession)
     }
 
     private fun updatePinnedExtensionUi(actions: List<ExtensionActionState>) {

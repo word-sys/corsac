@@ -21,9 +21,29 @@ class CorsacActionDelegate(
         fun onActionsUpdated(session: GeckoSession?, actions: List<ExtensionActionState>)
     }
 
+    fun interface PopupHandler {
+        fun onPopupRequested(
+            extension: WebExtension,
+            action: WebExtension.Action,
+            isToggle: Boolean,
+        ): GeckoResult<GeckoSession>?
+    }
+
+    private var popupHandler: PopupHandler? = null
+
     var onPopupRequested: (
         (extension: WebExtension, action: WebExtension.Action, isToggle: Boolean) -> GeckoResult<GeckoSession>?
     )? = null
+
+    fun setPopupHandler(handler: PopupHandler) {
+        popupHandler = handler
+    }
+
+    fun clearPopupHandler(handler: PopupHandler) {
+        if (popupHandler === handler) {
+            popupHandler = null
+        }
+    }
 
     private data class ActionKey(
         val extensionId: String,
@@ -59,12 +79,16 @@ class CorsacActionDelegate(
     override fun onTogglePopup(
         extension: WebExtension,
         action: WebExtension.Action,
-    ): GeckoResult<GeckoSession>? = onPopupRequested?.invoke(extension, action, true)
+    ): GeckoResult<GeckoSession>? =
+        popupHandler?.onPopupRequested(extension, action, true)
+            ?: onPopupRequested?.invoke(extension, action, true)
 
     override fun onOpenPopup(
         extension: WebExtension,
         action: WebExtension.Action,
-    ): GeckoResult<GeckoSession>? = onPopupRequested?.invoke(extension, action, false)
+    ): GeckoResult<GeckoSession>? =
+        popupHandler?.onPopupRequested(extension, action, false)
+            ?: onPopupRequested?.invoke(extension, action, false)
 
     fun attachToExtension(extension: WebExtension) {
         synchronized(lock) {
