@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.72"
+        android:scaleY="0.72">
+        <path
+            android:fillColor="@color/corsac_launcher_ear"
+            android:pathData="M26,22 L45,42 L28,52 Z" />
+        <path
+            android:fillColor="@color/corsac_launcher_ear"
+            android:pathData="M82,22 L63,42 L80,52 Z" />
+        <path
+            android:fillColor="@color/corsac_launcher_face"
+            android:pathData="M28,52 L54,37 L80,52 L54,86 Z" />
+        <path
+            android:fillColor="@color/corsac_launcher_highlight"
+            android:pathData="M28,52 L54,37 L54,67 Z" />
+        <path
+            android:fillColor="@color/corsac_launcher_cheek_l"
+            android:pathData="M35,58 L54,67 L54,86 Z" />
+        <path
+            android:fillColor="@color/corsac_launcher_cheek_r"
+            android:pathData="M73,58 L54,67 L54,86 Z" />
+        <path
+            android:fillColor="@color/corsac_launcher_nose"
+            android:pathData="M49,77 L59,77 L54,86 Z" />
+    </group>
+</vector>
