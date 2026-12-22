@@ -17,9 +17,21 @@ import org.mozilla.geckoview.WebExtensionController
 class ExtensionManager(
     private val runtimeProvider: () -> GeckoRuntime,
 ) {
+    sealed class ActionOutcome {
+        data class Success(
+            val extension: WebExtension? = null,
+            val updated: Boolean = true,
+        ) : ActionOutcome()
+
+        data class Failure(val error: Throwable) : ActionOutcome()
+    }
+
     fun interface Listener {
         fun onExtensionsChanged(extensions: List<WebExtension>)
     }
+
+    var onAttachDelegates: ((WebExtension) -> Unit)? = null
+    var onExtensionRemoved: ((String) -> Unit)? = null
 
     private val listeners = CopyOnWriteArraySet<Listener>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -124,6 +136,117 @@ class ExtensionManager(
         listeners.remove(listener)
     }
 
+    fun enable(extension: WebExtension, onComplete: ((ActionOutcome) -> Unit)? = null) {
+        val targetController = controller
+        runOnMain {
+            targetController.enable(extension, WebExtensionController.EnableSource.USER).accept(
+                { updated ->
+                    val resolved = updated ?: extension
+                    upsertExtension(resolved)
+                    attachDelegates(resolved)
+                    onComplete?.invoke(ActionOutcome.Success(resolved))
+                },
+                { error ->
+                    onComplete?.invoke(
+                        ActionOutcome.Failure(error ?: IllegalStateException("Enable failed")),
+                    )
+                },
+            )
+        }
+    }
+
+    fun disable(extension: WebExtension, onComplete: ((ActionOutcome) -> Unit)? = null) {
+        val targetController = controller
+        runOnMain {
+            targetController.disable(extension, WebExtensionController.EnableSource.USER).accept(
+                { updated ->
+                    val resolved = updated ?: extension
+                    upsertExtension(resolved)
+                    onComplete?.invoke(ActionOutcome.Success(resolved))
+                },
+                { error ->
+                    onComplete?.invoke(
+                        ActionOutcome.Failure(error ?: IllegalStateException("Disable failed")),
+                    )
+                },
+            )
+        }
+    }
+
+    fun update(extension: WebExtension, onComplete: ((ActionOutcome) -> Unit)? = null) {
+        val targetController = controller
+        runOnMain {
+            targetController.update(extension).accept(
+                { updated ->
+                    if (updated == null) {
+                        onComplete?.invoke(ActionOutcome.Success(extension, updated = false))
+                    } else {
+                        upsertExtension(updated)
+                        attachDelegates(updated)
+                        onComplete?.invoke(ActionOutcome.Success(updated, updated = true))
+                    }
+                },
+                { error ->
+                    onComplete?.invoke(
+                        ActionOutcome.Failure(error ?: IllegalStateException("Update failed")),
+                    )
+                },
+            )
+        }
+    }
+
+    fun setAllowedInPrivateBrowsing(
+        extension: WebExtension,
+        allowed: Boolean,
+        onComplete: ((ActionOutcome) -> Unit)? = null,
+    ) {
+        val targetController = controller
+        runOnMain {
+            targetController.setAllowedInPrivateBrowsing(extension, allowed).accept(
+                { updated ->
+                    val resolved = updated ?: extension
+                    upsertExtension(resolved)
+                    if (resolved.metaData.enabled) {
+                        attachDelegates(resolved)
+                    }
+                    onComplete?.invoke(ActionOutcome.Success(resolved))
+                },
+                { error ->
+                    onComplete?.invoke(
+                        ActionOutcome.Failure(
+                            error ?: IllegalStateException("Private browsing toggle failed"),
+                        ),
+                    )
+                },
+            )
+        }
+    }
+
+    fun uninstall(extension: WebExtension, onComplete: ((ActionOutcome) -> Unit)? = null) {
+        val targetController = controller
+        runOnMain {
+            targetController.uninstall(extension).accept(
+                {
+                    removeExtension(extension.id)
+                    onComplete?.invoke(ActionOutcome.Success(null))
+                },
+                { error ->
+                    onComplete?.invoke(
+                        ActionOutcome.Failure(error ?: IllegalStateException("Uninstall failed")),
+                    )
+                },
+            )
+        }
+    }
+
+    fun attachDelegates(extension: WebExtension) {
+        if (!extension.metaData.enabled) return
+        val callback = onAttachDelegates ?: return
+        runOnMain {
+            callback(extension)
+        }
+    }
+
     fun refresh(onComplete: ((List<WebExtension>) -> Unit)? = null) {
         val targetController = controller
         runOnMain {
@@ -136,6 +259,7 @@ class ExtensionManager(
                         }
                         sortedSnapshotLocked()
                     }
+                    snapshot.forEach(::attachDelegates)
                     publish(snapshot)
                     onComplete?.invoke(snapshot)
                 },
@@ -151,6 +275,7 @@ class ExtensionManager(
             extensionMap[extension.id] = extension
             sortedSnapshotLocked()
         }
+        attachDelegates(extension)
         publish(snapshot)
     }
 
@@ -161,6 +286,7 @@ class ExtensionManager(
             }
             sortedSnapshotLocked()
         }
+        onExtensionRemoved?.invoke(extensionId)
         publish(snapshot)
     }
 
