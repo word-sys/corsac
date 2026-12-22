@@ -35,6 +35,7 @@ class ExtensionManager(
 
     var onAttachDelegates: ((WebExtension) -> Unit)? = null
     var onExtensionRemoved: ((String) -> Unit)? = null
+    var onOptionsPageOpened: ((extension: WebExtension, openAsTab: Boolean) -> Unit)? = null
 
     private val listeners = CopyOnWriteArraySet<Listener>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -248,6 +249,44 @@ class ExtensionManager(
                 },
             )
         }
+    }
+
+    fun hasOptionsPage(extension: WebExtension): Boolean =
+        !extension.metaData.optionsPageUrl.isNullOrBlank()
+
+    fun openOptionsPage(
+        extension: WebExtension,
+        onDismissHost: (() -> Unit)? = null,
+    ): Boolean {
+        val optionsUrl = extension.metaData.optionsPageUrl?.trim()?.takeIf { it.isNotEmpty() }
+            ?: return false
+        val manager = tabManagerProvider?.invoke() ?: return false
+        val openAsTab = extension.metaData.openOptionsPageInTab
+        runOnMain {
+            if (!openAsTab) {
+                val existing = manager.tabStore.normalTabs().firstOrNull { it.url == optionsUrl }
+                if (existing != null) {
+                    manager.selectTab(existing.id)
+                } else {
+                    manager.createTab(
+                        url = optionsUrl,
+                        isPrivate = false,
+                        select = true,
+                        desktopMode = false,
+                    )
+                }
+            } else {
+                manager.createTab(
+                    url = optionsUrl,
+                    isPrivate = false,
+                    select = true,
+                    desktopMode = false,
+                )
+            }
+            onDismissHost?.invoke()
+            onOptionsPageOpened?.invoke(extension, openAsTab)
+        }
+        return true
     }
 
     fun setTabDelegate(delegate: WebExtension.TabDelegate) {
