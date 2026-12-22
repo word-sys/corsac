@@ -122,7 +122,7 @@ class AwesomeAdapter(
         )
 
         fun bindBookmark(item: AwesomeItem.BookmarkRow) {
-            binding.suggestionIcon.setImageResource(R.drawable.ic_lock)
+            binding.suggestionIcon.setImageResource(R.drawable.ic_star_filled)
             ImageViewCompat.setImageTintList(binding.suggestionIcon, accentTint)
             binding.suggestionTitle.text = item.title.ifBlank { item.url }
             binding.suggestionSubtitle.text = item.url

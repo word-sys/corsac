@@ -44,7 +44,6 @@ import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.ui.awesome.AwesomeAdapter
-import io.github.word_sys.corsac.ui.awesome.AwesomeItem
 import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
 import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
 import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
@@ -266,7 +265,6 @@ class BrowserActivity :
             binding = binding.awesomeScreen,
             searchTemplateProvider = { searchEngineStore.getActiveEngine().searchUrlTemplate },
             onNavigate = { url -> loadUrlInActiveTab(url) },
-            onQueryChanged = ::handleAwesomeQueryChanged,
             onVisibilityChanged = { updateToolbarLock() },
         )
         topSitesAdapter = TopSitesAdapter(
@@ -344,6 +342,18 @@ class BrowserActivity :
             onInsertSuggestion = { query -> awesomeScreenController.setInputText(query) },
         )
         awesomeScreenController.recyclerView.adapter = awesomeAdapter
+        awesomeScreenController.connectLiveQueries(
+            AwesomeScreenController.LiveQuerySources(
+                scope = lifecycleScope,
+                adapter = awesomeAdapter,
+                tabStore = app.tabManager.tabStore,
+                bookmarkRepository = app.bookmarkRepository,
+                historyRepository = app.historyRepository,
+                searchEngineProvider = { searchEngineStore.getActiveEngine() },
+                searchSuggestionClient = searchSuggestionClient,
+                isPrivateProvider = { app.tabManager.tabStore.activeTab()?.isPrivate == true },
+            ),
+        )
         applyToolbarPositionFromIntent(intent)
         binding.browserToolbar.onTabsClicked = { openTabTray() }
         onCloseChildTabToParent = { closeChildTabToParent() }
@@ -1279,32 +1289,6 @@ class BrowserActivity :
                 showSnackbar(getString(R.string.security_site_data_cleared, host))
                 activeSession?.reload()
             }
-        }
-    }
-
-    private fun handleAwesomeQueryChanged(query: String) {
-        val trimmed = query.trim()
-        if (trimmed.isEmpty()) {
-            searchSuggestionClient.cancel()
-            awesomeAdapter.submitList(emptyList())
-            awesomeScreenController.setShowingTopSites(true)
-            return
-        }
-        val engine = searchEngineStore.getActiveEngine()
-        searchSuggestionClient.requestSuggestions(
-            query = trimmed,
-            engine = engine,
-            enabled = true,
-            isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true,
-        ) { suggestions ->
-            if (isDestroyed || !awesomeScreenController.isShowing) return@requestSuggestions
-            val items = mutableListOf<AwesomeItem>()
-            if (suggestions.isNotEmpty()) {
-                items.add(AwesomeItem.Header("Search with ${engine.name}"))
-                suggestions.forEach { items.add(AwesomeItem.SearchSuggestion(it)) }
-            }
-            awesomeAdapter.submitList(items)
-            awesomeScreenController.setShowingTopSites(items.isEmpty())
         }
     }
 

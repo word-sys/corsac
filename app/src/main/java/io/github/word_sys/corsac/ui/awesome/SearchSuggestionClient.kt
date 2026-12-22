@@ -13,6 +13,10 @@ import java.util.concurrent.Executors
 import java.util.concurrent.Future
 import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONException
 import org.mozilla.geckoview.GeckoRuntime
@@ -68,6 +72,27 @@ class SearchSuggestionClient(
         }
         pendingDebounce = runnable
         mainHandler.postDelayed(runnable, DEBOUNCE_MS)
+    }
+
+    suspend fun fetch(
+        query: String,
+        engine: SearchEngine,
+        enabled: Boolean,
+        isPrivate: Boolean,
+        allowInPrivate: Boolean = false,
+        ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    ): List<String> {
+        val trimmed = query.trim()
+        if (!enabled || (isPrivate && !allowInPrivate) || trimmed.isEmpty()) {
+            return emptyList()
+        }
+        val suggestionUrl = engine.buildSuggestionUrl(trimmed)
+        if (suggestionUrl.isNullOrBlank()) {
+            return emptyList()
+        }
+        return withContext(ioDispatcher) {
+            if (!isActive) emptyList() else fetchSuggestions(suggestionUrl)
+        }
     }
 
     fun cancel() {

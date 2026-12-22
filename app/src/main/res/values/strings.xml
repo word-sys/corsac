@@ -98,6 +98,8 @@
     <string name="awesome_tab_history">History</string>
     <string name="awesome_empty_bookmarks">No bookmarks yet</string>
     <string name="awesome_empty_history">No browsing history yet</string>
+    <string name="awesome_section_open_tabs">Open tabs</string>
+    <string name="awesome_section_search_with">Search with %1$s</string>
     <string name="tab_tray_normal">Tabs</string>
     <string name="tab_tray_private">Private</string>
     <string name="tab_tray_close_all">Close all tabs</string>
