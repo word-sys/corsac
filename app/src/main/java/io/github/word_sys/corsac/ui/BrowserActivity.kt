@@ -9,6 +9,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.provider.Browser
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
@@ -53,6 +54,7 @@ import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import java.lang.ref.WeakReference
+import java.util.Locale
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
@@ -338,8 +340,9 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
                 tabManager.closePrivateTabsImmediately()
                 tabManager.restoreOrCreateInitialTab(initialUrl = null, defaultUrl = DEFAULT_HOME_URL)
             } else {
+                val initialView = parseExternalViewIntent(intent, activeTab = null)
                 tabManager.restoreOrCreateInitialTab(
-                    initialUrl = extractSupportedUrl(intent),
+                    initialUrl = initialView?.url,
                     defaultUrl = DEFAULT_HOME_URL,
                 )
             }
@@ -422,20 +425,33 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         if (awesomeScreenController.isShowing) {
             awesomeScreenController.dismiss()
         }
+        (supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) as? TabTrayFragment)
+            ?.dismissAllowingStateLoss()
         applyToolbarPositionFromIntent(intent)
-        applyThemeModeFromIntent(intent)
         if (intent.action == PrivateBrowsingNotification.ACTION_CLOSE_PRIVATE_TABS) {
             tabManager.closePrivateTabsImmediately()
             if (tabManager.tabStore.activeTab() == null) {
                 tabManager.createTab(url = DEFAULT_HOME_URL, isPrivate = false, select = true)
             }
+            applyThemeModeFromIntent(intent)
             return
         }
-        val url = extractSupportedUrl(intent) ?: return
-        hideCrashBanner()
-        currentScrollY = 0
-        dynamicToolbarController.onPageNavigation()
-        loadUrlInActiveTab(url)
+        val viewRequest = parseExternalViewIntent(intent, tabManager.tabStore.activeTab())
+        if (viewRequest != null) {
+            hideCrashBanner()
+            currentScrollY = 0
+            dynamicToolbarController.onPageNavigation()
+            when (viewRequest.target) {
+                ExternalLinkTarget.ACTIVE_TAB -> loadUrlInActiveTab(viewRequest.url)
+                ExternalLinkTarget.NEW_TAB -> tabManager.createTab(
+                    url = viewRequest.url,
+                    isPrivate = false,
+                    parentTabId = null,
+                    select = true,
+                )
+            }
+        }
+        applyThemeModeFromIntent(intent)
     }
 
     override fun onRequestPermissionsResult(
@@ -1125,18 +1141,53 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         ThemeManager.setMode(this, mode, CorsacApplication.from(this).runtimeManager)
     }
 
-    private fun extractSupportedUrl(intent: Intent?): String? {
-        if (intent?.action != Intent.ACTION_VIEW) return null
-        val uri = intent.data ?: return null
-        val scheme = uri.scheme?.lowercase() ?: return null
-        return if (scheme in SUPPORTED_SCHEMES) uri.toString() else null
-    }
-
     companion object {
+        enum class ExternalLinkTarget {
+            NEW_TAB,
+            ACTIVE_TAB,
+        }
+
+        data class ExternalViewIntent(
+            val url: String,
+            val target: ExternalLinkTarget,
+        )
+
         private const val DEFAULT_HOME_URL = HomeView.URL_ABOUT_HOME
         private const val KEY_ACTIVE_TAB_ID = "active_tab_id"
         private const val EXTRA_TOOLBAR_POSITION = "corsac.toolbar_position"
         private const val EXTRA_THEME_MODE = "corsac.theme_mode"
+        const val EXTRA_OPEN_IN_ACTIVE_TAB = "corsac.open_in_active_tab"
         private val SUPPORTED_SCHEMES = setOf("http", "https", "file", "content")
+        private val SUPPORTED_LOCAL_MIME_TYPES = setOf("text/html", "application/xhtml+xml")
+
+        internal fun parseExternalViewIntent(
+            intent: Intent?,
+            activeTab: TabModel?,
+        ): ExternalViewIntent? {
+            if (intent == null || intent.action != Intent.ACTION_VIEW) return null
+            if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null
+            val uri = intent.data ?: return null
+            val raw = uri.toString()
+            if (raw.isBlank() || raw.contains('\u0000') || raw.contains('\r') || raw.contains('\n')) {
+                return null
+            }
+            val scheme = uri.scheme?.lowercase(Locale.ROOT) ?: return null
+            if (scheme !in SUPPORTED_SCHEMES) return null
+            if (scheme == "http" || scheme == "https") {
+                if (uri.host.isNullOrBlank()) return null
+            } else {
+                val mimeType = intent.type?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+                if (mimeType != null && mimeType !in SUPPORTED_LOCAL_MIME_TYPES) return null
+            }
+            val forceNewTab = intent.getBooleanExtra(Browser.EXTRA_CREATE_NEW_TAB, false)
+            val forceActive = intent.getBooleanExtra(EXTRA_OPEN_IN_ACTIVE_TAB, false)
+            val target = when {
+                activeTab == null || activeTab.isPrivate || forceNewTab -> ExternalLinkTarget.NEW_TAB
+                forceActive || HomeView.isHomeUrl(activeTab.url) || activeTab.url == raw ->
+                    ExternalLinkTarget.ACTIVE_TAB
+                else -> ExternalLinkTarget.NEW_TAB
+            }
+            return ExternalViewIntent(url = raw, target = target)
+        }
     }
 }
