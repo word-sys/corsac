@@ -58,7 +58,7 @@ class CorsacSession(
 
     init {
         session.progressDelegate = SessionProgressDelegate(::updateState)
-        session.navigationDelegate = SessionNavigationDelegate(::updateState) { navigationListener }
+        session.navigationDelegate = SessionNavigationDelegate(tabId, ::updateState) { navigationListener }
         session.contentDelegate = SessionContentDelegate(::updateState) { contentListener }
         session.promptDelegate = promptDelegate
     }

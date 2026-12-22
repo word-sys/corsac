@@ -49,6 +49,7 @@ import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
+import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 import org.mozilla.geckoview.PanZoomController
@@ -97,7 +98,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
 
     private val contextMenuCallbacks = object : WebContextMenuDialog.Callbacks {
         override fun onOpenInNewTab(url: String, isPrivate: Boolean) {
-            openUrlInSession(url, isPrivate)
+            openUrlInSession(url, isPrivate, linkToParent = true)
         }
 
         override fun onViewImage(url: String) {
@@ -120,6 +121,17 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         override fun onLocationChanged(url: String, hasUserGesture: Boolean) {
             currentScrollY = 0
             dynamicToolbarController.onPageNavigation()
+        }
+
+        override fun onNewSession(openerTabId: String, uri: String): GeckoResult<GeckoSession> {
+            val created = tabManager.openChildTabForNewSession(openerTabId, uri)
+            // Defer selecting the child tab until Gecko opens the returned unopened session.
+            binding.browserRoot.post {
+                if (!isDestroyed && tabManager.tabStore.getTab(created.tab.id) != null) {
+                    tabManager.selectTab(created.tab.id)
+                }
+            }
+            return GeckoResult.fromValue(created.session.session)
         }
 
         override fun onExternalUri(uri: String): Boolean =
@@ -751,11 +763,16 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         }
     }
 
-    private fun openUrlInSession(url: String, isPrivate: Boolean) {
+    private fun openUrlInSession(url: String, isPrivate: Boolean, linkToParent: Boolean = false) {
+        val parentId = if (linkToParent && ::activeSession.isInitialized && isPrivate == activeSession.isPrivate) {
+            activeTabId
+        } else {
+            null
+        }
         tabManager.createTab(
             url = url,
             isPrivate = isPrivate,
-            parentTabId = activeTabId,
+            parentTabId = parentId,
             select = true,
         )
     }

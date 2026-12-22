@@ -9,6 +9,7 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebRequestError
 
 class SessionNavigationDelegate(
+    private val tabId: String,
     private val updateState: ((TabState) -> TabState) -> Unit,
     private val listenerProvider: () -> Listener? = { null },
 ) : GeckoSession.NavigationDelegate {
@@ -16,7 +17,7 @@ class SessionNavigationDelegate(
     interface Listener {
         fun onExternalUri(uri: String): Boolean = false
         fun onInternalAboutUri(uri: String): Boolean = false
-        fun onNewSession(uri: String): GeckoResult<GeckoSession>? = null
+        fun onNewSession(openerTabId: String, uri: String): GeckoResult<GeckoSession>? = null
         fun onLocationChanged(url: String, hasUserGesture: Boolean) {}
     }
 
@@ -60,7 +61,7 @@ class SessionNavigationDelegate(
         session: GeckoSession,
         uri: String,
     ): GeckoResult<GeckoSession>? {
-        return listenerProvider()?.onNewSession(uri)
+        return listenerProvider()?.onNewSession(tabId, uri)
     }
 
     override fun onLoadError(

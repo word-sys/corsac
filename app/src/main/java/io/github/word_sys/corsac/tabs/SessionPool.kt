@@ -75,6 +75,23 @@ class SessionPool(
         return session
     }
 
+    // GeckoView.onNewSession requires an unopened session; Gecko opens it with the new window id.
+    fun registerUnopened(
+        tab: TabModel,
+        protectedTabId: String? = tabStore.activeTabId(),
+    ): CorsacSession {
+        val session = sessionFactory(tab)
+        synchronized(lock) {
+            sessions[tab.id] = session
+        }
+        evictToCapacity(
+            maxWarmSessions,
+            protectedTabId = protectedTabId ?: tab.id,
+            alsoProtectTabId = tab.id,
+        )
+        return session
+    }
+
     fun get(tabId: String): CorsacSession? = synchronized(lock) {
         sessions.entries.firstOrNull { it.key == tabId }?.value
     }

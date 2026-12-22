@@ -69,6 +69,11 @@ class TabManager(
             get() = entries.size
     }
 
+    data class NewSessionTab(
+        val tab: TabModel,
+        val session: CorsacSession,
+    )
+
     private val undoLock = Any()
     private var pendingUndo: ClosedTabsBatch? = null
     private var cancelPendingExpiry: (() -> Unit)? = null
@@ -124,6 +129,30 @@ class TabManager(
             persistAsync()
         }
         return tab
+    }
+
+    fun openChildTabForNewSession(openerTabId: String, uri: String): NewSessionTab {
+        val opener = tabStore.getTab(openerTabId)
+        val isPrivate = opener?.isPrivate == true
+        val desktopMode = opener?.isDesktopMode == true
+        val parentId = opener?.id ?: openerTabId
+        val childTab = TabModel(
+            id = UUID.randomUUID().toString(),
+            url = uri,
+            isPrivate = isPrivate,
+            isDesktopMode = desktopMode,
+            parentTabId = parentId,
+            isSuspended = false,
+        )
+        val insertIndex = tabStore.indexOf(parentId).takeIf { it >= 0 }?.plus(1)
+        tabStore.add(childTab, index = insertIndex, select = false)
+        val childSession = sessionPool.registerUnopened(childTab, protectedTabId = parentId)
+        if (isPrivate) {
+            privateContextUsed = true
+        } else {
+            persistAsync()
+        }
+        return NewSessionTab(tab = childTab, session = childSession)
     }
 
     fun selectTab(tabId: String): TabModel? {
