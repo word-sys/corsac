@@ -155,6 +155,32 @@ class TabManager(
         return NewSessionTab(tab = childTab, session = childSession)
     }
 
+    fun openTabForExtension(
+        url: String,
+        isPrivate: Boolean,
+        index: Int? = null,
+    ): NewSessionTab {
+        val currentSize = tabStore.snapshot().tabs.size
+        val clampedIndex = index?.coerceIn(0, currentSize)
+        val tab = TabModel(
+            id = UUID.randomUUID().toString(),
+            url = url,
+            isPrivate = isPrivate,
+            isDesktopMode = false,
+            parentTabId = null,
+            isSuspended = false,
+        )
+        // Must stay unselected until WebExtensionController opens the returned session.
+        tabStore.add(tab, index = clampedIndex, select = false)
+        val session = sessionPool.registerUnopened(tab, protectedTabId = tabStore.activeTabId())
+        if (isPrivate) {
+            privateContextUsed = true
+        } else {
+            persistAsync()
+        }
+        return NewSessionTab(tab = tab, session = session)
+    }
+
     fun selectTab(tabId: String): TabModel? {
         val selected = tabStore.selectTab(tabId) ?: return null
         persistAsync()

@@ -44,6 +44,7 @@ class ExtensionManager(
     private var initialized = false
     private var boundController: WebExtensionController? = null
     private var promptActivityRef: WeakReference<Activity>? = null
+    private var tabDelegate: WebExtension.TabDelegate? = null
 
     val promptDelegate = CorsacExtensionPromptDelegate {
         promptActivityRef?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
@@ -242,11 +243,25 @@ class ExtensionManager(
         }
     }
 
+    fun setTabDelegate(delegate: WebExtension.TabDelegate) {
+        tabDelegate = delegate
+        val snapshot = currentExtensions()
+        runOnMain {
+            for (ext in snapshot) {
+                if (ext.metaData.enabled) {
+                    ext.setTabDelegate(delegate)
+                }
+            }
+        }
+    }
+
     fun attachDelegates(extension: WebExtension) {
         if (!extension.metaData.enabled) return
         val callback = onAttachDelegates
+        val activeTabDelegate = tabDelegate
         runOnMain {
             actionDelegate.attachToExtension(extension)
+            activeTabDelegate?.let { extension.setTabDelegate(it) }
             callback?.invoke(extension)
         }
     }
