@@ -327,3 +327,31 @@ Phase 5 standalone Android XML UI shell development is now unlocked.
 
 Phase 8 (`Step 102`) is now unlocked.
 
+---
+
+## Phase 8: Bookmarks, History, Downloads & Storage (Step 117)
+
+**Date (UTC):** `2026-12-22T20:03Z`
+**Device:** Samsung Galaxy Note 4 `SM-N910C` (`trelte`, Android `6.0.1` / API `23`, `armeabi-v7a`, ADB `4100fe9fe4b813f3`)
+**APK:** `app/build/outputs/apk/debug/app-debug.apk` (`150,531,893` bytes, SHA-256 `8aea27053aa5c0fda17f9731ffcb1d44ac516f3ceb836b1b3710b2308f960578`)
+
+### Verified Results
+
+| Check | Status | Details |
+| --- | --- | --- |
+| Unit Tests (`:app:testDebugUnitTest`) | `PASS` | `68/68` passed across `10` suites (including `StorageRepositoriesTest` `6/6` and `BookmarkHtmlCodecTest` `4/4`; caught and fixed `HistoryRepository.recordVisit()` frecency clock calculation bug). |
+| Cold Start & Live `example.com` | `PASS` | `ThisTime: 553 ms`, `TotalTime: 553 ms`, `WaitTime: 570 ms`; `corsac.db` initialized cleanly in WAL mode. |
+| Bookmark Star Toggle & Quick Edit Snackbar | `PASS` | Overflow menu `Bookmark page` star inserted `Example Domain` (`https://example.com/`), displayed sharp `"Bookmarked"` / `"Edit"` snackbar, and flipped menu action description to `"Remove bookmark"`. |
+| Nested Folders, Breadcrumbs & SAF `bookmarks.html` Round-Trip | `PASS` | Created `Phase8Root` → `NestedChild` with breadcrumb `Bookmarks / Phase8Root / NestedChild`. Exported Netscape HTML `corsac-bookmarks.html` (`568` bytes) to `/storage/emulated/0/Download/` via API 23 SAF DocumentsUI, deleted `Phase8Root` via confirmation dialog, and re-imported `corsac-bookmarks.html` via SAF Open picker; `corsac.db` restored `Phase8Root` (`id=5, parentId=1`), `NestedChild` (`id=6, parentId=5`), and `Example Domain`. |
+| History Recording, `:visited` Delegate & `HistoryFragment` | `PASS` | Visited `https://www.iana.org/domains/reserved` and reloaded `https://example.com/`; `corsac.db` `history` table persisted `visitCount` and `frecencyScore`; `HistoryFragment` rendered `Today` group with both URLs. |
+| `AwesomeScreen` Live Queries | `PASS` | Typing `"iana"` returned both `History` (`https://www.iana.org/domains/reserved`) and live `Search with DuckDuckGo` suggestions. |
+| Real HTTPS Download & API 23 `WRITE_EXTERNAL_STORAGE` Prompt | `PASS` | Loaded `https://www.w3.org/WAI/ER/tests/xhtml/testfiles/resources/pdf/dummy.pdf` (PDF.js inline viewer) and tapped `Download` → `Downloaded dummy.pdf` (`13,264` bytes) with `Open` snackbar and `COMPLETED` `FileProvider` row. After revoking `WRITE_EXTERNAL_STORAGE` + `READ_EXTERNAL_STORAGE` (`STORAGE` group), tapping `Download` triggered the API 23 runtime permission dialog (`Allow Corsac to access photos, media and files on your device?`); tapping `Allow` resumed the download automatically with collision rename `dummy (1).pdf` (`13,264` bytes). |
+| `blob:` Download | `PASS` | Tapped `<a download="corsac-blob.txt">` backed by `URL.createObjectURL(new Blob(...))`; saved `corsac-blob.txt` (`22` bytes, `"Corsac Phase 8 blob OK"`) and recorded `COMPLETED` row with `content://io.github.word_sys.corsac.fileprovider/downloads/corsac-blob.txt`. |
+| `DownloadsFragment` & `FileProvider` `ACTION_VIEW` | `PASS` | Rendered all 3 `COMPLETED` rows (`corsac-blob.txt`, `dummy (1).pdf`, `dummy.pdf`) with status badge, formatted size, and host metadata. Tapping `corsac-blob.txt` launched `com.android.htmlviewer/.HTMLViewerActivity` with `ACTION_VIEW`, `dat=content://io.github.word_sys.corsac.fileprovider/downloads/corsac-blob.txt`, `typ=text/plain`, `flg=0x10000001` (`FLAG_ACTIVITY_NEW_TASK \| FLAG_GRANT_READ_URI_PERMISSION`); `0` `FileUriExposedException`. |
+| `SiteDataCleaner` & Clear History | `PASS` | Triggered `SecurityInfoDialog` `"Clear cookies & site data"` on `example.com` (`0` errors/exceptions). `HistoryFragment` → `Clear` → `All time` emptied `corsac.db` `history` table (`HISTORY_AFTER_CLEAR: 0`). |
+| Crash / Linker / Fatal Audit | `PASS` | `ZERO_FATAL_SIGNATURES` (`0` `FATAL EXCEPTION`, `0` `Fatal signal`, `0` `SIGSEGV`, `0` `SIGILL`, `0` `NoSuchMethodError`, `0` `NoClassDefFoundError`, `0` `UnsatisfiedLinkError`, `0` `FileUriExposedException`, `0` `ANR`). |
+
+**Phase 8 Note 4 Verification: PASS**
+
+Phase 9 (`Step 118`) is now unlocked.
+
