@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.extensions
 
+import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +31,11 @@ class ExtensionManager(
     @Volatile
     private var initialized = false
     private var boundController: WebExtensionController? = null
+    private var promptActivityRef: WeakReference<Activity>? = null
+
+    val promptDelegate = CorsacExtensionPromptDelegate {
+        promptActivityRef?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+    }
 
     val controller: WebExtensionController
         get() {
@@ -75,12 +82,23 @@ class ExtensionManager(
             }
             val webExtController = runtime.webExtensionController
             webExtController.setAddonManagerDelegate(addonManagerDelegate)
+            webExtController.setPromptDelegate(promptDelegate)
             boundController = webExtController
             initialized = true
             shouldRefresh = true
         }
         if (shouldRefresh) {
             refresh()
+        }
+    }
+
+    fun attachPromptActivity(activity: Activity) {
+        promptActivityRef = WeakReference(activity)
+    }
+
+    fun detachPromptActivity(activity: Activity) {
+        if (promptActivityRef?.get() === activity) {
+            promptActivityRef = null
         }
     }
 

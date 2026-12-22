@@ -468,6 +468,7 @@ class BrowserActivity :
     override fun onResume() {
         super.onResume()
         isActivityResumed = true
+        CorsacApplication.from(this).extensionManager.attachPromptActivity(this)
         if (activeSession?.state?.isSuspended == true) {
             recoverActiveSession()
         }
@@ -619,6 +620,7 @@ class BrowserActivity :
     }
 
     override fun onDestroy() {
+        CorsacApplication.from(this).extensionManager.detachPromptActivity(this)
         undoSnackbar?.dismiss()
         undoSnackbar = null
         if (::tabManager.isInitialized) {

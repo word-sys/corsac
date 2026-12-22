@@ -197,4 +197,16 @@
     <string name="downloads_in_progress">Download in progress</string>
     <string name="downloads_file_missing">Downloaded file is no longer available</string>
     <string name="cd_download_options">Download options</string>
+    <string name="ext_prompt_install_title">Add extension?</string>
+    <string name="ext_prompt_update_title">Update extension?</string>
+    <string name="ext_prompt_optional_title">Allow additional permissions?</string>
+    <string name="ext_prompt_install_action">Add</string>
+    <string name="ext_prompt_update_action">Update</string>
+    <string name="ext_prompt_allow_action">Allow</string>
+    <string name="ext_prompt_permissions_header">This extension requests permission to:</string>
+    <string name="ext_prompt_no_permissions">This extension requires no special permissions.</string>
+    <string name="ext_prompt_version">Version %1$s</string>
+    <string name="ext_prompt_version_by">Version %1$s · %2$s</string>
+    <string name="ext_prompt_allow_private">Allow in private browsing</string>
+    <string name="ext_prompt_allow_data_collection">Allow technical &amp; interaction data collection</string>
 </resources>
