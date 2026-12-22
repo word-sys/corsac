@@ -17,6 +17,9 @@ class SessionPool(
             desktopMode = tab.isDesktopMode,
         )
     },
+    private val sessionOpener: (CorsacSession, GeckoRuntime?) -> Unit = { session, runtime ->
+        session.open(requireNotNull(runtime) { "GeckoRuntime is required to open a session" })
+    },
 ) {
     constructor(
         context: Context,
@@ -37,7 +40,7 @@ class SessionPool(
 
     fun acquire(
         tab: TabModel,
-        runtime: GeckoRuntime,
+        runtime: GeckoRuntime? = null,
         activeTabId: String? = tabStore.activeTabId(),
     ): CorsacSession {
         val existing = synchronized(lock) {
@@ -58,7 +61,7 @@ class SessionPool(
         }
 
         val session = sessionFactory(tab)
-        session.open(runtime)
+        sessionOpener(session, runtime)
         if (tab.isSuspended || !tab.serializedState.isNullOrEmpty()) {
             val restored = tab.serializedState?.let { session.restoreState(it) } == true
             if (!restored && tab.url.isNotBlank()) {

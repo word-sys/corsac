@@ -7,7 +7,7 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
 
-class CorsacSession(
+open class CorsacSession(
     val tabId: String,
     val isPrivate: Boolean = false,
     val contextId: String? = if (isPrivate) PRIVATE_CONTEXT_ID else null,
@@ -53,7 +53,7 @@ class CorsacSession(
 
     val promptDelegate: SessionPromptDelegate = SessionPromptDelegate { promptActivityRef.get() }
 
-    val isOpen: Boolean
+    open val isOpen: Boolean
         get() = session.isOpen
 
     init {
@@ -73,25 +73,25 @@ class CorsacSession(
         onStateChanged?.invoke(next)
     }
 
-    fun open(runtime: GeckoRuntime) {
+    open fun open(runtime: GeckoRuntime) {
         if (!session.isOpen) {
             session.open(runtime)
         }
     }
 
-    fun close() {
+    open fun close() {
         if (session.isOpen) {
             session.close()
         }
     }
 
-    fun setActive(active: Boolean) {
+    open fun setActive(active: Boolean) {
         if (session.isOpen) {
             session.setActive(active)
         }
     }
 
-    fun detachActivityDelegates() {
+    open fun detachActivityDelegates() {
         onStateChanged = null
         navigationListener = null
         contentListener = null
@@ -101,7 +101,7 @@ class CorsacSession(
         session.permissionDelegate = null
     }
 
-    fun loadUrl(url: String) {
+    open fun loadUrl(url: String) {
         session.loadUri(url)
     }
 
@@ -140,7 +140,7 @@ class CorsacSession(
         updateState { it.copy(isDesktopMode = enabled) }
     }
 
-    fun restoreState(serializedState: String): Boolean {
+    open fun restoreState(serializedState: String): Boolean {
         val parsed = GeckoSession.SessionState.fromString(serializedState) ?: return false
         session.restoreState(parsed)
         updateState { it.copy(lastSessionState = serializedState) }
