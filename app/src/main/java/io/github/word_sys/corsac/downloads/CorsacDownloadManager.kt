@@ -325,7 +325,7 @@ class CorsacDownloadManager(
         }
     }
 
-    private fun insertDownloadRow(
+    private suspend fun insertDownloadRow(
         systemDownloadId: Long,
         url: String,
         filename: String,
@@ -334,20 +334,19 @@ class CorsacDownloadManager(
         totalBytes: Long,
         downloadedBytes: Long,
         status: String,
-    ): Long {
-        val values = ContentValues().apply {
-            put("systemDownloadId", systemDownloadId)
-            put("url", url)
-            put("filename", filename)
-            if (mimeType != null) put("mimeType", mimeType) else putNull("mimeType")
-            if (contentUri != null) put("contentUri", contentUri) else putNull("contentUri")
-            put("totalBytes", totalBytes)
-            put("downloadedBytes", downloadedBytes)
-            put("status", status)
-            put("createdAt", System.currentTimeMillis())
-        }
-        return database.openHelper.writableDatabase.insert("downloads", 0, values)
-    }
+    ): Long = database.downloadDao().insert(
+        DownloadEntity(
+            systemDownloadId = systemDownloadId,
+            url = url,
+            filename = filename,
+            mimeType = mimeType,
+            contentUri = contentUri,
+            totalBytes = totalBytes,
+            downloadedBytes = downloadedBytes,
+            status = status,
+            createdAt = System.currentTimeMillis(),
+        ),
+    )
 
     private fun findHeader(headers: Map<String, String>, key: String): String? {
         headers[key]?.let { return it }

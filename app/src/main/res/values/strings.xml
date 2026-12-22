@@ -169,4 +169,7 @@
     <string name="action_open">Open</string>
     <string name="action_view_downloads">View Downloads</string>
     <string name="download_no_app_to_open">No app found to open this file</string>
+    <string name="download_notification_channel_name">Downloads</string>
+    <string name="download_notification_completed_title">Download complete</string>
+    <string name="download_notification_failed_title">Download failed</string>
 </resources>
