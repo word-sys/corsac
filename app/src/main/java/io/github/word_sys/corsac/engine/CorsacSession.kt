@@ -6,6 +6,8 @@ import java.lang.ref.WeakReference
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.WebExtension
+import org.mozilla.geckoview.WebExtensionController
 
 open class CorsacSession(
     val tabId: String,
@@ -88,6 +90,29 @@ open class CorsacSession(
     open fun setActive(active: Boolean) {
         if (session.isOpen) {
             session.setActive(active)
+        }
+    }
+
+    fun setExtensionTabDelegate(
+        extension: WebExtension,
+        delegate: WebExtension.SessionTabDelegate?,
+    ) {
+        session.webExtensionController.setTabDelegate(extension, delegate)
+    }
+
+    fun setExtensionActionDelegate(
+        extension: WebExtension,
+        delegate: WebExtension.ActionDelegate?,
+    ) {
+        session.webExtensionController.setActionDelegate(extension, delegate)
+    }
+
+    fun setExtensionTabActive(
+        controller: WebExtensionController?,
+        active: Boolean,
+    ) {
+        if (controller != null && session.isOpen) {
+            controller.setTabActive(session, active)
         }
     }
 

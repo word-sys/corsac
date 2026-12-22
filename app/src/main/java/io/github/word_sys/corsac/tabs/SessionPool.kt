@@ -38,6 +38,9 @@ class SessionPool(
             field = value.coerceAtLeast(1)
         }
 
+    var onSessionCreated: ((CorsacSession) -> Unit)? = null
+    var onSessionClosing: ((CorsacSession) -> Unit)? = null
+
     fun acquire(
         tab: TabModel,
         runtime: GeckoRuntime? = null,
@@ -72,6 +75,7 @@ class SessionPool(
         synchronized(lock) {
             sessions[tab.id] = session
         }
+        onSessionCreated?.invoke(session)
         tabStore.update(tab.id) { it.copy(isSuspended = false) }
 
         val protectedId = activeTabId ?: tab.id
@@ -88,6 +92,7 @@ class SessionPool(
         synchronized(lock) {
             sessions[tab.id] = session
         }
+        onSessionCreated?.invoke(session)
         evictToCapacity(
             maxWarmSessions,
             protectedTabId = protectedTabId ?: tab.id,
@@ -107,6 +112,8 @@ class SessionPool(
     fun size(): Int = synchronized(lock) { sessions.size }
 
     fun warmTabIds(): List<String> = synchronized(lock) { sessions.keys.toList() }
+
+    fun warmSessions(): List<CorsacSession> = synchronized(lock) { sessions.values.toList() }
 
     fun evictToCapacity(
         targetCapacity: Int,
@@ -134,10 +141,11 @@ class SessionPool(
 
     fun release(tabId: String, closeSession: Boolean = true): CorsacSession? {
         val removed = synchronized(lock) { sessions.remove(tabId) }
-        if (closeSession) {
-            removed?.detachActivityDelegates()
-            removed?.setActive(false)
-            removed?.close()
+        if (closeSession && removed != null) {
+            onSessionClosing?.invoke(removed)
+            removed.detachActivityDelegates()
+            removed.setActive(false)
+            removed.close()
         }
         return removed
     }
@@ -149,6 +157,7 @@ class SessionPool(
             values
         }
         toClose.forEach {
+            onSessionClosing?.invoke(it)
             it.detachActivityDelegates()
             it.setActive(false)
             it.close()
@@ -183,6 +192,7 @@ class SessionPool(
                 serializedState = serialized ?: it.serializedState,
             )
         }
+        onSessionClosing?.invoke(session)
         session.setActive(false)
         session.detachActivityDelegates()
         session.close()

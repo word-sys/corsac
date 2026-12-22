@@ -755,7 +755,7 @@ class BrowserActivity :
             binding.geckoView.releaseSession()
         }
         activeSession = null
-        CorsacApplication.from(this).extensionManager.actionDelegate.setActiveSession(null)
+        CorsacApplication.from(this).extensionManager.setActiveTabSession(null)
         tabManager.tabStore.update(tab.id) { it.copy(url = homeUrl) }
         hideCrashBanner()
         currentScrollY = 0
@@ -787,6 +787,7 @@ class BrowserActivity :
                 binding.geckoView.releaseSession()
             }
             activeSession = null
+            CorsacApplication.from(this).extensionManager.setActiveTabSession(null)
             hideCrashBanner()
             currentScrollY = 0
             dynamicToolbarController.onPageNavigation()
@@ -900,7 +901,7 @@ class BrowserActivity :
             binding.geckoView.setSession(session.session)
         }
         binding.browserToolbar.render(session.state)
-        CorsacApplication.from(this).extensionManager.actionDelegate.setActiveSession(session.session)
+        CorsacApplication.from(this).extensionManager.setActiveTabSession(session)
     }
 
     private fun openTabTray() {
@@ -1120,6 +1121,7 @@ class BrowserActivity :
             binding.geckoView.setSession(session.session)
         }
         session.setActive(isActivityStarted)
+        CorsacApplication.from(this).extensionManager.setActiveTabSession(session)
         if (!restored) {
             showHomeForActiveTab()
         }

@@ -4,6 +4,8 @@ package io.github.word_sys.corsac.extensions
 import android.app.Activity
 import android.os.Handler
 import android.os.Looper
+import io.github.word_sys.corsac.engine.CorsacSession
+import io.github.word_sys.corsac.tabs.TabManager
 import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
@@ -11,6 +13,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 
@@ -45,6 +48,8 @@ class ExtensionManager(
     private var boundController: WebExtensionController? = null
     private var promptActivityRef: WeakReference<Activity>? = null
     private var tabDelegate: WebExtension.TabDelegate? = null
+    private var tabManagerProvider: (() -> TabManager)? = null
+    private var activeTabSession: GeckoSession? = null
 
     val promptDelegate = CorsacExtensionPromptDelegate {
         promptActivityRef?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
@@ -68,6 +73,7 @@ class ExtensionManager(
         }
 
         override fun onDisabled(extension: WebExtension) {
+            detachSessionDelegates(extension)
             actionDelegate.removeExtension(extension.id)
             upsertExtension(extension)
         }
@@ -164,6 +170,7 @@ class ExtensionManager(
             targetController.disable(extension, WebExtensionController.EnableSource.USER).accept(
                 { updated ->
                     val resolved = updated ?: extension
+                    detachSessionDelegates(resolved)
                     actionDelegate.removeExtension(resolved.id)
                     upsertExtension(resolved)
                     onComplete?.invoke(ActionOutcome.Success(resolved))
@@ -255,14 +262,79 @@ class ExtensionManager(
         }
     }
 
+    fun setTabManagerProvider(provider: () -> TabManager) {
+        tabManagerProvider = provider
+    }
+
+    fun bindSessionDelegates(session: CorsacSession) {
+        val managerProvider = tabManagerProvider ?: return
+        val enabled = currentExtensions().filter { it.metaData.enabled }
+        if (enabled.isEmpty()) return
+        runOnMain {
+            val sessionTabDelegate = CorsacSessionTabDelegate(session.tabId, managerProvider)
+            for (ext in enabled) {
+                session.setExtensionTabDelegate(ext, sessionTabDelegate)
+                session.setExtensionActionDelegate(ext, actionDelegate)
+            }
+        }
+    }
+
+    fun setActiveTabSession(session: CorsacSession?) {
+        runOnMain {
+            val activeController = boundController ?: if (session != null) controller else null
+            val previous = activeTabSession
+            val next = session?.session
+            if (previous != null && previous !== next && activeController != null && previous.isOpen) {
+                activeController.setTabActive(previous, false)
+            }
+            activeTabSession = next
+            if (next != null && activeController != null && next.isOpen) {
+                activeController.setTabActive(next, true)
+            }
+            actionDelegate.setActiveSession(next)
+        }
+    }
+
+    fun onSessionClosing(session: CorsacSession) {
+        runOnMain {
+            val activeController = boundController
+            if (activeTabSession === session.session) {
+                if (activeController != null && session.isOpen) {
+                    activeController.setTabActive(session.session, false)
+                }
+                activeTabSession = null
+                actionDelegate.setActiveSession(null)
+            }
+            actionDelegate.clearSession(session.session)
+        }
+    }
+
     fun attachDelegates(extension: WebExtension) {
         if (!extension.metaData.enabled) return
         val callback = onAttachDelegates
         val activeTabDelegate = tabDelegate
+        val managerProvider = tabManagerProvider
         runOnMain {
             actionDelegate.attachToExtension(extension)
             activeTabDelegate?.let { extension.setTabDelegate(it) }
+            if (managerProvider != null) {
+                for (session in managerProvider().warmSessions()) {
+                    val delegate = CorsacSessionTabDelegate(session.tabId, managerProvider)
+                    session.setExtensionTabDelegate(extension, delegate)
+                    session.setExtensionActionDelegate(extension, actionDelegate)
+                }
+            }
             callback?.invoke(extension)
+        }
+    }
+
+    private fun detachSessionDelegates(extension: WebExtension) {
+        val managerProvider = tabManagerProvider ?: return
+        runOnMain {
+            for (session in managerProvider().warmSessions()) {
+                session.setExtensionTabDelegate(extension, null)
+                session.setExtensionActionDelegate(extension, null)
+            }
         }
     }
 

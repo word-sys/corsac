@@ -58,10 +58,13 @@ class CorsacApplication : Application() {
             memoryPressureManager.serializerProvider = { manager.serializer }
             memoryPressureManager.onTrimThumbnailsToHalf = { manager.thumbnailManager.trimToHalf() }
             memoryPressureManager.onClearThumbnails = { manager.thumbnailManager.clearMemoryCache() }
+            manager.onSessionCreated = { session -> extensionManager.bindSessionDelegates(session) }
+            manager.onSessionClosing = { session -> extensionManager.onSessionClosing(session) }
         }
     }
     val extensionManager: ExtensionManager by lazy {
         ExtensionManager { runtimeManager.getOrCreate() }.also { manager ->
+            manager.setTabManagerProvider { tabManager }
             manager.setTabDelegate(
                 CorsacExtensionTabDelegate(tabManagerProvider = { tabManager }),
             )

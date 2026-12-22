@@ -81,6 +81,20 @@ class TabManager(
     @Volatile
     private var privateContextUsed = false
 
+    var onSessionCreated: ((CorsacSession) -> Unit)?
+        get() = sessionPool.onSessionCreated
+        set(value) {
+            sessionPool.onSessionCreated = value
+        }
+
+    var onSessionClosing: ((CorsacSession) -> Unit)?
+        get() = sessionPool.onSessionClosing
+        set(value) {
+            sessionPool.onSessionClosing = value
+        }
+
+    fun warmSessions(): List<CorsacSession> = sessionPool.warmSessions()
+
     private val privateStateListener = TabStore.Listener { snapshot ->
         syncPrivateBrowsingState(snapshot)
     }
