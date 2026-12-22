@@ -172,4 +172,23 @@
     <string name="download_notification_channel_name">Downloads</string>
     <string name="download_notification_completed_title">Download complete</string>
     <string name="download_notification_failed_title">Download failed</string>
+    <string name="downloads_title">Downloads</string>
+    <string name="downloads_clear_completed">Clear completed</string>
+    <string name="downloads_empty">No downloads yet</string>
+    <string name="downloads_cleared_completed">Completed downloads cleared</string>
+    <string name="downloads_status_pending">Pending</string>
+    <string name="downloads_status_running">Downloading</string>
+    <string name="downloads_status_completed">Completed</string>
+    <string name="downloads_status_failed">Failed</string>
+    <string name="downloads_status_cancelled">Cancelled</string>
+    <string name="downloads_action_open">Open</string>
+    <string name="downloads_action_share">Share</string>
+    <string name="downloads_action_retry">Retry</string>
+    <string name="downloads_action_delete">Delete</string>
+    <string name="downloads_delete_title">Delete download?</string>
+    <string name="downloads_delete_entry_only">Remove from list</string>
+    <string name="downloads_delete_file_and_entry">Delete file and entry</string>
+    <string name="downloads_in_progress">Download in progress</string>
+    <string name="downloads_file_missing">Downloaded file is no longer available</string>
+    <string name="cd_download_options">Download options</string>
 </resources>

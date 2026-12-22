@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M3,5 L21,5 L21,19 L3,19 Z"
+        android:strokeWidth="1.75"
+        android:strokeColor="@color/chrome_text_primary"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter"
+        android:strokeMiterLimit="10" />
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M4,18 L9,12 L13,16 L16,13 L20,18"
+        android:strokeWidth="1.75"
+        android:strokeColor="@color/chrome_text_primary"
+        android:strokeLineCap="square"
+        android:strokeLineJoin="miter"
+        android:strokeMiterLimit="10" />
+    <path
+        android:fillColor="@color/chrome_text_primary"
+        android:pathData="M15,8 H17 V10 H15 Z" />
+</vector>

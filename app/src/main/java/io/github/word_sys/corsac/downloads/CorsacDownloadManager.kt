@@ -120,6 +120,16 @@ class CorsacDownloadManager(
         url: String,
         referer: String? = null,
         userAgent: String? = null,
+    ): DownloadOutcome = enqueueUrlDownload(
+        url = url,
+        referer = referer,
+        userAgent = userAgent,
+    )
+
+    suspend fun enqueueUrlDownload(
+        url: String,
+        referer: String? = null,
+        userAgent: String? = null,
     ): DownloadOutcome {
         val lower = url.lowercase(Locale.ROOT)
         if (lower.startsWith("data:")) {

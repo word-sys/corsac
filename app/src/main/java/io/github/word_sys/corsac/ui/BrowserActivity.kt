@@ -48,6 +48,7 @@ import io.github.word_sys.corsac.ui.awesome.AwesomeItem
 import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
 import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
 import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
+import io.github.word_sys.corsac.ui.downloads.DownloadsFragment
 import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
@@ -75,7 +76,8 @@ class BrowserActivity :
     AppCompatActivity(),
     TabTrayFragment.Callbacks,
     BookmarksFragment.Callbacks,
-    HistoryFragment.Callbacks {
+    HistoryFragment.Callbacks,
+    DownloadsFragment.Callbacks {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var tabManager: TabManager
     private var activeSession: CorsacSession? = null
@@ -1100,6 +1102,29 @@ class BrowserActivity :
             .show(supportFragmentManager, HistoryFragment.TAG)
     }
 
+    private fun openDownloads() {
+        if (supportFragmentManager.findFragmentByTag(DownloadsFragment.TAG) != null) return
+        DownloadsFragment.newInstance()
+            .show(supportFragmentManager, DownloadsFragment.TAG)
+    }
+
+    override fun onRetryDownload(url: String) {
+        runWithStoragePermission {
+            val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
+            val userAgent = activeSession?.session?.settings?.userAgentOverride
+            lifecycleScope.launch {
+                val outcome = downloadManager.enqueueUrlDownload(
+                    url = url,
+                    referer = referer,
+                    userAgent = userAgent,
+                )
+                if (!isDestroyed) {
+                    presentDownloadOutcome(outcome)
+                }
+            }
+        }
+    }
+
     override fun onOpenHistoryUrl(url: String) {
         hideCrashBanner()
         currentScrollY = 0
@@ -1182,7 +1207,7 @@ class BrowserActivity :
                     getString(R.string.download_started, outcome.filename),
                     Snackbar.LENGTH_LONG,
                 ).setAction(R.string.action_view_downloads) {
-                    showSnackbar(getString(R.string.download_started, outcome.filename))
+                    openDownloads()
                 }
                 applySharpSnackbarStyle(snackbar, isPrivate)
                 toolbarPositionController.anchorSnackbar(snackbar).show()
@@ -1223,6 +1248,7 @@ class BrowserActivity :
                 override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
                 override fun onBookmarks() = openBookmarks()
                 override fun onHistory() = openHistory()
+                override fun onDownloads() = openDownloads()
                 override fun onToggleDesktopSite() {
                     val session = activeSession ?: return
                     session.setDesktopMode(!session.state.isDesktopMode)
