@@ -4,6 +4,7 @@ package io.github.word_sys.corsac
 import android.app.Application
 import android.content.Context
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.extensions.ExtensionManager
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.CorsacDatabase
@@ -59,6 +60,9 @@ class CorsacApplication : Application() {
     }
     val extensionManager: ExtensionManager by lazy {
         ExtensionManager { runtimeManager.getOrCreate() }
+    }
+    val extensionInstaller: ExtensionInstaller by lazy {
+        ExtensionInstaller(extensionManager)
     }
 
     override fun onCreate() {

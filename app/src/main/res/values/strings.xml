@@ -209,4 +209,14 @@
     <string name="ext_prompt_version_by">Version %1$s · %2$s</string>
     <string name="ext_prompt_allow_private">Allow in private browsing</string>
     <string name="ext_prompt_allow_data_collection">Allow technical &amp; interaction data collection</string>
+    <string name="ext_install_success">Installed %1$s</string>
+    <string name="ext_install_cancelled">Extension installation cancelled.</string>
+    <string name="ext_install_error_unsigned">This extension could not be verified (unsigned package).</string>
+    <string name="ext_install_error_incompatible">This extension is not compatible with this version of Corsac.</string>
+    <string name="ext_install_error_corrupt">The extension package appears to be corrupted.</string>
+    <string name="ext_install_error_network">Could not download the extension. Check your connection.</string>
+    <string name="ext_install_error_blocklisted">This extension is blocked for security reasons.</string>
+    <string name="ext_install_error_unsupported">This add-on format is not supported.</string>
+    <string name="ext_install_error_file_access">Could not read the selected .xpi file.</string>
+    <string name="ext_install_error_generic">Could not install extension.</string>
 </resources>
