@@ -85,6 +85,22 @@ class CorsacSession(
         }
     }
 
+    fun setActive(active: Boolean) {
+        if (session.isOpen) {
+            session.setActive(active)
+        }
+    }
+
+    fun detachActivityDelegates() {
+        onStateChanged = null
+        navigationListener = null
+        contentListener = null
+        session.scrollDelegate = null
+        setPromptActivity(null)
+        promptDelegate.filePickerLauncher = null
+        session.permissionDelegate = null
+    }
+
     fun loadUrl(url: String) {
         session.loadUri(url)
     }

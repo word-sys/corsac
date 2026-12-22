@@ -45,6 +45,7 @@ class SessionPool(
             if (found != null && found.isOpen) {
                 found
             } else {
+                found?.detachActivityDelegates()
                 sessions.remove(tab.id)
                 null
             }
@@ -131,6 +132,8 @@ class SessionPool(
     fun release(tabId: String, closeSession: Boolean = true): CorsacSession? {
         val removed = synchronized(lock) { sessions.remove(tabId) }
         if (closeSession) {
+            removed?.detachActivityDelegates()
+            removed?.setActive(false)
             removed?.close()
         }
         return removed
@@ -142,7 +145,11 @@ class SessionPool(
             sessions.clear()
             values
         }
-        toClose.forEach { it.close() }
+        toClose.forEach {
+            it.detachActivityDelegates()
+            it.setActive(false)
+            it.close()
+        }
     }
 
     private fun evictToCapacity(
@@ -173,6 +180,8 @@ class SessionPool(
                 serializedState = serialized ?: it.serializedState,
             )
         }
+        session.setActive(false)
+        session.detachActivityDelegates()
         session.close()
     }
 
