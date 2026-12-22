@@ -64,7 +64,7 @@ object WebContextMenuDialog {
         val title = element.title?.takeIf { it.isNotBlank() } ?: linkUri ?: imageUri
         val labels = actions.map { it.first }.toTypedArray()
 
-        AlertDialog.Builder(activity)
+        AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(title)
             .setItems(labels) { _, index -> actions[index].second() }
             .show()

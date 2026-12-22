@@ -4,20 +4,21 @@ package io.github.word_sys.corsac.ui.home
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
-import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ItemTopSiteBinding
 import io.github.word_sys.corsac.storage.TopSite
+import io.github.word_sys.corsac.util.UrlClassifier
 import java.util.Locale
 import kotlin.math.abs
 
@@ -45,15 +46,19 @@ class TopSitesAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         fun bind(site: TopSite) {
+            val context = binding.root.context
             val label = site.title.ifBlank { Uri.parse(site.url).host ?: site.url }
             binding.topSiteTitle.text = label
+            binding.topSiteUrl.text = UrlClassifier.formatDisplayUrl(site.url)
 
-            val density = binding.root.resources.displayMetrics.density
-            val tileColor = tileColorFor(site.url, label)
+            val hairlinePx = context.resources.getDimensionPixelSize(R.dimen.chrome_hairline)
+            val borderColor = ContextCompat.getColor(context, R.color.chrome_divider)
+            val tileColor = ContextCompat.getColor(context, tileColorResFor(site.url, label))
             binding.topSiteTile.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 12f * density
+                cornerRadius = 0f
                 setColor(tileColor)
+                setStroke(hairlinePx, borderColor)
             }
 
             val favicon = faviconProvider?.invoke(site.url)
@@ -75,24 +80,22 @@ class TopSitesAdapter(
         }
     }
 
-    private fun tileColorFor(url: String, label: String): Int {
+    private fun tileColorResFor(url: String, label: String): Int {
         val key = (Uri.parse(url).host ?: label).lowercase(Locale.ROOT)
-        val index = abs(key.hashCode()) % TILE_PALETTE.size
-        return TILE_PALETTE[index]
+        val index = abs(key.hashCode()) % TILE_COLOR_RES_IDS.size
+        return TILE_COLOR_RES_IDS[index]
     }
 
     companion object {
-        const val COLUMN_COUNT = 4
-
-        private val TILE_PALETTE = intArrayOf(
-            Color.rgb(0xC6, 0x28, 0x28),
-            Color.rgb(0xD9, 0x77, 0x24),
-            Color.rgb(0x2E, 0x7D, 0x32),
-            Color.rgb(0x00, 0x83, 0x8F),
-            Color.rgb(0x15, 0x65, 0xC0),
-            Color.rgb(0x6A, 0x1B, 0x9A),
-            Color.rgb(0x5D, 0x40, 0x37),
-            Color.rgb(0x45, 0x5A, 0x64),
+        private val TILE_COLOR_RES_IDS = intArrayOf(
+            R.color.top_site_tile_0,
+            R.color.top_site_tile_1,
+            R.color.top_site_tile_2,
+            R.color.top_site_tile_3,
+            R.color.top_site_tile_4,
+            R.color.top_site_tile_5,
+            R.color.top_site_tile_6,
+            R.color.top_site_tile_7,
         )
 
         private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<TopSite>() {
@@ -103,8 +106,8 @@ class TopSitesAdapter(
                 oldItem == newItem
         }
 
-        fun createGridLayoutManager(context: Context): GridLayoutManager =
-            GridLayoutManager(context, COLUMN_COUNT)
+        fun createListLayoutManager(context: Context): LinearLayoutManager =
+            LinearLayoutManager(context)
 
         fun showItemActionsDialog(
             activity: Activity,
@@ -117,7 +120,7 @@ class TopSitesAdapter(
                 if (site.isPinned) R.string.top_site_unpin else R.string.top_site_pin,
             )
             val removeLabel = activity.getString(R.string.top_site_remove)
-            AlertDialog.Builder(activity)
+            AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
                 .setTitle(site.title.ifBlank { site.url })
                 .setItems(arrayOf(pinLabel, removeLabel)) { _, which ->
                     if (which == 0) {

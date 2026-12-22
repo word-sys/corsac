@@ -70,6 +70,8 @@ dependencies {
     implementation(libs.material)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation("androidx.lifecycle:lifecycle-process:${libs.versions.lifecycleRuntimeKtx.get()}")
+    // Required at runtime by GeckoView DebugConfig because the local AAR lacks POM metadata.
+    implementation("org.yaml:snakeyaml:2.2")
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)

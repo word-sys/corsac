@@ -93,4 +93,9 @@
     <string name="menu_add_to_home">Add to Home screen</string>
     <string name="menu_save_pdf">Save as PDF</string>
     <string name="menu_quit">Quit</string>
+    <string name="awesome_tab_top_sites">Top Sites</string>
+    <string name="awesome_tab_bookmarks">Bookmarks</string>
+    <string name="awesome_tab_history">History</string>
+    <string name="awesome_empty_bookmarks">No bookmarks yet</string>
+    <string name="awesome_empty_history">No browsing history yet</string>
 </resources>

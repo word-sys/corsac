@@ -4,57 +4,76 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="?attr/selectableItemBackground"
-    android:gravity="center_vertical"
-    android:minHeight="48dp"
-    android:orientation="horizontal"
-    android:paddingStart="16dp"
-    android:paddingTop="8dp"
-    android:paddingEnd="8dp"
-    android:paddingBottom="8dp">
-
-    <ImageView
-        android:id="@+id/suggestion_icon"
-        android:layout_width="20dp"
-        android:layout_height="20dp"
-        android:importantForAccessibility="no"
-        app:srcCompat="@drawable/ic_search" />
+    android:background="@drawable/bg_sharp_ripple"
+    android:orientation="vertical">
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="14dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:gravity="center_vertical"
+        android:minHeight="48dp"
+        android:orientation="horizontal"
+        android:paddingStart="16dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="6dp">
 
-        <TextView
-            android:id="@+id/suggestion_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/corsac_text_primary"
-            android:textSize="14sp" />
+        <FrameLayout
+            android:id="@+id/suggestion_icon_frame"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:background="@drawable/bg_sharp_chip">
 
-        <TextView
-            android:id="@+id/suggestion_subtitle"
-            android:layout_width="match_parent"
+            <ImageView
+                android:id="@+id/suggestion_icon"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
+                android:layout_gravity="center"
+                android:importantForAccessibility="no"
+                app:srcCompat="@drawable/ic_search" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="1"
-            android:textColor="@color/corsac_text_secondary"
-            android:textSize="12sp"
-            android:visibility="gone" />
+            android:layout_marginStart="12dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/suggestion_title"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/chrome_text_primary"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/suggestion_subtitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/chrome_text_secondary"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <ImageButton
+            android:id="@+id/suggestion_insert"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="@drawable/bg_sharp_ripple"
+            android:contentDescription="@string/cd_insert_suggestion"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_arrow_insert" />
     </LinearLayout>
 
-    <ImageButton
-        android:id="@+id/suggestion_insert"
-        android:layout_width="40dp"
-        android:layout_height="40dp"
-        android:background="?attr/selectableItemBackgroundBorderless"
-        android:contentDescription="@string/cd_insert_suggestion"
-        android:padding="10dp"
-        android:scaleType="centerInside"
-        android:visibility="gone"
-        app:srcCompat="@drawable/ic_arrow_insert" />
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="@color/chrome_divider" />
 </LinearLayout>

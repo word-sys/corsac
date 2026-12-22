@@ -115,10 +115,10 @@ class AwesomeAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private val secondaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(binding.root.context, R.color.corsac_text_secondary),
+            ContextCompat.getColor(binding.root.context, R.color.chrome_text_secondary),
         )
         private val accentTint = ColorStateList.valueOf(
-            ContextCompat.getColor(binding.root.context, R.color.corsac_accent),
+            ContextCompat.getColor(binding.root.context, R.color.chrome_accent),
         )
 
         fun bindBookmark(item: AwesomeItem.BookmarkRow) {

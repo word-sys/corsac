@@ -3,14 +3,22 @@ package io.github.word_sys.corsac
 
 import android.app.Application
 import android.content.Context
+import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import io.github.word_sys.corsac.ui.theme.ThemeManager
 
 class CorsacApplication : Application() {
     var preferences: Any? = null
     var database: Any? = null
     val runtimeManager: GeckoRuntimeManager by lazy { GeckoRuntimeManager(this) }
+    var retainedSession: CorsacSession? = null
     var tabManager: Any? = null
     var extensionManager: Any? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        ThemeManager.applySavedTheme(this)
+    }
 
     companion object {
         @JvmStatic

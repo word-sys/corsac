@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.engine
 
 import android.content.Context
 import io.github.word_sys.corsac.BuildConfig
+import io.github.word_sys.corsac.ui.theme.ThemeManager
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -27,6 +28,7 @@ class GeckoRuntimeManager(context: Context) {
                 .extensionsProcessEnabled(true)
                 .extensionsWebAPIEnabled(true)
                 .contentBlocking(defaultBlockingSettings)
+                .preferredColorScheme(ThemeManager.toGeckoColorScheme(ThemeManager.getMode(appContext)))
                 .consoleOutput(BuildConfig.DEBUG)
                 .remoteDebuggingEnabled(false)
                 .aboutConfigEnabled(true)

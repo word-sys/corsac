@@ -3,7 +3,6 @@ package io.github.word_sys.corsac.ui.menu
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -66,13 +65,13 @@ class BrowserOverflowMenu(private val context: Context) {
         val binding = PopupBrowserMenuBinding.inflate(LayoutInflater.from(context))
         val density = context.resources.displayMetrics.density
         val primaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(context, R.color.corsac_text_primary),
+            ContextCompat.getColor(context, R.color.chrome_text_primary),
         )
         val disabledTint = ColorStateList.valueOf(
-            ContextCompat.getColor(context, R.color.corsac_text_secondary),
+            ContextCompat.getColor(context, R.color.chrome_text_secondary),
         )
         val accentTint = ColorStateList.valueOf(
-            ContextCompat.getColor(context, R.color.corsac_accent),
+            ContextCompat.getColor(context, R.color.chrome_accent),
         )
 
         binding.menuBtnForward.isEnabled = state.canGoForward
@@ -150,12 +149,7 @@ class BrowserOverflowMenu(private val context: Context) {
         )
         val measuredHeight = binding.root.measuredHeight.coerceAtMost(maxHeightPx)
 
-        val background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = 8f * density
-            setColor(ContextCompat.getColor(context, R.color.corsac_surface))
-        }
-
+        val popupBackground = ContextCompat.getDrawable(context, R.drawable.bg_sharp_popup)
         val popup = PopupWindow(
             binding.root,
             widthPx,
@@ -163,8 +157,8 @@ class BrowserOverflowMenu(private val context: Context) {
             true,
         ).apply {
             isOutsideTouchable = true
-            elevation = 8f * density
-            setBackgroundDrawable(background)
+            elevation = 0f
+            setBackgroundDrawable(popupBackground)
             setOnDismissListener { popupWindow = null }
         }
 

@@ -48,17 +48,17 @@ object SecurityInfoDialog {
         val (iconRes, colorRes, statusRes) = when {
             isLocal -> Triple(
                 R.drawable.ic_lock,
-                R.color.corsac_text_secondary,
+                R.color.chrome_text_secondary,
                 R.string.security_status_local,
             )
             state.isSecure || scheme == "https" -> Triple(
                 R.drawable.ic_lock,
-                R.color.corsac_security_secure,
+                R.color.chrome_security_secure,
                 R.string.security_status_https,
             )
             else -> Triple(
                 R.drawable.ic_warning,
-                R.color.corsac_security_insecure,
+                R.color.chrome_security_insecure,
                 R.string.security_status_http,
             )
         }
@@ -102,7 +102,7 @@ object SecurityInfoDialog {
             binding.securityClearSiteData.visibility = View.GONE
         }
 
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setView(binding.root)
             .setPositiveButton(R.string.action_close, null)
             .create()

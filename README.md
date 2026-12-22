@@ -29,8 +29,6 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/THIRD_PARTY_NOTICES.m
 corsac/
 ├── LICENSE                 # MPL-2.0
 ├── README.md               # Project overview and layout
-├── IDEA.md                 # Vision and architectural constraints
-├── PLAN.md                 # Commit-by-commit execution plan
 ├── upstream.env            # Pinned esr153 commit/tag and toolchain versions
 ├── mozconfig               # Single-ABI armeabi-v7a GeckoView-only build config
 ├── patches/                # Ordered API 23 patch series (0001-*.patch + series)

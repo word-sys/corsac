@@ -6,7 +6,6 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
@@ -16,9 +15,11 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.AttributeSet
+import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.animation.DecelerateInterpolator
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
@@ -52,13 +53,13 @@ class BrowserToolbarView @JvmOverloads constructor(
     private var isProgressAtTop = false
     private var wasLoading = false
     private var progressAnimator: ObjectAnimator? = null
-    private var primaryTint = ContextCompat.getColor(context, R.color.corsac_text_primary)
-    private var secondaryTint = ContextCompat.getColor(context, R.color.corsac_text_secondary)
+    private var primaryTint = ContextCompat.getColor(context, R.color.chrome_text_primary)
+    private var secondaryTint = ContextCompat.getColor(context, R.color.chrome_text_secondary)
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(ContextCompat.getColor(context, R.color.corsac_toolbar))
-        elevation = 2f * resources.displayMetrics.density
+        setBackgroundColor(ContextCompat.getColor(context, R.color.chrome_bg))
+        elevation = 0f
         addView(progressBinding.root)
 
         binding.urlDisplay.setOnClickListener { onUrlClicked?.invoke() }
@@ -86,13 +87,13 @@ class BrowserToolbarView @JvmOverloads constructor(
             state.isSecure || scheme == "https" -> {
                 binding.btnSecurity.visibility = View.VISIBLE
                 binding.btnSecurity.setImageResource(R.drawable.ic_lock)
-                val color = ContextCompat.getColor(context, R.color.corsac_security_secure)
+                val color = ContextCompat.getColor(context, R.color.chrome_security_secure)
                 ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(color))
             }
             else -> {
                 binding.btnSecurity.visibility = View.VISIBLE
                 binding.btnSecurity.setImageResource(R.drawable.ic_warning)
-                val color = ContextCompat.getColor(context, R.color.corsac_security_insecure)
+                val color = ContextCompat.getColor(context, R.color.chrome_security_insecure)
                 ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(color))
             }
         }
@@ -100,7 +101,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         val showReader = state.isReaderable || state.isReaderActive
         binding.btnReader.visibility = if (showReader) View.VISIBLE else View.GONE
         val readerTint = if (state.isReaderActive) {
-            val accentRes = if (isPrivateMode) R.color.corsac_private_accent else R.color.corsac_accent
+            val accentRes = if (isPrivateMode) R.color.private_accent else R.color.chrome_accent
             ContextCompat.getColor(context, accentRes)
         } else {
             primaryTint
@@ -126,6 +127,10 @@ class BrowserToolbarView @JvmOverloads constructor(
             addView(progressBinding.root, 0)
         } else {
             addView(progressBinding.root)
+        }
+        (progressBinding.toolbarDivider.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.gravity = if (atTop) Gravity.TOP else Gravity.BOTTOM
+            progressBinding.toolbarDivider.layoutParams = lp
         }
     }
 
@@ -217,24 +222,33 @@ class BrowserToolbarView @JvmOverloads constructor(
         isPrivateMode = isPrivate
         val toolbarColor = ContextCompat.getColor(
             context,
-            if (isPrivate) R.color.corsac_private_toolbar else R.color.corsac_toolbar,
+            if (isPrivate) R.color.private_chrome_bg else R.color.chrome_bg,
         )
-        val pillColor = ContextCompat.getColor(
+        val urlSurfaceColor = ContextCompat.getColor(
             context,
-            if (isPrivate) R.color.corsac_private_bg else R.color.corsac_url_pill,
+            if (isPrivate) R.color.private_chrome_surface else R.color.chrome_surface,
         )
-        primaryTint = if (isPrivate) {
-            Color.WHITE
-        } else {
-            ContextCompat.getColor(context, R.color.corsac_text_primary)
-        }
+        val dividerColor = ContextCompat.getColor(
+            context,
+            if (isPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
+        )
+        primaryTint = ContextCompat.getColor(
+            context,
+            if (isPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
+        )
         secondaryTint = ContextCompat.getColor(
             context,
-            if (isPrivate) R.color.corsac_private_accent else R.color.corsac_text_secondary,
+            if (isPrivate) R.color.private_accent else R.color.chrome_text_secondary,
         )
 
         setBackgroundColor(toolbarColor)
-        (binding.urlPill.background?.mutate() as? GradientDrawable)?.setColor(pillColor)
+        val hairlinePx = resources.getDimensionPixelSize(R.dimen.chrome_hairline)
+        (binding.urlPill.background?.mutate() as? GradientDrawable)?.apply {
+            setColor(urlSurfaceColor)
+            setStroke(hairlinePx, dividerColor)
+        }
+        progressBinding.toolbarDivider.setBackgroundColor(dividerColor)
+
         binding.urlDisplay.setTextColor(primaryTint)
         binding.urlDisplay.setHintTextColor(secondaryTint)
 
@@ -252,7 +266,7 @@ class BrowserToolbarView @JvmOverloads constructor(
 
         val progressColor = ContextCompat.getColor(
             context,
-            if (isPrivate) R.color.corsac_private_accent else R.color.corsac_accent,
+            if (isPrivate) R.color.private_accent else R.color.chrome_accent,
         )
         val progressLayer =
             (progressBinding.toolbarProgress.progressDrawable?.mutate() as? LayerDrawable)

@@ -223,3 +223,31 @@
 **ENGINE-FIRST GATE: APPROVED**
 
 Phase 5 standalone Android XML UI shell development is now unlocked.
+
+---
+
+## Phase 6: Fennec XML Chrome, AwesomeScreen & Ultra-Sharp Design System (Step 088)
+
+**Date (UTC):** `2026-12-22T13:47Z`
+**Device:** Samsung Galaxy Note 4 `SM-N910C` (`trelte`, Android `6.0.1` / API `23`, `armeabi-v7a`, ADB `4100fe9fe4b813f3`)
+**APK:** `app/build/outputs/apk/debug/app-debug.apk` (`152,310,147` bytes, SHA-256 `d9737f590b300957b1c016630b41a50a92690c708088c76adb408369c003fe4f`)
+
+### Verified Results
+
+| Check | Status | Details |
+| --- | --- | --- |
+| Unit Tests (`:app:testDebugUnitTest`) | `PASS` | `20/20` passed (`SearchEngineStoreTest` `5/5`, `ExternalAppIntentHandlerTest` `7/7`, `UrlClassifierTest` `8/8`). |
+| Device Smoke Test & Cold Start | `PASS` | `device-smoke-test: PASS`, `TotalTime: 496 ms`, `WaitTime: 503 ms`, `0` fatal signatures, `sdkVersion:'23'`, `native-code: 'armeabi-v7a'`. |
+| Runtime Dependency Fix | `PASS` | Added `org.yaml:snakeyaml:2.2` in `app/build.gradle.kts` (missing POM metadata from local GeckoView AAR caused `NoClassDefFoundError: Lorg/yaml/snakeyaml/LoaderOptions` in `DebugConfig.fromFile`). |
+| `SecurityInfoDialog` | `PASS` | Sharp `0dp` dialog rendered `example.com`, `Secure HTTPS`, subject/issuer/TLS protocol (`Cloudflare TLS Issuing ECC CA 3`, `SHA256withECDSA`), Tracking Protection switch (`ON`), `Clear cookies & site data`, and `Close`. |
+| `BrowserOverflowMenu` (Top & Bottom) | `PASS` | Sharp `0dp` `PopupWindow` (`1dp` `chrome_divider` border, `0dp` elevation). Opens downward below top toolbar and upward above bottom toolbar (`New tab` at `[384,420][1408,596]`, `Settings` at `[384,2384][1408,2560]`). |
+| `AwesomeScreen` & Home Panel | `PASS` | Sharp `0dp` focused URL box (`chrome_accent` border), flat 3-tab strip (`Top Sites`, `Bookmarks`, `History`) with `2dp` active underline, compact `32dp` square `0dp` Top Sites rows (`Wikipedia`, `DuckDuckGo`, `GitHub`, `Example`), empty states (`No bookmarks yet`, `No browsing history yet`). |
+| Live Search Suggestions | `PASS` | Typing `"corsac fox"` returned 5 live DuckDuckGo suggestions (`corsac fox`, `corsac fox lifespan`, `corsac fox diet`, `corsac fox adaptations`, `corsac fox predators`). |
+| Top / Bottom Toolbar Placement | `PASS` | Top mode: toolbar `[0,96][1440,312]`, divider flush at bottom `[0,308][1440,312]`. Bottom mode: toolbar `[0,2344][1440,2560]`, edge strip flush at top `[0,2344][1440,2352]`, divider `[0,2344][1440,2348]`. |
+| Light / Dark Theme Switching | `PASS` | Switching `Light -> Dark -> Light` via `ThemeManager` recreated `BrowserActivity` while retaining the live `GeckoSession` (`Samsung Galaxy Note 4 - Wikipedia` stayed loaded); synced `GeckoRuntimeSettings.preferredColorScheme`. Default on API < 29 is `LIGHT`. |
+| Dynamic Toolbar Scroll-Hiding | `PARTIAL` | `DynamicToolbarController` wired to `setDynamicToolbarMaxHeight` / `setVerticalClipping` / `ScrollDelegate` and resets cleanly on `onNewIntent`; during `uiautomator dump`, Note 4 Wikipedia `browser_toolbar` bounds remained `[0,96][1440,312]` (GeckoView `ScrollDelegate.onScrollChanged` did not hide the bar via synthetic `adb input swipe`). |
+| Swipe-to-Refresh | `PASS` | Themed with `chrome_surface_elevated` / `chrome_accent` (deliberate framework exception: built-in circular spinner); pull-to-refresh at top completes cleanly with `0` crashes. |
+| Sharp Launcher & Vector Icons | `PASS` | All 5 legacy API 23 `0dp` sharp-square PNGs regenerated (`mdpi` `48x48`, `hdpi` `72x72`, `xhdpi` `96x96`, `xxhdpi` `144x144`, `xxxhdpi` `192x192`), adaptive + monochrome XMLs updated, zero `android:roundIcon`, all 13 in-app vector icons use straight geometry with `square` caps and `miter` joins. |
+
+### Open Follow-Up (Non-Blocking)
+- Tune `DynamicToolbarController` scroll-hiding sensitivity / `onScrollChanged` behavior on Note 4 hardware once interactive touch testing is done (kept outside Phase 7 scope).

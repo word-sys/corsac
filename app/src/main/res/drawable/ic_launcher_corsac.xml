@@ -5,26 +5,25 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Minimalist geometric Corsac fox ears and faceted head -->
     <path
-        android:fillColor="#B35C14"
-        android:pathData="M29,24 L44,44 L31,52 Z" />
+        android:fillColor="@color/corsac_launcher_ear"
+        android:pathData="M26,22 L45,42 L28,52 Z" />
     <path
-        android:fillColor="#B35C14"
-        android:pathData="M79,24 L64,44 L77,52 Z" />
+        android:fillColor="@color/corsac_launcher_ear"
+        android:pathData="M82,22 L63,42 L80,52 Z" />
     <path
-        android:fillColor="#D97724"
-        android:pathData="M31,52 L54,39 L77,52 L54,84 Z" />
+        android:fillColor="@color/corsac_launcher_face"
+        android:pathData="M28,52 L54,37 L80,52 L54,86 Z" />
     <path
-        android:fillColor="#E8923A"
-        android:pathData="M31,52 L54,39 L54,66 Z" />
+        android:fillColor="@color/corsac_launcher_highlight"
+        android:pathData="M28,52 L54,37 L54,67 Z" />
     <path
-        android:fillColor="#F2DFC6"
-        android:pathData="M37,58 L54,66 L54,84 Z" />
+        android:fillColor="@color/corsac_launcher_cheek_l"
+        android:pathData="M35,58 L54,67 L54,86 Z" />
     <path
-        android:fillColor="#E5CEAF"
-        android:pathData="M71,58 L54,66 L54,84 Z" />
+        android:fillColor="@color/corsac_launcher_cheek_r"
+        android:pathData="M73,58 L54,67 L54,86 Z" />
     <path
-        android:fillColor="#1F1D1A"
-        android:pathData="M50,76 L58,76 L54,84 Z" />
+        android:fillColor="@color/corsac_launcher_nose"
+        android:pathData="M49,77 L59,77 L54,86 Z" />
 </vector>

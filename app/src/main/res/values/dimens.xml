@@ -3,7 +3,9 @@
 <resources>
     <dimen name="toolbar_height">52dp</dimen>
     <dimen name="url_bar_height">36dp</dimen>
-    <dimen name="url_bar_corner_radius">18dp</dimen>
+    <dimen name="url_bar_corner_radius">0dp</dimen>
+    <dimen name="chrome_hairline">1dp</dimen>
+    <dimen name="awesome_tab_indicator_height">2dp</dimen>
     <dimen name="touch_target_min">44dp</dimen>
     <dimen name="progress_bar_height">2dp</dimen>
     <dimen name="tab_counter_size">24dp</dimen>

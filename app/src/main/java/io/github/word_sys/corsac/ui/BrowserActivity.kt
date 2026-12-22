@@ -24,8 +24,16 @@ import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
+import io.github.word_sys.corsac.storage.SearchEngineStore
+import io.github.word_sys.corsac.storage.TopSitesStore
+import io.github.word_sys.corsac.ui.awesome.AwesomeAdapter
+import io.github.word_sys.corsac.ui.awesome.AwesomeItem
 import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
+import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
+import io.github.word_sys.corsac.ui.home.TopSitesAdapter
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
+import io.github.word_sys.corsac.ui.theme.AppThemeMode
+import io.github.word_sys.corsac.ui.theme.ThemeManager
 import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
@@ -46,6 +54,11 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var dynamicToolbarController: DynamicToolbarController
     private lateinit var awesomeScreenController: AwesomeScreenController
     private lateinit var overflowMenu: BrowserOverflowMenu
+    private lateinit var topSitesStore: TopSitesStore
+    private lateinit var topSitesAdapter: TopSitesAdapter
+    private lateinit var awesomeAdapter: AwesomeAdapter
+    private lateinit var searchEngineStore: SearchEngineStore
+    private lateinit var searchSuggestionClient: SearchSuggestionClient
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityResumed = false
     private var currentScrollY: Int = 0
@@ -141,13 +154,59 @@ class BrowserActivity : AppCompatActivity() {
         )
         binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
         configureSwipeRefresh()
+        topSitesStore = TopSitesStore(this)
+        searchEngineStore = SearchEngineStore(this)
+        searchSuggestionClient = SearchSuggestionClient(
+            runtimeProvider = { CorsacApplication.from(this).runtimeManager.getOrCreate() },
+        )
         awesomeScreenController = AwesomeScreenController(
             binding = binding.awesomeScreen,
+            searchTemplateProvider = { searchEngineStore.getActiveEngine().searchUrlTemplate },
             onNavigate = { url -> activeSession.loadUrl(url) },
+            onQueryChanged = ::handleAwesomeQueryChanged,
             onVisibilityChanged = { visible ->
                 dynamicToolbarController.setLockedVisible(visible)
             },
         )
+        topSitesAdapter = TopSitesAdapter(
+            onSiteClick = { site ->
+                awesomeScreenController.dismiss()
+                activeSession.loadUrl(site.url)
+            },
+            onSiteLongClick = { site ->
+                TopSitesAdapter.showItemActionsDialog(
+                    activity = this,
+                    site = site,
+                    onTogglePin = { toggled ->
+                        topSitesAdapter.submitList(topSitesStore.togglePin(toggled.id))
+                    },
+                    onRemove = { removed ->
+                        topSitesAdapter.submitList(topSitesStore.remove(removed.id))
+                    },
+                )
+            },
+        )
+        awesomeScreenController.topSitesBinding.topSitesRecycler.apply {
+            layoutManager = TopSitesAdapter.createListLayoutManager(this@BrowserActivity)
+            adapter = topSitesAdapter
+        }
+        topSitesAdapter.submitList(topSitesStore.getAll())
+
+        awesomeAdapter = AwesomeAdapter(
+            onNavigateUrl = { url ->
+                awesomeScreenController.dismiss()
+                activeSession.loadUrl(url)
+            },
+            onSwitchToTab = { awesomeScreenController.dismiss() },
+            onSearchQuery = { query ->
+                val searchUrl = searchEngineStore.getActiveEngine().buildSearchUrl(query)
+                awesomeScreenController.dismiss()
+                activeSession.loadUrl(searchUrl)
+            },
+            onInsertSuggestion = { query -> awesomeScreenController.setInputText(query) },
+        )
+        awesomeScreenController.recyclerView.adapter = awesomeAdapter
+        applyToolbarPositionFromIntent(intent)
         binding.browserToolbar.setTabCount(1)
         binding.browserToolbar.onUrlClicked = {
             awesomeScreenController.show(activeSession.state.url)
@@ -181,13 +240,22 @@ class BrowserActivity : AppCompatActivity() {
                 }
             },
         )
-        val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
-        activeSession = CorsacSession(tabId = UUID.randomUUID().toString())
-        activeSession.open(runtime)
-        attachSession(activeSession)
-
-        val initialUrl = extractSupportedUrl(intent) ?: DEFAULT_HOME_URL
-        activeSession.loadUrl(initialUrl)
+        val app = CorsacApplication.from(this)
+        val runtime = app.runtimeManager.getOrCreate()
+        val existingSession = app.retainedSession
+        if (existingSession != null && existingSession.isOpen) {
+            activeSession = existingSession
+            attachSession(activeSession)
+            extractSupportedUrl(intent)?.let { activeSession.loadUrl(it) }
+        } else {
+            activeSession = CorsacSession(tabId = UUID.randomUUID().toString())
+            activeSession.open(runtime)
+            app.retainedSession = activeSession
+            attachSession(activeSession)
+            val initialUrl = extractSupportedUrl(intent) ?: DEFAULT_HOME_URL
+            activeSession.loadUrl(initialUrl)
+        }
+        applyThemeModeFromIntent(intent)
     }
 
     override fun onResume() {
@@ -206,6 +274,14 @@ class BrowserActivity : AppCompatActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (overflowMenu.isShowing) {
+            overflowMenu.dismiss()
+        }
+        if (awesomeScreenController.isShowing) {
+            awesomeScreenController.dismiss()
+        }
+        applyToolbarPositionFromIntent(intent)
+        applyThemeModeFromIntent(intent)
         val url = extractSupportedUrl(intent) ?: return
         hideCrashBanner()
         currentScrollY = 0
@@ -309,6 +385,7 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        searchSuggestionClient.shutdown()
         overflowMenu.dismiss()
         pendingFilePickerCallback = null
         dynamicToolbarController.detach()
@@ -324,6 +401,7 @@ class BrowserActivity : AppCompatActivity() {
         binding.geckoView.releaseSession()
         if (isFinishing) {
             activeSession.close()
+            CorsacApplication.from(this).retainedSession = null
         }
         crashBannerBinding = null
         super.onDestroy()
@@ -348,7 +426,8 @@ class BrowserActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun configureSwipeRefresh() {
-        binding.swipeRefresh.setColorSchemeResources(R.color.corsac_accent)
+        binding.swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.chrome_surface_elevated)
+        binding.swipeRefresh.setColorSchemeResources(R.color.chrome_accent)
         binding.swipeRefresh.setOnRefreshListener {
             activeSession.reload()
         }
@@ -439,64 +518,10 @@ class BrowserActivity : AppCompatActivity() {
         binding.geckoView.releaseSession()
         activeSession.close()
 
-        permissionDelegate = SessionPermissionDelegate(this)
-        fullscreenManager = FullscreenManager(this) { binding.browserToolbar }
-        toolbarPositionController = ToolbarPositionController(
-            toolbar = binding.browserToolbar,
-            contentContainer = binding.contentContainer,
-        )
-        toolbarPositionController.apply(ToolbarPosition.TOP)
-        dynamicToolbarController = DynamicToolbarController(
-            toolbar = binding.browserToolbar,
-            contentContainer = binding.contentContainer,
-            geckoView = binding.geckoView,
-            positionController = toolbarPositionController,
-        )
-        binding.browserToolbar.post { dynamicToolbarController.onToolbarPositionChanged() }
-        configureSwipeRefresh()
-        awesomeScreenController = AwesomeScreenController(
-            binding = binding.awesomeScreen,
-            onNavigate = { url -> activeSession.loadUrl(url) },
-            onVisibilityChanged = { visible ->
-                dynamicToolbarController.setLockedVisible(visible)
-            },
-        )
-        binding.browserToolbar.setTabCount(1)
-        binding.browserToolbar.onUrlClicked = {
-            awesomeScreenController.show(activeSession.state.url)
-        }
-        overflowMenu = BrowserOverflowMenu(this)
-        binding.browserToolbar.onMenuClicked = { showOverflowMenu() }
-        binding.browserToolbar.onSecurityClicked = {
-            SecurityInfoDialog.show(
-                activity = this,
-                state = activeSession.state,
-                trackingProtectionEnabled = activeSession.session.settings.useTrackingProtection,
-                onToggleTrackingProtection = { enabled ->
-                    activeSession.session.settings.useTrackingProtection = enabled
-                    activeSession.reload()
-                },
-                onClearSiteData = ::clearSiteDataForHost,
-            )
-        }
-        binding.browserToolbar.onReloadOrStopClicked = {
-            if (activeSession.state.isLoading) {
-                activeSession.stop()
-            } else {
-                activeSession.reload()
-            }
-        }
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    handleBackNavigation(this)
-                }
-            },
-        )
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         activeSession = CorsacSession(tabId = UUID.randomUUID().toString())
         activeSession.open(runtime)
+        CorsacApplication.from(this).retainedSession = activeSession
         attachSession(activeSession)
         activeSession.loadUrl(DEFAULT_HOME_URL)
     }
@@ -520,6 +545,7 @@ class BrowserActivity : AppCompatActivity() {
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         activeSession = CorsacSession(tabId = UUID.randomUUID().toString(), isPrivate = isPrivate)
         activeSession.open(runtime)
+        CorsacApplication.from(this).retainedSession = activeSession
         attachSession(activeSession)
         activeSession.loadUrl(url)
     }
@@ -588,6 +614,52 @@ class BrowserActivity : AppCompatActivity() {
             )
     }
 
+    private fun handleAwesomeQueryChanged(query: String) {
+        val trimmed = query.trim()
+        if (trimmed.isEmpty()) {
+            searchSuggestionClient.cancel()
+            awesomeAdapter.submitList(emptyList())
+            awesomeScreenController.setShowingTopSites(true)
+            return
+        }
+        val engine = searchEngineStore.getActiveEngine()
+        searchSuggestionClient.requestSuggestions(
+            query = trimmed,
+            engine = engine,
+            enabled = true,
+            isPrivate = activeSession.isPrivate,
+        ) { suggestions ->
+            if (!awesomeScreenController.isShowing) return@requestSuggestions
+            val items = mutableListOf<AwesomeItem>()
+            if (suggestions.isNotEmpty()) {
+                items.add(AwesomeItem.Header("Search with ${engine.name}"))
+                suggestions.forEach { items.add(AwesomeItem.SearchSuggestion(it)) }
+            }
+            awesomeAdapter.submitList(items)
+            awesomeScreenController.setShowingTopSites(items.isEmpty())
+        }
+    }
+
+    private fun applyToolbarPositionFromIntent(intent: Intent?) {
+        val extra = intent?.getStringExtra(EXTRA_TOOLBAR_POSITION)?.lowercase() ?: return
+        val nextPosition = when (extra) {
+            "bottom" -> ToolbarPosition.BOTTOM
+            "top" -> ToolbarPosition.TOP
+            else -> return
+        }
+        if (toolbarPositionController.position != nextPosition) {
+            toolbarPositionController.apply(nextPosition)
+            dynamicToolbarController.onToolbarPositionChanged()
+        }
+    }
+
+    private fun applyThemeModeFromIntent(intent: Intent?) {
+        val raw = intent?.getStringExtra(EXTRA_THEME_MODE) ?: return
+        val mode = AppThemeMode.fromPrefValue(raw) ?: return
+        intent.removeExtra(EXTRA_THEME_MODE)
+        ThemeManager.setMode(this, mode, CorsacApplication.from(this).runtimeManager)
+    }
+
     private fun extractSupportedUrl(intent: Intent?): String? {
         if (intent?.action != Intent.ACTION_VIEW) return null
         val uri = intent.data ?: return null
@@ -597,6 +669,8 @@ class BrowserActivity : AppCompatActivity() {
 
     companion object {
         private const val DEFAULT_HOME_URL = "https://example.com"
+        private const val EXTRA_TOOLBAR_POSITION = "corsac.toolbar_position"
+        private const val EXTRA_THEME_MODE = "corsac.theme_mode"
         private val SUPPORTED_SCHEMES = setOf("http", "https", "file", "content")
     }
 }

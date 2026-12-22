@@ -2,6 +2,8 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <shape xmlns:android="http://schemas.android.com/apk/res/android"
     android:shape="rectangle">
-    <solid android:color="@color/corsac_url_pill" />
-    <corners android:radius="@dimen/url_bar_corner_radius" />
+    <solid android:color="@color/chrome_surface" />
+    <stroke
+        android:width="@dimen/chrome_hairline"
+        android:color="@color/chrome_divider" />
 </shape>

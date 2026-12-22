@@ -5,9 +5,8 @@
     android:id="@+id/awesome_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/corsac_bg"
+    android:background="@color/chrome_bg"
     android:clickable="true"
-    android:elevation="6dp"
     android:focusable="true"
     android:orientation="vertical"
     android:visibility="gone">
@@ -15,22 +14,22 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="@dimen/toolbar_height"
-        android:background="@color/corsac_toolbar"
-        android:elevation="2dp"
+        android:background="@color/chrome_bg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="@dimen/spacing_sm"
         android:paddingEnd="@dimen/spacing_xs">
 
         <LinearLayout
+            android:id="@+id/awesome_url_box"
             android:layout_width="0dp"
             android:layout_height="@dimen/url_bar_height"
             android:layout_weight="1"
-            android:background="@drawable/bg_url_pill"
+            android:background="@drawable/bg_url_box_selector"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="12dp"
-            android:paddingEnd="4dp">
+            android:paddingStart="10dp"
+            android:paddingEnd="2dp">
 
             <EditText
                 android:id="@+id/awesome_url_input"
@@ -43,15 +42,15 @@
                 android:inputType="textUri|textNoSuggestions"
                 android:selectAllOnFocus="true"
                 android:singleLine="true"
-                android:textColor="@color/corsac_text_primary"
-                android:textColorHint="@color/corsac_text_secondary"
+                android:textColor="@color/chrome_text_primary"
+                android:textColorHint="@color/chrome_text_secondary"
                 android:textSize="14sp" />
 
             <ImageButton
                 android:id="@+id/awesome_btn_clear"
                 android:layout_width="32dp"
                 android:layout_height="32dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:background="@drawable/bg_sharp_ripple"
                 android:contentDescription="@string/cd_clear_input"
                 android:padding="6dp"
                 android:scaleType="centerInside"
@@ -61,34 +60,38 @@
 
         <Button
             android:id="@+id/awesome_btn_cancel"
-            style="?attr/borderlessButtonStyle"
+            style="@style/Widget.Corsac.SharpDialogButton"
             android:layout_width="wrap_content"
             android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/bg_sharp_ripple"
             android:minWidth="0dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
             android:text="@string/action_cancel"
-            android:textColor="@color/corsac_accent" />
+            android:textColor="@color/chrome_accent" />
     </LinearLayout>
 
     <View
         android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:background="@color/corsac_divider" />
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="@color/chrome_divider" />
 
     <LinearLayout
         android:id="@+id/awesome_paste_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/chrome_bg"
         android:paddingStart="@dimen/spacing_md"
         android:paddingTop="@dimen/spacing_sm"
         android:paddingEnd="@dimen/spacing_md"
-        android:paddingBottom="@dimen/spacing_xs"
+        android:paddingBottom="@dimen/spacing_sm"
         android:visibility="gone">
 
         <TextView
             android:id="@+id/awesome_paste_go_chip"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_url_pill"
+            android:background="@drawable/bg_sharp_chip"
             android:clickable="true"
             android:ellipsize="end"
             android:focusable="true"
@@ -97,10 +100,134 @@
             android:paddingTop="6dp"
             android:paddingEnd="12dp"
             android:paddingBottom="6dp"
-            android:textColor="@color/corsac_accent"
+            android:textColor="@color/chrome_accent"
             android:textSize="13sp"
             android:textStyle="bold" />
     </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/awesome_panel_tabs"
+        android:layout_width="match_parent"
+        android:layout_height="40dp"
+        android:background="@color/chrome_bg"
+        android:orientation="horizontal">
+
+        <LinearLayout
+            android:id="@+id/awesome_tab_top_sites"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_sharp_ripple"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/awesome_tab_top_sites_label"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:singleLine="true"
+                android:text="@string/awesome_tab_top_sites"
+                android:textAllCaps="true"
+                android:textColor="@color/chrome_accent"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/awesome_tab_top_sites_indicator"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/awesome_tab_indicator_height"
+                android:background="@color/chrome_accent" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/awesome_tab_bookmarks"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_sharp_ripple"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/awesome_tab_bookmarks_label"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:singleLine="true"
+                android:text="@string/awesome_tab_bookmarks"
+                android:textAllCaps="true"
+                android:textColor="@color/chrome_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/awesome_tab_bookmarks_indicator"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/awesome_tab_indicator_height"
+                android:background="@color/chrome_accent"
+                android:visibility="invisible" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/awesome_tab_history"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:background="@drawable/bg_sharp_ripple"
+            android:clickable="true"
+            android:focusable="true"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/awesome_tab_history_label"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center"
+                android:singleLine="true"
+                android:text="@string/awesome_tab_history"
+                android:textAllCaps="true"
+                android:textColor="@color/chrome_text_secondary"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/awesome_tab_history_indicator"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/awesome_tab_indicator_height"
+                android:background="@color/chrome_accent"
+                android:visibility="invisible" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <View
+        android:id="@+id/awesome_panel_divider"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="@color/chrome_divider" />
+
+    <include
+        android:id="@+id/awesome_top_sites"
+        layout="@layout/view_home_top_sites"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1" />
+
+    <TextView
+        android:id="@+id/awesome_panel_empty"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:gravity="center"
+        android:padding="24dp"
+        android:textColor="@color/chrome_text_secondary"
+        android:textSize="14sp"
+        android:visibility="gone" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/awesome_recycler"
@@ -108,5 +235,6 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:clipToPadding="false"
-        android:paddingBottom="@dimen/spacing_md" />
+        android:paddingBottom="@dimen/spacing_md"
+        android:visibility="gone" />
 </LinearLayout>

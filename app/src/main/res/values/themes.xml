@@ -1,19 +1,49 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <resources>
+    <style name="ShapeAppearance.Corsac.Sharp" parent="">
+        <item name="cornerFamily">cut</item>
+        <item name="cornerSize">0dp</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpDialogButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:background">@drawable/bg_sharp_ripple</item>
+        <item name="android:textColor">@color/chrome_accent</item>
+        <item name="cornerRadius">0dp</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
+    </style>
+
+    <style name="ThemeOverlay.Corsac.SharpDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/bg_sharp_dialog</item>
+        <item name="android:windowElevation">0dp</item>
+        <item name="android:backgroundDimAmount">0.45</item>
+        <item name="android:colorAccent">@color/chrome_accent</item>
+        <item name="android:textColorPrimary">@color/chrome_text_primary</item>
+        <item name="android:textColorSecondary">@color/chrome_text_secondary</item>
+        <item name="buttonBarPositiveButtonStyle">@style/Widget.Corsac.SharpDialogButton</item>
+        <item name="buttonBarNegativeButtonStyle">@style/Widget.Corsac.SharpDialogButton</item>
+        <item name="buttonBarNeutralButtonStyle">@style/Widget.Corsac.SharpDialogButton</item>
+    </style>
+
     <style name="Theme.Corsac" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/corsac_accent</item>
-        <item name="colorPrimaryVariant">@color/corsac_accent_dark</item>
-        <item name="colorOnPrimary">@color/corsac_on_accent</item>
-        <item name="colorSecondary">@color/corsac_accent</item>
-        <item name="colorOnSecondary">@color/corsac_on_accent</item>
-        <item name="android:colorBackground">@color/corsac_bg</item>
-        <item name="colorSurface">@color/corsac_surface</item>
-        <item name="colorOnSurface">@color/corsac_text_primary</item>
-        <item name="android:textColorPrimary">@color/corsac_text_primary</item>
-        <item name="android:textColorSecondary">@color/corsac_text_secondary</item>
-        <item name="android:statusBarColor">@color/corsac_status_bar</item>
-        <item name="android:navigationBarColor">@color/corsac_nav_bar</item>
+        <item name="colorPrimary">@color/chrome_accent</item>
+        <item name="colorPrimaryVariant">@color/chrome_accent_dark</item>
+        <item name="colorOnPrimary">@color/chrome_on_accent</item>
+        <item name="colorSecondary">@color/chrome_accent</item>
+        <item name="colorOnSecondary">@color/chrome_on_accent</item>
+        <item name="android:colorBackground">@color/chrome_bg</item>
+        <item name="colorSurface">@color/chrome_surface_elevated</item>
+        <item name="colorOnSurface">@color/chrome_text_primary</item>
+        <item name="android:textColorPrimary">@color/chrome_text_primary</item>
+        <item name="android:textColorSecondary">@color/chrome_text_secondary</item>
+        <item name="android:statusBarColor">@color/chrome_bg</item>
+        <item name="android:navigationBarColor">@color/chrome_bg</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:selectableItemBackground">@drawable/bg_sharp_ripple</item>
+        <item name="selectableItemBackground">@drawable/bg_sharp_ripple</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Corsac.Sharp</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Corsac.Sharp</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Corsac.Sharp</item>
+        <item name="alertDialogTheme">@style/ThemeOverlay.Corsac.SharpDialog</item>
     </style>
 </resources>
