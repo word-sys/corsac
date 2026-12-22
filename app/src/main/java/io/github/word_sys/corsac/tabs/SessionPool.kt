@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.tabs
+
+import android.app.ActivityManager
+import android.content.Context
+import io.github.word_sys.corsac.engine.CorsacSession
+import org.mozilla.geckoview.GeckoRuntime
+
+class SessionPool(
+    private val tabStore: TabStore,
+    maxWarmSessions: Int = DEFAULT_LOW_RAM_MAX_SESSIONS,
+    private val sessionFactory: (TabModel) -> CorsacSession = { tab ->
+        CorsacSession(
+            tabId = tab.id,
+            isPrivate = tab.isPrivate,
+            desktopMode = tab.isDesktopMode,
+        )
+    },
+) {
+    constructor(
+        context: Context,
+        tabStore: TabStore,
+    ) : this(
+        tabStore = tabStore,
+        maxWarmSessions = defaultMaxWarmSessions(context),
+    )
+
+    private val lock = Any()
+    private val sessions = LinkedHashMap<String, CorsacSession>(16, 0.75f, true)
+
+    @Volatile
+    var maxWarmSessions: Int = maxWarmSessions.coerceAtLeast(1)
+        set(value) {
+            field = value.coerceAtLeast(1)
+        }
+
+    fun acquire(
+        tab: TabModel,
+        runtime: GeckoRuntime,
+        activeTabId: String? = tabStore.activeTabId(),
+    ): CorsacSession {
+        val existing = synchronized(lock) {
+            val found = sessions[tab.id]
+            if (found != null && found.isOpen) {
+                found
+            } else {
+                sessions.remove(tab.id)
+                null
+            }
+        }
+        if (existing != null) {
+            if (tab.isSuspended) {
+                tabStore.update(tab.id) { it.copy(isSuspended = false) }
+            }
+            return existing
+        }
+
+        val session = sessionFactory(tab)
+        session.open(runtime)
+        if (tab.isSuspended || !tab.serializedState.isNullOrEmpty()) {
+            val restored = tab.serializedState?.let { session.restoreState(it) } == true
+            if (!restored && tab.url.isNotBlank()) {
+                session.loadUrl(tab.url)
+            }
+        }
+
+        synchronized(lock) {
+            sessions[tab.id] = session
+        }
+        tabStore.update(tab.id) { it.copy(isSuspended = false) }
+
+        val protectedId = activeTabId ?: tab.id
+        evictToCapacity(maxWarmSessions, protectedTabId = protectedId, alsoProtectTabId = tab.id)
+        return session
+    }
+
+    fun get(tabId: String): CorsacSession? = synchronized(lock) {
+        sessions.entries.firstOrNull { it.key == tabId }?.value
+    }
+
+    fun contains(tabId: String): Boolean = synchronized(lock) {
+        sessions.containsKey(tabId)
+    }
+
+    fun size(): Int = synchronized(lock) { sessions.size }
+
+    fun warmTabIds(): List<String> = synchronized(lock) { sessions.keys.toList() }
+
+    fun evictToCapacity(
+        targetCapacity: Int,
+        protectedTabId: String? = tabStore.activeTabId(),
+    ): List<String> = evictToCapacity(
+        targetCapacity = targetCapacity,
+        protectedTabId = protectedTabId,
+        alsoProtectTabId = null,
+    )
+
+    fun evictAllExcept(protectedTabId: String? = tabStore.activeTabId()): List<String> {
+        val evicted = mutableListOf<Pair<String, CorsacSession>>()
+        synchronized(lock) {
+            val iterator = sessions.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key == protectedTabId) continue
+                evicted.add(entry.key to entry.value)
+                iterator.remove()
+            }
+        }
+        evicted.forEach { (id, session) -> suspendAndClose(id, session) }
+        return evicted.map { it.first }
+    }
+
+    fun release(tabId: String, closeSession: Boolean = true): CorsacSession? {
+        val removed = synchronized(lock) { sessions.remove(tabId) }
+        if (closeSession) {
+            removed?.close()
+        }
+        return removed
+    }
+
+    fun closeAll() {
+        val toClose = synchronized(lock) {
+            val values = sessions.values.toList()
+            sessions.clear()
+            values
+        }
+        toClose.forEach { it.close() }
+    }
+
+    private fun evictToCapacity(
+        targetCapacity: Int,
+        protectedTabId: String?,
+        alsoProtectTabId: String?,
+    ): List<String> {
+        val cap = targetCapacity.coerceAtLeast(1)
+        val evicted = mutableListOf<Pair<String, CorsacSession>>()
+        synchronized(lock) {
+            val iterator = sessions.entries.iterator()
+            while (sessions.size > cap && iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key == protectedTabId || entry.key == alsoProtectTabId) continue
+                evicted.add(entry.key to entry.value)
+                iterator.remove()
+            }
+        }
+        evicted.forEach { (id, session) -> suspendAndClose(id, session) }
+        return evicted.map { it.first }
+    }
+
+    private fun suspendAndClose(tabId: String, session: CorsacSession) {
+        val serialized = session.state.lastSessionState ?: tabStore.getTab(tabId)?.serializedState
+        tabStore.update(tabId) {
+            it.copy(
+                isSuspended = true,
+                serializedState = serialized ?: it.serializedState,
+            )
+        }
+        session.close()
+    }
+
+    companion object {
+        const val DEFAULT_LOW_RAM_MAX_SESSIONS = 3
+        const val DEFAULT_HIGH_RAM_MAX_SESSIONS = 5
+        // 3.2 GiB catches 3 GB devices such as Galaxy Note 4 (~2.76 GiB reported totalMem).
+        const val LOW_RAM_THRESHOLD_BYTES = 3_435_973_836L
+
+        fun defaultMaxWarmSessions(context: Context): Int {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return DEFAULT_LOW_RAM_MAX_SESSIONS
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            return if (am.isLowRamDevice || memInfo.totalMem <= LOW_RAM_THRESHOLD_BYTES) {
+                DEFAULT_LOW_RAM_MAX_SESSIONS
+            } else {
+                DEFAULT_HIGH_RAM_MAX_SESSIONS
+            }
+        }
+    }
+}
