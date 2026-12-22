@@ -49,7 +49,7 @@ class SessionNavigationDelegate(
         request: GeckoSession.NavigationDelegate.LoadRequest,
     ): GeckoResult<AllowOrDeny> {
         val scheme = Uri.parse(request.uri).scheme?.lowercase(Locale.ROOT)
-        if (scheme == "about") {
+        if (scheme == "about" || isAboutAddonsUri(request.uri)) {
             val handled = listenerProvider()?.onInternalAboutUri(request.uri) == true
             return GeckoResult.fromValue(if (handled) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
         }
@@ -281,6 +281,17 @@ class SessionNavigationDelegate(
 
     companion object {
         const val ERROR_PAGE_URI = "resource://android/assets/error.html"
+        const val ABOUT_ADDONS_URI = "about:addons"
+
+        fun isAboutAddonsUri(uri: String?): Boolean {
+            if (uri.isNullOrBlank()) return false
+            val base = uri.trim()
+                .substringBefore('#')
+                .substringBefore('?')
+                .trimEnd('/')
+                .lowercase(Locale.ROOT)
+            return base == ABOUT_ADDONS_URI
+        }
 
         private val IN_BROWSER_SCHEMES = setOf(
             "http",

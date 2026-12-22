@@ -201,6 +201,10 @@ class BrowserActivity :
                 showHomeForActiveTab(uri)
                 return true
             }
+            if (SessionNavigationDelegate.isAboutAddonsUri(uri)) {
+                runOnUiThread { openExtensions() }
+                return true
+            }
             return false
         }
 
@@ -733,6 +737,10 @@ class BrowserActivity :
             showHomeForActiveTab(url)
             return
         }
+        if (SessionNavigationDelegate.isAboutAddonsUri(url)) {
+            openExtensions()
+            return
+        }
         val tab = tabManager.tabStore.activeTab()
             ?: tabManager.createTab(url = url, isPrivate = false, select = true)
         tabManager.tabStore.update(tab.id) { it.copy(url = url) }
@@ -1169,6 +1177,7 @@ class BrowserActivity :
     }
 
     private fun openExtensions() {
+        if (isDestroyed || isFinishing || supportFragmentManager.isStateSaved) return
         if (supportFragmentManager.findFragmentByTag(ExtensionsFragment.TAG) != null) return
         ExtensionsFragment.newInstance()
             .show(supportFragmentManager, ExtensionsFragment.TAG)
