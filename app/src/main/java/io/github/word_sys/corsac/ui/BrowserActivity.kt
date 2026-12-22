@@ -36,6 +36,8 @@ import io.github.word_sys.corsac.engine.SessionHistoryDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.extensions.CorsacActionDelegate
+import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.storage.SearchEngineStore
 import io.github.word_sys.corsac.storage.TopSite
@@ -93,6 +95,10 @@ class BrowserActivity :
     private lateinit var awesomeScreenController: AwesomeScreenController
     private lateinit var overflowMenu: BrowserOverflowMenu
     private var overflowMenuJob: Job? = null
+    private var pinnedExtensionAction: ExtensionActionState? = null
+    private val extensionActionsListener = CorsacActionDelegate.Listener { _, actions ->
+        updatePinnedExtensionUi(actions)
+    }
     private lateinit var topSitesStore: TopSitesStore
     private lateinit var topSitesAdapter: TopSitesAdapter
     private lateinit var awesomeAdapter: AwesomeAdapter
@@ -376,7 +382,11 @@ class BrowserActivity :
         )
         applyToolbarPositionFromIntent(intent)
         binding.browserToolbar.onTabsClicked = { openTabTray() }
+        binding.browserToolbar.onPinnedExtensionClicked = {
+            pinnedExtensionAction?.takeIf { it.enabled }?.rawAction?.click()
+        }
         onCloseChildTabToParent = { closeChildTabToParent() }
+        app.extensionManager.actionDelegate.addListener(extensionActionsListener)
         binding.browserToolbar.onUrlClicked = {
             awesomeScreenController.show(currentTabState().url)
         }
@@ -637,7 +647,9 @@ class BrowserActivity :
     }
 
     override fun onDestroy() {
-        CorsacApplication.from(this).extensionManager.detachPromptActivity(this)
+        val extManager = CorsacApplication.from(this).extensionManager
+        extManager.detachPromptActivity(this)
+        extManager.actionDelegate.removeListener(extensionActionsListener)
         undoSnackbar?.dismiss()
         undoSnackbar = null
         if (::tabManager.isInitialized) {
@@ -734,6 +746,7 @@ class BrowserActivity :
             binding.geckoView.releaseSession()
         }
         activeSession = null
+        CorsacApplication.from(this).extensionManager.actionDelegate.setActiveSession(null)
         tabManager.tabStore.update(tab.id) { it.copy(url = homeUrl) }
         hideCrashBanner()
         currentScrollY = 0
@@ -878,6 +891,7 @@ class BrowserActivity :
             binding.geckoView.setSession(session.session)
         }
         binding.browserToolbar.render(session.state)
+        CorsacApplication.from(this).extensionManager.actionDelegate.setActiveSession(session.session)
     }
 
     private fun openTabTray() {
@@ -1282,6 +1296,8 @@ class BrowserActivity :
                 false
             }
             if (isDestroyed || isFinishing) return@launch
+            val app = CorsacApplication.from(this@BrowserActivity)
+            val extActions = app.extensionManager.actionDelegate.actionsForSession(activeSession?.session)
             overflowMenu.show(
                 anchor = binding.browserToolbar.binding.btnMenu,
                 toolbarPosition = toolbarPositionController.position,
@@ -1320,8 +1336,35 @@ class BrowserActivity :
                     }
                     override fun onQuit() = finish()
                 },
+                extensionActions = extActions,
+                onExtensionActionClick = { action ->
+                    action.rawAction?.click()
+                },
+                onExtensionActionLongClick = { action ->
+                    val pinned = app.preferences.togglePinnedExtension(action.extensionId)
+                    updatePinnedExtensionUi(
+                        app.extensionManager.actionDelegate.actionsForSession(activeSession?.session),
+                    )
+                    val msgRes = if (pinned) {
+                        R.string.ext_pinned_to_toolbar
+                    } else {
+                        R.string.ext_unpinned_from_toolbar
+                    }
+                    showSnackbar(getString(msgRes, action.extensionName))
+                },
             )
         }
+    }
+
+    private fun updatePinnedExtensionUi(actions: List<ExtensionActionState>) {
+        val pinnedId = CorsacApplication.from(this).preferences.pinnedExtensionId
+        val match = if (pinnedId != null) {
+            actions.firstOrNull { it.extensionId == pinnedId }
+        } else {
+            null
+        }
+        pinnedExtensionAction = match
+        binding.browserToolbar.setPinnedExtensionAction(match)
     }
 
     private fun toggleBookmarkForCurrentTab() {

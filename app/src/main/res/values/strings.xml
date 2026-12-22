@@ -219,4 +219,7 @@
     <string name="ext_install_error_unsupported">This add-on format is not supported.</string>
     <string name="ext_install_error_file_access">Could not read the selected .xpi file.</string>
     <string name="ext_install_error_generic">Could not install extension.</string>
+    <string name="ext_pinned_to_toolbar">Pinned %1$s to toolbar</string>
+    <string name="ext_unpinned_from_toolbar">Unpinned %1$s from toolbar</string>
+    <string name="cd_pinned_extension">Pinned extension</string>
 </resources>

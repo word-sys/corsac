@@ -8,6 +8,7 @@ import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.extensions.ExtensionManager
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.CorsacDatabase
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.FaviconCache
 import io.github.word_sys.corsac.storage.HistoryRepository
 import io.github.word_sys.corsac.storage.SiteDataCleaner
@@ -16,7 +17,7 @@ import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.ui.theme.ThemeManager
 
 class CorsacApplication : Application() {
-    var preferences: Any? = null
+    val preferences: CorsacPreferences by lazy { CorsacPreferences(this) }
     val database: CorsacDatabase by lazy { CorsacDatabase.getInstance(this) }
     val bookmarkRepository: BookmarkRepository by lazy {
         BookmarkRepository(database.bookmarkDao())

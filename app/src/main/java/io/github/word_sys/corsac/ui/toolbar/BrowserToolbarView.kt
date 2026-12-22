@@ -28,6 +28,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewBrowserToolbarBinding
 import io.github.word_sys.corsac.databinding.ViewToolbarProgressBinding
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.extensions.ExtensionActionState
 import java.util.Locale
 
 class BrowserToolbarView @JvmOverloads constructor(
@@ -47,11 +48,13 @@ class BrowserToolbarView @JvmOverloads constructor(
     var onReaderClicked: (() -> Unit)? = null
     var onReloadOrStopClicked: (() -> Unit)? = null
     var onTabsClicked: (() -> Unit)? = null
+    var onPinnedExtensionClicked: (() -> Unit)? = null
     var onMenuClicked: (() -> Unit)? = null
 
     private var isPrivateMode = false
     private var isProgressAtTop = false
     private var wasLoading = false
+    private var hasPinnedExtensionBitmap = false
     private var progressAnimator: ObjectAnimator? = null
     private var primaryTint = ContextCompat.getColor(context, R.color.chrome_text_primary)
     private var secondaryTint = ContextCompat.getColor(context, R.color.chrome_text_secondary)
@@ -67,6 +70,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         binding.btnReader.setOnClickListener { onReaderClicked?.invoke() }
         binding.btnReloadStop.setOnClickListener { onReloadOrStopClicked?.invoke() }
         binding.btnTabs.setOnClickListener { onTabsClicked?.invoke() }
+        binding.btnPinnedExtension.setOnClickListener { onPinnedExtensionClicked?.invoke() }
         binding.btnMenu.setOnClickListener { onMenuClicked?.invoke() }
 
         setPrivateMode(false)
@@ -218,6 +222,46 @@ class BrowserToolbarView @JvmOverloads constructor(
         binding.tabCounterText.text = if (count > 99) "∞" else count.coerceAtLeast(1).toString()
     }
 
+    fun setPinnedExtensionAction(action: ExtensionActionState?) {
+        if (action == null) {
+            hasPinnedExtensionBitmap = false
+            binding.btnPinnedExtension.visibility = View.GONE
+            return
+        }
+        binding.btnPinnedExtension.visibility = View.VISIBLE
+        binding.btnPinnedExtension.isEnabled = action.enabled
+        binding.btnPinnedExtension.alpha = if (action.enabled) 1f else 0.45f
+        binding.btnPinnedExtension.contentDescription =
+            action.title.ifBlank { action.extensionName }
+
+        if (action.iconBitmap != null) {
+            hasPinnedExtensionBitmap = true
+            ImageViewCompat.setImageTintList(binding.pinnedExtensionIcon, null)
+            binding.pinnedExtensionIcon.setImageBitmap(action.iconBitmap)
+        } else {
+            hasPinnedExtensionBitmap = false
+            binding.pinnedExtensionIcon.setImageResource(R.drawable.ic_file_generic)
+            ImageViewCompat.setImageTintList(
+                binding.pinnedExtensionIcon,
+                ColorStateList.valueOf(primaryTint),
+            )
+        }
+
+        val badge = action.badgeText?.trim().orEmpty()
+        if (badge.isNotEmpty()) {
+            binding.pinnedExtensionBadge.visibility = View.VISIBLE
+            binding.pinnedExtensionBadge.text = badge.take(4)
+            binding.pinnedExtensionBadge.setBackgroundColor(
+                action.badgeBackgroundColor ?: ContextCompat.getColor(context, R.color.chrome_accent),
+            )
+            binding.pinnedExtensionBadge.setTextColor(
+                action.badgeTextColor ?: ContextCompat.getColor(context, R.color.chrome_on_accent),
+            )
+        } else {
+            binding.pinnedExtensionBadge.visibility = View.GONE
+        }
+    }
+
     fun setPrivateMode(isPrivate: Boolean) {
         isPrivateMode = isPrivate
         val toolbarColor = ContextCompat.getColor(
@@ -256,6 +300,9 @@ class BrowserToolbarView @JvmOverloads constructor(
         ImageViewCompat.setImageTintList(binding.btnReloadStop, primaryList)
         ImageViewCompat.setImageTintList(binding.btnMenu, primaryList)
         ImageViewCompat.setImageTintList(binding.btnReader, primaryList)
+        if (!hasPinnedExtensionBitmap) {
+            ImageViewCompat.setImageTintList(binding.pinnedExtensionIcon, primaryList)
+        }
 
         binding.tabCounterText.setTextColor(primaryTint)
         val strokeWidth = resources.getDimensionPixelSize(R.dimen.tab_counter_stroke)

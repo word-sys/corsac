@@ -13,6 +13,8 @@ import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.PopupBrowserMenuBinding
+import io.github.word_sys.corsac.extensions.ExtensionActionState
+import io.github.word_sys.corsac.ui.extensions.ExtensionActionsAdapter
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 
 class BrowserOverflowMenu(private val context: Context) {
@@ -59,6 +61,9 @@ class BrowserOverflowMenu(private val context: Context) {
         toolbarPosition: ToolbarPosition,
         state: State,
         callbacks: Callbacks,
+        extensionActions: List<ExtensionActionState> = emptyList(),
+        onExtensionActionClick: ((ExtensionActionState) -> Unit)? = null,
+        onExtensionActionLongClick: ((ExtensionActionState) -> Unit)? = null,
         onPopulateExtensions: ((LinearLayout) -> Unit)? = null,
     ) {
         dismiss()
@@ -116,7 +121,22 @@ class BrowserOverflowMenu(private val context: Context) {
         binding.menuReaderMode.alpha = if (readerEnabled) 1f else 0.45f
         binding.menuQuit.visibility = if (state.showQuit) View.VISIBLE else View.GONE
 
-        if (onPopulateExtensions != null) {
+        if (extensionActions.isNotEmpty()) {
+            ExtensionActionsAdapter.populateMenuStrip(
+                container = binding.menuExtensionsSlot,
+                actions = extensionActions,
+                onActionClick = { action ->
+                    dismiss()
+                    onExtensionActionClick?.invoke(action)
+                },
+                onActionLongClick = onExtensionActionLongClick?.let { longClick ->
+                    { action ->
+                        dismiss()
+                        longClick(action)
+                    }
+                },
+            )
+        } else if (onPopulateExtensions != null) {
             onPopulateExtensions(binding.menuExtensionsSlot)
             binding.menuExtensionsSlot.visibility =
                 if (binding.menuExtensionsSlot.childCount > 0) View.VISIBLE else View.GONE
