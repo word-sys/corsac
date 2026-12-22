@@ -162,4 +162,11 @@
     <string name="history_group_older">Older</string>
     <string name="history_empty_search">No matching history</string>
     <string name="cd_delete_history_item">Delete history item</string>
+    <string name="download_started">Downloading %1$s</string>
+    <string name="download_completed">Downloaded %1$s</string>
+    <string name="download_failed">Download failed: %1$s</string>
+    <string name="download_permission_denied">Storage permission is required to save downloads</string>
+    <string name="action_open">Open</string>
+    <string name="action_view_downloads">View Downloads</string>
+    <string name="download_no_app_to_open">No app found to open this file</string>
 </resources>

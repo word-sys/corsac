@@ -53,7 +53,12 @@ class SessionContentDelegate(
     }
 
     override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
-        listenerProvider()?.onExternalResponse(response)
+        val listener = listenerProvider()
+        if (listener != null) {
+            listener.onExternalResponse(response)
+        } else {
+            runCatching { response.body?.close() }
+        }
     }
 
     override fun onFirstContentfulPaint(session: GeckoSession) {

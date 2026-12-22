@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
@@ -21,11 +22,13 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ActivityBrowserBinding
 import io.github.word_sys.corsac.databinding.ViewCrashBannerBinding
+import io.github.word_sys.corsac.downloads.CorsacDownloadManager
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
@@ -60,11 +63,13 @@ import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import io.github.word_sys.corsac.util.UrlClassifier
 import java.lang.ref.WeakReference
 import java.util.Locale
+import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.StorageController
+import org.mozilla.geckoview.WebResponse
 
 class BrowserActivity :
     AppCompatActivity(),
@@ -79,6 +84,7 @@ class BrowserActivity :
     private var wasActiveSessionLoading: Boolean = false
     private var undoSnackbar: Snackbar? = null
     private lateinit var permissionDelegate: SessionPermissionDelegate
+    private lateinit var downloadManager: CorsacDownloadManager
     private lateinit var fullscreenManager: FullscreenManager
     private lateinit var toolbarPositionController: ToolbarPositionController
     private lateinit var dynamicToolbarController: DynamicToolbarController
@@ -95,6 +101,22 @@ class BrowserActivity :
     private var currentScrollY: Int = 0
     private var allowSwipeToRefresh: Boolean = true
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
+    private var pendingDownloadAction: (() -> Unit)? = null
+    private var pendingDownloadCancel: (() -> Unit)? = null
+    private val storagePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val action = pendingDownloadAction
+        val cancel = pendingDownloadCancel
+        pendingDownloadAction = null
+        pendingDownloadCancel = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            cancel?.invoke()
+            showSnackbar(getString(R.string.download_permission_denied))
+        }
+    }
     private var onCloseFindInPage: (() -> Boolean)? = null
     private var onOpenFindInPage: (() -> Unit)? = null
     private var onCloseChildTabToParent: (() -> Boolean)? = null
@@ -179,6 +201,25 @@ class BrowserActivity :
             WebContextMenuDialog.show(this@BrowserActivity, element, contextMenuCallbacks)
         }
 
+        override fun onExternalResponse(response: WebResponse) {
+            runWithStoragePermission(
+                onCancel = { runCatching { response.body?.close() } },
+            ) {
+                val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
+                val userAgent = activeSession?.session?.settings?.userAgentOverride
+                lifecycleScope.launch {
+                    val outcome = downloadManager.handleExternalResponse(
+                        response = response,
+                        referer = referer,
+                        userAgent = userAgent,
+                    )
+                    if (outcome != null && !isDestroyed) {
+                        presentDownloadOutcome(outcome)
+                    }
+                }
+            }
+        }
+
         override fun onCrash() {
             showCrashBanner(R.string.crash_banner_crashed)
         }
@@ -209,6 +250,7 @@ class BrowserActivity :
             positionController = toolbarPositionController,
         )
         val app = CorsacApplication.from(this)
+        downloadManager = CorsacDownloadManager(this, app.database)
         binding.browserToolbar.post {
             if (!isDestroyed) {
                 dynamicToolbarController.onToolbarPositionChanged()
@@ -571,6 +613,9 @@ class BrowserActivity :
         }
         searchSuggestionClient.shutdown()
         overflowMenu.dismiss()
+        pendingDownloadCancel?.invoke()
+        pendingDownloadCancel = null
+        pendingDownloadAction = null
         pendingFilePickerCallback = null
         dynamicToolbarController.detach()
         fullscreenManager.detach()
@@ -1081,8 +1126,71 @@ class BrowserActivity :
         )
     }
 
-    private fun onDownloadImageRequested(@Suppress("UNUSED_PARAMETER") url: String) {
-        Toast.makeText(this, R.string.toast_download_queued, Toast.LENGTH_SHORT).show()
+    private fun onDownloadImageRequested(url: String) {
+        runWithStoragePermission {
+            val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
+            val userAgent = activeSession?.session?.settings?.userAgentOverride
+            lifecycleScope.launch {
+                val outcome = downloadManager.enqueueImageDownload(
+                    url = url,
+                    referer = referer,
+                    userAgent = userAgent,
+                )
+                if (!isDestroyed) {
+                    presentDownloadOutcome(outcome)
+                }
+            }
+        }
+    }
+
+    private fun runWithStoragePermission(
+        onCancel: (() -> Unit)? = null,
+        action: () -> Unit,
+    ) {
+        if (!CorsacDownloadManager.needsStoragePermission(this)) {
+            action()
+            return
+        }
+        pendingDownloadCancel?.invoke()
+        pendingDownloadAction = action
+        pendingDownloadCancel = onCancel
+        storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+    }
+
+    private fun presentDownloadOutcome(outcome: CorsacDownloadManager.DownloadOutcome) {
+        val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
+        when (outcome) {
+            is CorsacDownloadManager.DownloadOutcome.Completed -> {
+                val snackbar = Snackbar.make(
+                    binding.browserRoot,
+                    getString(R.string.download_completed, outcome.filename),
+                    Snackbar.LENGTH_LONG,
+                ).setAction(R.string.action_open) {
+                    val intent = downloadManager.createOpenIntent(outcome.contentUri, outcome.mimeType)
+                    try {
+                        startActivity(intent)
+                    } catch (_: ActivityNotFoundException) {
+                        showSnackbar(getString(R.string.download_no_app_to_open))
+                    }
+                }
+                applySharpSnackbarStyle(snackbar, isPrivate)
+                toolbarPositionController.anchorSnackbar(snackbar).show()
+            }
+            is CorsacDownloadManager.DownloadOutcome.Enqueued -> {
+                val snackbar = Snackbar.make(
+                    binding.browserRoot,
+                    getString(R.string.download_started, outcome.filename),
+                    Snackbar.LENGTH_LONG,
+                ).setAction(R.string.action_view_downloads) {
+                    showSnackbar(getString(R.string.download_started, outcome.filename))
+                }
+                applySharpSnackbarStyle(snackbar, isPrivate)
+                toolbarPositionController.anchorSnackbar(snackbar).show()
+            }
+            is CorsacDownloadManager.DownloadOutcome.Failed -> {
+                showSnackbar(getString(R.string.download_failed, outcome.filename))
+            }
+        }
     }
 
     private fun showOverflowMenu() {
