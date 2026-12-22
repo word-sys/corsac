@@ -115,4 +115,6 @@
     <string name="private_notification_title">Private browsing</string>
     <string name="private_notification_text">Tap to close all private tabs</string>
     <string name="private_notification_action_close">Close private tabs</string>
+    <string name="home_private_title">Private browsing</string>
+    <string name="home_private_notice">Corsac won\'t save your browsing history, cookies, or site data from private tabs. Downloaded files and bookmarks are still kept.</string>
 </resources>

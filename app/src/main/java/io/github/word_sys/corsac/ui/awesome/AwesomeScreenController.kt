@@ -111,9 +111,19 @@ class AwesomeScreenController(
         selectPanelTab(HomePanelTab.TOP_SITES)
     }
 
-    fun show(currentUrl: String) {
-        val displayValue = if (currentUrl.equals("about:home", ignoreCase = true)) "" else currentUrl
+    fun show(currentUrl: String, initialTab: HomePanelTab? = null) {
+        val displayValue = if (
+            currentUrl.equals("about:home", ignoreCase = true) ||
+            currentUrl.equals("about:newtab", ignoreCase = true)
+        ) {
+            ""
+        } else {
+            currentUrl
+        }
         binding.awesomeRoot.visibility = View.VISIBLE
+        if (initialTab != null) {
+            selectPanelTab(initialTab)
+        }
         suppressInitialQueryChange = true
         binding.awesomeUrlInput.setText(displayValue)
         suppressInitialQueryChange = false

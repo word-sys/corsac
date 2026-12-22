@@ -104,7 +104,10 @@ object UrlClassifier {
 
     fun formatDisplayUrl(url: String): String {
         val trimmed = url.trim()
-        if (trimmed.isEmpty() || trimmed.equals("about:home", ignoreCase = true)) {
+        if (trimmed.isEmpty() ||
+            trimmed.equals("about:home", ignoreCase = true) ||
+            trimmed.equals("about:newtab", ignoreCase = true)
+        ) {
             return ""
         }
         val lower = trimmed.lowercase(Locale.ROOT)

@@ -29,7 +29,9 @@ import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
+import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.SearchEngineStore
+import io.github.word_sys.corsac.storage.TopSite
 import io.github.word_sys.corsac.storage.TopSitesStore
 import io.github.word_sys.corsac.tabs.PrivateBrowsingNotification
 import io.github.word_sys.corsac.tabs.TabManager
@@ -39,6 +41,7 @@ import io.github.word_sys.corsac.ui.awesome.AwesomeAdapter
 import io.github.word_sys.corsac.ui.awesome.AwesomeItem
 import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
 import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
+import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
@@ -59,8 +62,9 @@ import org.mozilla.geckoview.StorageController
 class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var tabManager: TabManager
-    private lateinit var activeSession: CorsacSession
+    private var activeSession: CorsacSession? = null
     private var activeTabId: String? = null
+    private var isHomeVisible: Boolean = false
     private var wasActiveSessionLoading: Boolean = false
     private var undoSnackbar: Snackbar? = null
     private lateinit var permissionDelegate: SessionPermissionDelegate
@@ -104,7 +108,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         }
 
         override fun onViewImage(url: String) {
-            activeSession.loadUrl(url)
+            loadUrlInActiveTab(url)
         }
 
         override fun onDownloadImage(url: String) {
@@ -138,13 +142,21 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
 
         override fun onExternalUri(uri: String): Boolean =
             ExternalAppIntentHandler.handleUri(this@BrowserActivity, uri) { fallbackUrl ->
-                activeSession.loadUrl(fallbackUrl)
+                loadUrlInActiveTab(fallbackUrl)
             }
+
+        override fun onInternalAboutUri(uri: String): Boolean {
+            if (HomeView.isHomeUrl(uri)) {
+                showHomeForActiveTab(uri)
+                return true
+            }
+            return false
+        }
     }
 
     private val contentListener = object : SessionContentDelegate.Listener {
         override fun onFullScreen(fullScreen: Boolean) {
-            binding.swipeRefresh.isEnabled = !fullScreen
+            binding.swipeRefresh.isEnabled = !fullScreen && !isHomeVisible
             if (fullScreen) {
                 binding.swipeRefresh.isRefreshing = false
             }
@@ -200,26 +212,24 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         awesomeScreenController = AwesomeScreenController(
             binding = binding.awesomeScreen,
             searchTemplateProvider = { searchEngineStore.getActiveEngine().searchUrlTemplate },
-            onNavigate = { url -> activeSession.loadUrl(url) },
+            onNavigate = { url -> loadUrlInActiveTab(url) },
             onQueryChanged = ::handleAwesomeQueryChanged,
-            onVisibilityChanged = { visible ->
-                dynamicToolbarController.setLockedVisible(visible)
-            },
+            onVisibilityChanged = { updateToolbarLock() },
         )
         topSitesAdapter = TopSitesAdapter(
             onSiteClick = { site ->
                 awesomeScreenController.dismiss()
-                activeSession.loadUrl(site.url)
+                loadUrlInActiveTab(site.url)
             },
             onSiteLongClick = { site ->
                 TopSitesAdapter.showItemActionsDialog(
                     activity = this,
                     site = site,
                     onTogglePin = { toggled ->
-                        topSitesAdapter.submitList(topSitesStore.togglePin(toggled.id))
+                        refreshTopSites(topSitesStore.togglePin(toggled.id))
                     },
                     onRemove = { removed ->
-                        topSitesAdapter.submitList(topSitesStore.remove(removed.id))
+                        refreshTopSites(topSitesStore.remove(removed.id))
                     },
                 )
             },
@@ -228,12 +238,46 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
             layoutManager = TopSitesAdapter.createListLayoutManager(this@BrowserActivity)
             adapter = topSitesAdapter
         }
-        topSitesAdapter.submitList(topSitesStore.getAll())
+        binding.homeView.callbacks = object : HomeView.Callbacks {
+            override fun onOpenUrl(url: String) {
+                loadUrlInActiveTab(url)
+            }
+
+            override fun onTopSiteLongClick(site: TopSite) {
+                TopSitesAdapter.showItemActionsDialog(
+                    activity = this@BrowserActivity,
+                    site = site,
+                    onTogglePin = { toggled ->
+                        refreshTopSites(topSitesStore.togglePin(toggled.id))
+                    },
+                    onRemove = { removed ->
+                        refreshTopSites(topSitesStore.remove(removed.id))
+                    },
+                )
+            }
+
+            override fun onOpenBookmarks() {
+                awesomeScreenController.show("", AwesomeScreenController.HomePanelTab.BOOKMARKS)
+            }
+
+            override fun onOpenHistory() {
+                awesomeScreenController.show("", AwesomeScreenController.HomePanelTab.HISTORY)
+            }
+
+            override fun onOpenDownloads() {
+                showSnackbar(getString(R.string.menu_downloads))
+            }
+
+            override fun onOpenExtensions() {
+                showSnackbar(getString(R.string.menu_extensions))
+            }
+        }
+        refreshTopSites(topSitesStore.getAll())
 
         awesomeAdapter = AwesomeAdapter(
             onNavigateUrl = { url ->
                 awesomeScreenController.dismiss()
-                activeSession.loadUrl(url)
+                loadUrlInActiveTab(url)
             },
             onSwitchToTab = { tabId ->
                 awesomeScreenController.dismiss()
@@ -242,7 +286,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
             onSearchQuery = { query ->
                 val searchUrl = searchEngineStore.getActiveEngine().buildSearchUrl(query)
                 awesomeScreenController.dismiss()
-                activeSession.loadUrl(searchUrl)
+                loadUrlInActiveTab(searchUrl)
             },
             onInsertSuggestion = { query -> awesomeScreenController.setInputText(query) },
         )
@@ -251,27 +295,32 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         binding.browserToolbar.onTabsClicked = { openTabTray() }
         onCloseChildTabToParent = { closeChildTabToParent() }
         binding.browserToolbar.onUrlClicked = {
-            awesomeScreenController.show(activeSession.state.url)
+            awesomeScreenController.show(currentTabState().url)
         }
         overflowMenu = BrowserOverflowMenu(this)
         binding.browserToolbar.onMenuClicked = { showOverflowMenu() }
         binding.browserToolbar.onSecurityClicked = {
-            SecurityInfoDialog.show(
-                activity = this,
-                state = activeSession.state,
-                trackingProtectionEnabled = activeSession.session.settings.useTrackingProtection,
-                onToggleTrackingProtection = { enabled ->
-                    activeSession.session.settings.useTrackingProtection = enabled
-                    activeSession.reload()
-                },
-                onClearSiteData = ::clearSiteDataForHost,
-            )
+            activeSession?.let { session ->
+                SecurityInfoDialog.show(
+                    activity = this,
+                    state = session.state,
+                    trackingProtectionEnabled = session.session.settings.useTrackingProtection,
+                    onToggleTrackingProtection = { enabled ->
+                        session.session.settings.useTrackingProtection = enabled
+                        session.reload()
+                    },
+                    onClearSiteData = ::clearSiteDataForHost,
+                )
+            }
         }
         binding.browserToolbar.onReloadOrStopClicked = {
-            if (activeSession.state.isLoading) {
-                activeSession.stop()
+            val session = activeSession
+            if (session == null) {
+                refreshTopSites()
+            } else if (session.state.isLoading) {
+                session.stop()
             } else {
-                activeSession.reload()
+                session.reload()
             }
         }
         onBackPressedDispatcher.addCallback(
@@ -325,23 +374,20 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
-        if (::activeSession.isInitialized) {
-            val current = binding.geckoView.session
-            if (current !== activeSession.session) {
-                if (current != null) {
-                    binding.geckoView.releaseSession()
-                }
-                binding.geckoView.setSession(activeSession.session)
+        val session = activeSession ?: return
+        val current = binding.geckoView.session
+        if (current !== session.session) {
+            if (current != null) {
+                binding.geckoView.releaseSession()
             }
-            activeSession.setActive(true)
+            binding.geckoView.setSession(session.session)
         }
+        session.setActive(true)
     }
 
     override fun onStop() {
         isActivityStarted = false
-        if (::activeSession.isInitialized) {
-            activeSession.setActive(false)
-        }
+        activeSession?.setActive(false)
         if (::tabManager.isInitialized) {
             tabManager.persistAsync()
         }
@@ -351,15 +397,15 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     override fun onResume() {
         super.onResume()
         isActivityResumed = true
-        if (::activeSession.isInitialized && activeSession.state.isSuspended) {
+        if (activeSession?.state?.isSuspended == true) {
             recoverActiveSession()
         }
     }
 
     override fun onPause() {
         isActivityResumed = false
-        if (::activeSession.isInitialized) {
-            tabManager.captureThumbnail(activeSession.tabId, binding.geckoView)
+        activeSession?.let { session ->
+            tabManager.captureThumbnail(session.tabId, binding.geckoView)
         }
         if (::tabManager.isInitialized) {
             tabManager.persistAsync()
@@ -389,7 +435,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         hideCrashBanner()
         currentScrollY = 0
         dynamicToolbarController.onPageNavigation()
-        activeSession.loadUrl(url)
+        loadUrlInActiveTab(url)
     }
 
     override fun onRequestPermissionsResult(
@@ -412,7 +458,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
             if (event.isCtrlPressed) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_L -> {
-                        awesomeScreenController.show(activeSession.state.url)
+                        awesomeScreenController.show(currentTabState().url)
                         return true
                     }
                     KeyEvent.KEYCODE_T -> {
@@ -420,9 +466,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
                         return true
                     }
                     KeyEvent.KEYCODE_W -> {
-                        if (::activeSession.isInitialized) {
-                            handleCloseTab(activeSession.tabId, fromTray = false)
-                        }
+                        activeTabId?.let { handleCloseTab(it, fromTray = false) }
                         return true
                     }
                     KeyEvent.KEYCODE_F -> {
@@ -430,22 +474,18 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
                         return true
                     }
                     KeyEvent.KEYCODE_R -> {
-                        activeSession.reload(bypassCache = event.isShiftPressed)
+                        activeSession?.reload(bypassCache = event.isShiftPressed)
                         return true
                     }
                 }
             } else if (event.isAltPressed) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        if (activeSession.state.canGoBack) {
-                            activeSession.goBack()
-                        }
+                        activeSession?.takeIf { it.state.canGoBack }?.goBack()
                         return true
                     }
                     KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        if (activeSession.state.canGoForward) {
-                            activeSession.goForward()
-                        }
+                        activeSession?.takeIf { it.state.canGoForward }?.goForward()
                         return true
                     }
                 }
@@ -455,8 +495,9 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     }
 
     private fun handleBackNavigation(callback: OnBackPressedCallback) {
-        if (fullscreenManager.onBackPressed(activeSession.session)) {
-            binding.swipeRefresh.isEnabled = true
+        val currentSession = activeSession
+        if (currentSession != null && fullscreenManager.onBackPressed(currentSession.session)) {
+            binding.swipeRefresh.isEnabled = !isHomeVisible
             dynamicToolbarController.setFullscreen(false)
             return
         }
@@ -475,8 +516,8 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
             supportFragmentManager.popBackStack()
             return
         }
-        if (activeSession.state.canGoBack) {
-            activeSession.goBack()
+        if (currentSession != null && currentSession.state.canGoBack) {
+            currentSession.goBack()
             return
         }
         if (onCloseChildTabToParent?.invoke() == true) {
@@ -501,10 +542,8 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         dynamicToolbarController.detach()
         fullscreenManager.detach()
         binding.geckoView.setOnTouchListener(null)
-        if (::activeSession.isInitialized) {
-            activeSession.setActive(false)
-            detachActiveSession()
-        }
+        activeSession?.setActive(false)
+        detachActiveSession()
         permissionDelegate.detach()
         binding.geckoView.releaseSession()
         if (isFinishing && ::tabManager.isInitialized) {
@@ -535,33 +574,142 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         binding.browserToolbar.setTabCount(count)
     }
 
+    private fun currentTabState(): TabState {
+        activeSession?.let { return it.state }
+        val tab = tabManager.tabStore.activeTab()
+        return TabState(
+            tabId = tab?.id ?: activeTabId.orEmpty(),
+            url = tab?.url ?: DEFAULT_HOME_URL,
+            title = tab?.title.orEmpty(),
+            isDesktopMode = tab?.isDesktopMode == true,
+            isPrivate = tab?.isPrivate == true,
+        )
+    }
+
+    private fun updateToolbarLock() {
+        dynamicToolbarController.setLockedVisible(isHomeVisible || awesomeScreenController.isShowing)
+    }
+
+    private fun refreshTopSites(sites: List<TopSite> = topSitesStore.getAll()) {
+        topSitesAdapter.submitList(sites)
+        binding.homeView.submitTopSites(sites)
+    }
+
+    private fun loadUrlInActiveTab(url: String) {
+        if (HomeView.isHomeUrl(url)) {
+            showHomeForActiveTab(url)
+            return
+        }
+        val tab = tabManager.tabStore.activeTab()
+            ?: tabManager.createTab(url = url, isPrivate = false, select = true)
+        tabManager.tabStore.update(tab.id) { it.copy(url = url) }
+        val updatedTab = tabManager.tabStore.getTab(tab.id) ?: tab.copy(url = url)
+        val current = activeSession
+        if (current != null && current.tabId == updatedTab.id) {
+            isHomeVisible = false
+            binding.homeView.visibility = View.GONE
+            binding.swipeRefresh.isEnabled = !fullscreenManager.isFullscreen
+            updateToolbarLock()
+            current.loadUrl(url)
+        } else {
+            switchToTab(updatedTab)
+        }
+    }
+
+    private fun showHomeForActiveTab(homeUrl: String = HomeView.URL_ABOUT_HOME) {
+        val tab = tabManager.tabStore.activeTab() ?: return
+        activeSession?.let { prev ->
+            prev.setActive(false)
+            detachActiveSession()
+            binding.geckoView.releaseSession()
+        }
+        activeSession = null
+        tabManager.tabStore.update(tab.id) { it.copy(url = homeUrl) }
+        hideCrashBanner()
+        currentScrollY = 0
+        dynamicToolbarController.onPageNavigation()
+        activeTabId = tab.id
+        wasActiveSessionLoading = false
+        isHomeVisible = true
+        binding.homeView.render(isPrivate = tab.isPrivate, topSites = topSitesStore.getAll())
+        binding.homeView.visibility = View.VISIBLE
+        binding.swipeRefresh.isEnabled = false
+        binding.swipeRefresh.isRefreshing = false
+        updateToolbarLock()
+        binding.browserToolbar.setPrivateMode(tab.isPrivate)
+        applySystemBarPrivacyTint(tab.isPrivate)
+        binding.browserToolbar.render(
+            TabState(tabId = tab.id, url = homeUrl, isPrivate = tab.isPrivate),
+        )
+    }
+
     private fun switchToTab(tab: TabModel) {
-        if (::activeSession.isInitialized &&
-            activeSession.tabId == tab.id &&
-            binding.geckoView.session === activeSession.session
+        if (HomeView.isHomeUrl(tab.url) &&
+            tab.serializedState.isNullOrEmpty() &&
+            !tabManager.sessionPool.contains(tab.id)
         ) {
+            activeSession?.let { prev ->
+                tabManager.captureThumbnail(prev.tabId, binding.geckoView)
+                prev.setActive(false)
+                detachActiveSession()
+                binding.geckoView.releaseSession()
+            }
+            activeSession = null
+            hideCrashBanner()
+            currentScrollY = 0
+            dynamicToolbarController.onPageNavigation()
+            activeTabId = tab.id
+            wasActiveSessionLoading = false
+            isHomeVisible = true
+            binding.homeView.render(isPrivate = tab.isPrivate, topSites = topSitesStore.getAll())
+            binding.homeView.visibility = View.VISIBLE
+            binding.swipeRefresh.isEnabled = false
+            binding.swipeRefresh.isRefreshing = false
+            updateToolbarLock()
+            binding.browserToolbar.setPrivateMode(tab.isPrivate)
+            applySystemBarPrivacyTint(tab.isPrivate)
+            binding.browserToolbar.render(
+                TabState(tabId = tab.id, url = tab.url, isPrivate = tab.isPrivate),
+            )
+            return
+        }
+
+        val current = activeSession
+        if (current != null &&
+            current.tabId == tab.id &&
+            binding.geckoView.session === current.session
+        ) {
+            isHomeVisible = false
+            binding.homeView.visibility = View.GONE
+            binding.swipeRefresh.isEnabled = !fullscreenManager.isFullscreen
+            updateToolbarLock()
             activeTabId = tab.id
             binding.browserToolbar.setPrivateMode(tab.isPrivate)
             applySystemBarPrivacyTint(tab.isPrivate)
-            binding.browserToolbar.render(activeSession.state)
+            binding.browserToolbar.render(current.state)
             return
         }
-        if (::activeSession.isInitialized) {
-            tabManager.captureThumbnail(activeSession.tabId, binding.geckoView)
-            activeSession.setActive(false)
+        if (current != null) {
+            tabManager.captureThumbnail(current.tabId, binding.geckoView)
+            current.setActive(false)
             detachActiveSession()
             binding.geckoView.releaseSession()
         }
         hideCrashBanner()
         currentScrollY = 0
         dynamicToolbarController.onPageNavigation()
-        activeSession = tabManager.getOrCreateSession(tab)
+        isHomeVisible = false
+        binding.homeView.visibility = View.GONE
+        binding.swipeRefresh.isEnabled = !fullscreenManager.isFullscreen
+        updateToolbarLock()
+        val nextSession = tabManager.getOrCreateSession(tab)
+        activeSession = nextSession
         activeTabId = tab.id
-        wasActiveSessionLoading = activeSession.state.isLoading
+        wasActiveSessionLoading = nextSession.state.isLoading
         binding.browserToolbar.setPrivateMode(tab.isPrivate)
         applySystemBarPrivacyTint(tab.isPrivate)
-        attachSession(activeSession)
-        activeSession.setActive(isActivityStarted)
+        attachSession(nextSession)
+        nextSession.setActive(isActivityStarted)
     }
 
     @Suppress("DEPRECATION")
@@ -579,7 +727,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     }
 
     private fun detachActiveSession() {
-        activeSession.detachActivityDelegates()
+        activeSession?.detachActivityDelegates()
     }
 
     private fun attachSession(session: CorsacSession) {
@@ -614,8 +762,8 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
 
     private fun openTabTray() {
         if (supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) != null) return
-        if (::activeSession.isInitialized) {
-            tabManager.captureThumbnail(activeSession.tabId, binding.geckoView)
+        activeSession?.let { session ->
+            tabManager.captureThumbnail(session.tabId, binding.geckoView)
         }
         val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
         TabTrayFragment.newInstance(initialPrivate = isPrivate)
@@ -741,10 +889,15 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         binding.swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.chrome_surface_elevated)
         binding.swipeRefresh.setColorSchemeResources(R.color.chrome_accent)
         binding.swipeRefresh.setOnRefreshListener {
-            activeSession.reload()
+            val session = activeSession
+            if (session != null) {
+                session.reload()
+            } else {
+                binding.swipeRefresh.isRefreshing = false
+            }
         }
         binding.swipeRefresh.setOnChildScrollUpCallback { _, _ ->
-            currentScrollY > 0 || !allowSwipeToRefresh || fullscreenManager.isFullscreen
+            isHomeVisible || currentScrollY > 0 || !allowSwipeToRefresh || fullscreenManager.isFullscreen
         }
         binding.geckoView.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -808,31 +961,33 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     }
 
     private fun recoverActiveSession() {
+        val session = activeSession ?: return
         hideCrashBanner()
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
-        val restored = activeSession.recover(runtime)
+        val restored = session.recover(runtime)
         val current = binding.geckoView.session
-        if (current !== activeSession.session) {
+        if (current !== session.session) {
             if (current != null) {
                 binding.geckoView.releaseSession()
             }
-            binding.geckoView.setSession(activeSession.session)
+            binding.geckoView.setSession(session.session)
         }
-        activeSession.setActive(isActivityStarted)
+        session.setActive(isActivityStarted)
         if (!restored) {
-            activeSession.loadUrl(DEFAULT_HOME_URL)
+            showHomeForActiveTab()
         }
     }
 
     private fun replaceCrashedSession() {
         hideCrashBanner()
-        if (::activeSession.isInitialized) {
-            handleCloseTab(activeSession.tabId, fromTray = false)
+        activeSession?.let { session ->
+            handleCloseTab(session.tabId, fromTray = false)
         }
     }
 
     private fun openUrlInSession(url: String, isPrivate: Boolean, linkToParent: Boolean = false) {
-        val parentId = if (linkToParent && ::activeSession.isInitialized && isPrivate == activeSession.isPrivate) {
+        val currentIsPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
+        val parentId = if (linkToParent && isPrivate == currentIsPrivate) {
             activeTabId
         } else {
             null
@@ -850,7 +1005,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     }
 
     private fun showOverflowMenu() {
-        val state = activeSession.state
+        val state = currentTabState()
         overflowMenu.show(
             anchor = binding.browserToolbar.binding.btnMenu,
             toolbarPosition = toolbarPositionController.position,
@@ -864,9 +1019,12 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
                 showQuit = false,
             ),
             callbacks = object : BrowserOverflowMenu.Callbacks {
-                override fun onForward() = activeSession.goForward()
+                override fun onForward() {
+                    activeSession?.goForward()
+                }
                 override fun onReloadOrStop() {
-                    if (activeSession.state.isLoading) activeSession.stop() else activeSession.reload()
+                    val session = activeSession ?: return
+                    if (session.state.isLoading) session.stop() else session.reload()
                 }
                 override fun onShare() = shareCurrentUrl()
                 override fun onSiteInfo() {
@@ -875,8 +1033,9 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
                 override fun onNewTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = false)
                 override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
                 override fun onToggleDesktopSite() {
-                    activeSession.setDesktopMode(!activeSession.state.isDesktopMode)
-                    activeSession.reload()
+                    val session = activeSession ?: return
+                    session.setDesktopMode(!session.state.isDesktopMode)
+                    session.reload()
                 }
                 override fun onQuit() = finish()
             },
@@ -884,8 +1043,8 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     }
 
     private fun shareCurrentUrl() {
-        val url = activeSession.state.url
-        if (url.isBlank()) return
+        val url = currentTabState().url
+        if (url.isBlank() || HomeView.isHomeUrl(url)) return
         val sendIntent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, url)
@@ -906,7 +1065,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
                     val activity = activityRef.get() ?: return@accept
                     if (activity.isDestroyed) return@accept
                     activity.showSnackbar(activity.getString(R.string.security_site_data_cleared, host))
-                    activity.activeSession.reload()
+                    activity.activeSession?.reload()
                 },
                 null,
             )
@@ -925,7 +1084,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
             query = trimmed,
             engine = engine,
             enabled = true,
-            isPrivate = activeSession.isPrivate,
+            isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true,
         ) { suggestions ->
             if (isDestroyed || !awesomeScreenController.isShowing) return@requestSuggestions
             val items = mutableListOf<AwesomeItem>()
@@ -966,7 +1125,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     }
 
     companion object {
-        private const val DEFAULT_HOME_URL = "https://example.com"
+        private const val DEFAULT_HOME_URL = HomeView.URL_ABOUT_HOME
         private const val KEY_ACTIVE_TAB_ID = "active_tab_id"
         private const val EXTRA_TOOLBAR_POSITION = "corsac.toolbar_position"
         private const val EXTRA_THEME_MODE = "corsac.theme_mode"

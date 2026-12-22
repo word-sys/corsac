@@ -278,7 +278,10 @@ class BrowserToolbarView @JvmOverloads constructor(
 
     fun formatDisplayUrl(url: String): CharSequence {
         val trimmed = url.trim()
-        if (trimmed.isEmpty() || trimmed.equals("about:home", ignoreCase = true)) {
+        if (trimmed.isEmpty() ||
+            trimmed.equals("about:home", ignoreCase = true) ||
+            trimmed.equals("about:newtab", ignoreCase = true)
+        ) {
             return ""
         }
         val uri = Uri.parse(trimmed)
