@@ -251,3 +251,45 @@ Phase 5 standalone Android XML UI shell development is now unlocked.
 
 ### Open Follow-Up (Non-Blocking)
 - Tune `DynamicToolbarController` scroll-hiding sensitivity / `onScrollChanged` behavior on Note 4 hardware once interactive touch testing is done (kept outside Phase 7 scope).
+
+---
+
+## Phase 7: Tab Management & 3 GB RAM Memory-Aware Session Pool (Step 101)
+
+**Date (UTC):** `2026-12-22T14:36Z`
+**Device:** Samsung Galaxy Note 4 `SM-N910C` (`trelte`, Android `6.0.1` / API `23`, `armeabi-v7a`, ADB `4100fe9fe4b813f3`)
+**APK:** `app/build/outputs/apk/debug/app-debug.apk` (`152,321,863` bytes, SHA-256 `7caed2d2767944b7ac1f2951b4ccdd42f90a8cf99ada7321ec1c0e59a8a560fd`)
+
+### API 23 Hardware Bug Found & Fixed During Step 101
+- **Issue:** Initial test hit a deterministic `SIGSEGV (fault addr 0x20)` on the `Renderer` thread inside `io.github.word_sys.corsac:gpu_disable_art_image_` whenever `TabThumbnailManager.capture()` called `GeckoView.capturePixels()`. Mozilla `esr153`'s `UiCompositorControllerParent::RecvRequestScreenPixels` allocates an `AndroidHardwareBuffer` (`AHardwareBuffer`, API 26+), which does not exist on Android 6.0.1 (API 23).
+- **Fix (`:app` only; zero `upstream/` edits):** Guarded `geckoView.capturePixels()` with `Build.VERSION.SDK_INT >= Build.VERSION_CODES.O` in `TabThumbnailManager.kt`. On API 23–25, normal tabs render a flat `0dp` `240x300` `Bitmap.Config.RGB_565` preview card using semantic theme tokens and persist it atomically as JPEG (`quality = 72`) under `cacheDir/thumbs/`; private tabs never persist thumbnails to disk. Skipped capture on blank / `about:blank` / `about:home` / `about:newtab` URLs. Also guarded `BrowserActivity.switchToTab()` to call `setActive(true)` only when `isActivityStarted`.
+
+### Verified Results
+
+| Check | Status | Details |
+| --- | --- | --- |
+| Unit Tests (`:app:testDebugUnitTest`) | `PASS` | `33/33` passed (`SearchEngineStoreTest` `5/5`, `SessionPoolTest` `6/6`, `TabStoreTest` `7/7`, `ExternalAppIntentHandlerTest` `7/7`, `UrlClassifierTest` `8/8`). |
+| Cold Start (`about:home` Zero Content-Process RAM) | `PASS` | `ThisTime: 524 ms`, `TotalTime: 524 ms`, `WaitTime: 533 ms`; native `HomeView` (`Corsac` wordmark, 4 quick chips, `tab_counter_text="1"`) rendered with **1 process only** (`io.github.word_sys.corsac`, `82,624 kB` RSS; `0` Gecko `:tab` or `:gpu` processes spawned). |
+| 12 Distinct Web Pages (9 Normal + 3 Private) | `PASS` | Loaded 9 normal tabs (`example.com`, `iana.org/domains/reserved`, `info.cern.ch`, Wikipedia `Corsac_fox`, `Samsung_Galaxy_Note_4`, `Android_Marshmallow`, `Firefox`, `Privacy`, `Gecko_(software)`) and 3 private tabs (`Cryptography`, `Linux`, `Encryption`) via `TabTrayFragment` UI. |
+| Visual Tab Tray & Thumbnails | `PASS` | 2-column `0dp` tile grid rendered real `RGB_565` JPEG thumbnails (`thumb_*.jpg`, ~3.3–3.7 KB each in `cache/thumbs/`) for normal tabs only, zero private thumbnails, and `Tab suspended to save memory` indicator on LRU-evicted background tabs. |
+| Private Browsing Isolation & Notification | `PASS` | `tabs.json` contained exactly `9` normal tabs and `0` private URLs/IDs. Ongoing notification `id=1001` (`color=0xff2b1b3d`, `ic_private_mask`, `vis=SECRET`, action `"Close private tabs"`) active while private tabs existed. |
+| `am send-trim-memory RUNNING_CRITICAL` | `PASS` | Evicted background warm content process (`tab_disable_art_image_25`, `70,508 kB`), reduced combined `TOTAL PSS` by `67,435 kB` (`-65.9 MiB` / `-14.8%`), zero crashes. |
+| Suspended Tab Tap-to-Restore | `PASS` | Tapped suspended `Example Domain` tile in `TabTrayFragment`; restored seamlessly (`url_display = 'example.com'`, `tab_counter_text = '9'`). |
+| Undo Close Tab Snackbar | `PASS` | Closing a tab showed `"Tab closed"` / `"Undo"` snackbar; tapping `"Undo"` within 6s restored `www.iana.org/domains/reserved` and preserved count (`8` after earlier expired close committed). |
+| Kill & Relaunch Persistence + Private Wipe | `PASS` | After `am force-stop` + relaunch (`526 ms`), normal tabs returned (`tab_counter_text = '8'`, `en.wikipedia.org/wiki/Firefox`), Private tray showed `"No private tabs"`, and notification `id=1001` was no longer active (only historical entry in `mArchive`). |
+| Crash / Linker / Fatal Audit | `PASS` | `ZERO_FATAL_SIGNATURES` (`0` `FATAL EXCEPTION`, `0` `SIGSEGV`, `0` `SIGILL`, `0` `NoSuchMethodError`, `0` `NoClassDefFoundError`, `0` `UnsatisfiedLinkError`). |
+
+### `dumpsys meminfo` — Before vs After `am send-trim-memory RUNNING_CRITICAL`
+
+| Process | Before Trim `TOTAL PSS` (kB) | After Trim `TOTAL PSS` (kB) | Delta (kB) |
+| --- | ---: | ---: | ---: |
+| `io.github.word_sys.corsac` (main) | `199,737` | `199,826` | `+89` |
+| `:gpu_disable_art_image_` | `83,819` | `82,663` | `-1,156` |
+| `:tab_disable_art_image_14` | `17,548` | `19,167` | `+1,619` |
+| `:utility_disable_art_image_` | `11,442` | `11,774` | `+332` |
+| `:tab_disable_art_image_15` | `72,855` | `75,044` | `+2,189` |
+| `:tab_disable_art_image_25` (evicted) | `70,508` | `0` (terminated) | `-70,508` |
+| **Combined Total** | **`455,909` (`445.2 MiB`)** | **`388,474` (`379.4 MiB`)** | **`-67,435` (`-65.9 MiB`, `-14.8%`)** |
+
+**Phase 7 Note 4 Verification: PASS**
+

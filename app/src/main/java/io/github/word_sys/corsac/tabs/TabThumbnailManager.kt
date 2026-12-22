@@ -7,13 +7,20 @@ import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Rect
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.LruCache
+import androidx.core.content.ContextCompat
+import io.github.word_sys.corsac.R
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import org.mozilla.geckoview.GeckoView
 
 class TabThumbnailManager(
@@ -38,8 +45,51 @@ class TabThumbnailManager(
         tabId: String,
         isPrivate: Boolean,
         geckoView: GeckoView,
+        title: String = "",
+        url: String = "",
         onCaptured: ((String?) -> Unit)? = null,
     ) {
+        val trimmedUrl = url.trim()
+        if (trimmedUrl.isEmpty() ||
+            trimmedUrl.equals("about:blank", ignoreCase = true) ||
+            trimmedUrl.equals("about:home", ignoreCase = true) ||
+            trimmedUrl.equals("about:newtab", ignoreCase = true)
+        ) {
+            onCaptured?.invoke(null)
+            return
+        }
+
+        // esr153 RecvRequestScreenPixels uses AHardwareBuffer (API 26+); guard API 23-25 from GPU SIGSEGV.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            if (isPrivate) {
+                onCaptured?.invoke(null)
+                return
+            }
+            val ctx = geckoView.context.applicationContext
+            val host = Uri.parse(trimmedUrl).host ?: title.ifBlank { trimmedUrl }
+            val paletteRes = TILE_COLOR_RES_IDS[abs(host.lowercase(Locale.ROOT).hashCode()) % TILE_COLOR_RES_IDS.size]
+            val headerColor = ContextCompat.getColor(ctx, paletteRes)
+            val surfaceColor = ContextCompat.getColor(ctx, R.color.chrome_surface)
+            val dividerColor = ContextCompat.getColor(ctx, R.color.chrome_divider)
+            val monogramColor = ContextCompat.getColor(ctx, R.color.chrome_tile_text)
+            val monogram = host.firstOrNull { it.isLetterOrDigit() }?.uppercaseChar()?.toString() ?: "?"
+            executor.execute {
+                val preview = renderApi23FallbackPreview(
+                    monogram = monogram,
+                    headerColor = headerColor,
+                    surfaceColor = surfaceColor,
+                    dividerColor = dividerColor,
+                    monogramColor = monogramColor,
+                )
+                memoryCache.put(tabId, preview)
+                val savedPath = writeJpegAtomically(thumbFile(tabId), preview)
+                if (onCaptured != null) {
+                    mainHandler.post { onCaptured(savedPath) }
+                }
+            }
+            return
+        }
+
         if (!geckoView.isAttachedToWindow ||
             geckoView.width <= 0 ||
             geckoView.height <= 0 ||
@@ -148,6 +198,38 @@ class TabThumbnailManager(
         executor.shutdownNow()
     }
 
+    private fun renderApi23FallbackPreview(
+        monogram: String,
+        headerColor: Int,
+        surfaceColor: Int,
+        dividerColor: Int,
+        monogramColor: Int,
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(MAX_WIDTH_PX, MAX_HEIGHT_PX, Bitmap.Config.RGB_565)
+        val canvas = Canvas(bitmap)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        canvas.drawColor(surfaceColor)
+
+        val headerHeight = 96f
+        paint.color = headerColor
+        canvas.drawRect(0f, 0f, MAX_WIDTH_PX.toFloat(), headerHeight, paint)
+
+        paint.color = monogramColor
+        paint.textSize = 44f
+        paint.textAlign = Paint.Align.CENTER
+        paint.typeface = Typeface.DEFAULT_BOLD
+        val baseline = headerHeight / 2f - (paint.descent() + paint.ascent()) / 2f
+        canvas.drawText(monogram, MAX_WIDTH_PX / 2f, baseline, paint)
+
+        paint.color = dividerColor
+        canvas.drawRect(20f, 124f, 180f, 138f, paint)
+        canvas.drawRect(20f, 158f, 220f, 168f, paint)
+        canvas.drawRect(20f, 180f, 210f, 190f, paint)
+        canvas.drawRect(20f, 202f, 164f, 212f, paint)
+        canvas.drawRect(20f, 234f, 220f, 272f, paint)
+        return bitmap
+    }
+
     private fun processAndStore(tabId: String, isPrivate: Boolean, source: Bitmap): String? {
         val (targetW, targetH) = computeTargetSize(source.width, source.height)
         val scaled = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.RGB_565)
@@ -222,5 +304,15 @@ class TabThumbnailManager(
         private const val MAX_HEIGHT_PX = 300
         private const val JPEG_QUALITY = 72
         private const val MAX_CACHE_BYTES = 4 * 1024 * 1024
+        private val TILE_COLOR_RES_IDS = intArrayOf(
+            R.color.top_site_tile_0,
+            R.color.top_site_tile_1,
+            R.color.top_site_tile_2,
+            R.color.top_site_tile_3,
+            R.color.top_site_tile_4,
+            R.color.top_site_tile_5,
+            R.color.top_site_tile_6,
+            R.color.top_site_tile_7,
+        )
     }
 }

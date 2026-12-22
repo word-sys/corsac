@@ -709,7 +709,9 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         binding.browserToolbar.setPrivateMode(tab.isPrivate)
         applySystemBarPrivacyTint(tab.isPrivate)
         attachSession(nextSession)
-        nextSession.setActive(isActivityStarted)
+        if (isActivityStarted) {
+            nextSession.setActive(true)
+        }
     }
 
     @Suppress("DEPRECATION")
@@ -739,7 +741,9 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
                     binding.swipeRefresh.isRefreshing = false
                 }
                 if (wasActiveSessionLoading && !state.isLoading) {
-                    tabManager.captureThumbnail(session.tabId, binding.geckoView)
+                    if (state.url.isNotBlank() && !state.url.equals("about:blank", ignoreCase = true)) {
+                        tabManager.captureThumbnail(session.tabId, binding.geckoView)
+                    }
                 }
                 wasActiveSessionLoading = state.isLoading
             }

@@ -338,7 +338,13 @@ class TabManager(
 
     fun captureThumbnail(tabId: String, geckoView: GeckoView) {
         val tab = tabStore.getTab(tabId) ?: return
-        thumbnailManager.capture(tab.id, tab.isPrivate, geckoView) { path ->
+        thumbnailManager.capture(
+            tabId = tab.id,
+            isPrivate = tab.isPrivate,
+            geckoView = geckoView,
+            title = tab.title,
+            url = tab.url,
+        ) { path ->
             if (path != null) {
                 tabStore.update(tab.id) { it.copy(thumbnailPath = path) }
             }
