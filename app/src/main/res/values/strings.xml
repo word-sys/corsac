@@ -222,4 +222,6 @@
     <string name="ext_pinned_to_toolbar">Pinned %1$s to toolbar</string>
     <string name="ext_unpinned_from_toolbar">Unpinned %1$s from toolbar</string>
     <string name="cd_pinned_extension">Pinned extension</string>
+    <string name="cd_expand_popup">Expand popup</string>
+    <string name="cd_collapse_popup">Collapse popup</string>
 </resources>
