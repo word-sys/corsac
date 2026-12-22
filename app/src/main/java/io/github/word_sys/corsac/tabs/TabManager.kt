@@ -1,0 +1,308 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.tabs
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import io.github.word_sys.corsac.engine.CorsacSession
+import io.github.word_sys.corsac.engine.TabState
+import java.util.UUID
+import java.util.concurrent.Executors
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoView
+
+class TabManager(
+    val tabStore: TabStore,
+    val sessionPool: SessionPool,
+    val serializer: SessionStateSerializer,
+    val thumbnailManager: TabThumbnailManager,
+    private val runtimeProvider: () -> GeckoRuntime,
+    private val undoTimeoutMs: Long = UNDO_TIMEOUT_MS,
+    private val scheduleUndoExpiry: (Long, () -> Unit) -> () -> Unit = defaultUndoScheduler(),
+    private val runIo: (() -> Unit) -> Unit = defaultIoRunner(),
+) {
+    private constructor(
+        context: Context,
+        runtimeProvider: () -> GeckoRuntime,
+        store: TabStore,
+    ) : this(
+        tabStore = store,
+        sessionPool = SessionPool(context.applicationContext, store),
+        serializer = SessionStateSerializer(context.applicationContext),
+        thumbnailManager = TabThumbnailManager(context.applicationContext),
+        runtimeProvider = runtimeProvider,
+    )
+
+    constructor(
+        context: Context,
+        runtimeProvider: () -> GeckoRuntime,
+    ) : this(
+        context = context,
+        runtimeProvider = runtimeProvider,
+        store = TabStore(),
+    )
+
+    data class ClosedTabEntry(
+        val tab: TabModel,
+        val originalIndex: Int,
+    )
+
+    data class ClosedTabsBatch(
+        val entries: List<ClosedTabEntry>,
+        val previousActiveTabId: String?,
+        val isPrivate: Boolean,
+    ) {
+        val count: Int
+            get() = entries.size
+    }
+
+    private val undoLock = Any()
+    private var pendingUndo: ClosedTabsBatch? = null
+    private var cancelPendingExpiry: (() -> Unit)? = null
+    private var restoredFromDisk = false
+
+    fun restoreOrCreateInitialTab(initialUrl: String?, defaultUrl: String): TabModel {
+        if (!restoredFromDisk) {
+            restoredFromDisk = true
+            val restored = serializer.load()
+            if (restored.tabs.isNotEmpty()) {
+                tabStore.addAll(restored.tabs, restored.activeTabId)
+                thumbnailManager.pruneOrphans(restored.tabs.mapTo(HashSet(restored.tabs.size)) { it.id })
+            }
+        }
+        if (!initialUrl.isNullOrBlank()) {
+            return createTab(url = initialUrl, isPrivate = false, select = true)
+        }
+        tabStore.activeTab()?.let { return it }
+        return createTab(url = defaultUrl, isPrivate = false, select = true)
+    }
+
+    fun createTab(
+        url: String = "",
+        isPrivate: Boolean = false,
+        parentTabId: String? = null,
+        select: Boolean = true,
+        desktopMode: Boolean = false,
+    ): TabModel {
+        val tab = TabModel(
+            id = UUID.randomUUID().toString(),
+            url = url,
+            isPrivate = isPrivate,
+            isDesktopMode = desktopMode,
+            parentTabId = parentTabId,
+            isSuspended = false,
+        )
+        val insertIndex = parentTabId
+            ?.let { tabStore.indexOf(it) }
+            ?.takeIf { it >= 0 }
+            ?.plus(1)
+        tabStore.add(tab, index = insertIndex, select = select)
+        if (!isPrivate) {
+            persistAsync()
+        }
+        return tab
+    }
+
+    fun selectTab(tabId: String): TabModel? {
+        val selected = tabStore.selectTab(tabId) ?: return null
+        persistAsync()
+        return selected
+    }
+
+    fun getOrCreateSession(tab: TabModel): CorsacSession {
+        val hadWarmSession = sessionPool.contains(tab.id)
+        val session = sessionPool.acquire(tab, runtimeProvider(), tabStore.activeTabId())
+        // SessionPool.acquire only auto-loads suspended/restored tabs; load fresh tab URLs here.
+        if (!hadWarmSession &&
+            !tab.isSuspended &&
+            tab.serializedState.isNullOrEmpty() &&
+            tab.url.isNotBlank() &&
+            session.state.url.isBlank()
+        ) {
+            session.loadUrl(tab.url)
+        }
+        return session
+    }
+
+    fun syncSessionState(tabId: String, state: TabState) {
+        val existing = tabStore.getTab(tabId) ?: return
+        val nextUrl = state.url.ifBlank { existing.url }
+        val nextTitle = state.title.ifBlank { existing.title }
+        val nextSerialized = state.lastSessionState ?: existing.serializedState
+        if (nextUrl != existing.url ||
+            nextTitle != existing.title ||
+            state.isDesktopMode != existing.isDesktopMode ||
+            state.isSuspended != existing.isSuspended ||
+            nextSerialized != existing.serializedState
+        ) {
+            tabStore.update(tabId) { current ->
+                current.copy(
+                    url = nextUrl,
+                    title = nextTitle,
+                    isDesktopMode = state.isDesktopMode,
+                    isSuspended = state.isSuspended,
+                    serializedState = nextSerialized,
+                )
+            }
+        }
+    }
+
+    fun closeTab(tabId: String): ClosedTabsBatch? {
+        commitPendingUndo()
+        val snapshot = tabStore.snapshot()
+        val index = snapshot.tabs.indexOfFirst { it.id == tabId }
+        if (index < 0) return null
+
+        val enrichedTab = enrichFromWarmSession(snapshot.tabs[index])
+        sessionPool.release(tabId, closeSession = true)
+        tabStore.remove(tabId) ?: return null
+
+        val batch = ClosedTabsBatch(
+            entries = listOf(ClosedTabEntry(enrichedTab, index)),
+            previousActiveTabId = snapshot.activeTabId,
+            isPrivate = enrichedTab.isPrivate,
+        )
+        storePendingUndo(batch)
+        persistAsync()
+        return batch
+    }
+
+    fun closeAllTabs(isPrivate: Boolean): ClosedTabsBatch? {
+        commitPendingUndo()
+        val snapshot = tabStore.snapshot()
+        val entries = mutableListOf<ClosedTabEntry>()
+        snapshot.tabs.forEachIndexed { index, tab ->
+            if (tab.isPrivate == isPrivate) {
+                entries.add(ClosedTabEntry(enrichFromWarmSession(tab), index))
+            }
+        }
+        if (entries.isEmpty()) return null
+
+        entries.forEach { entry ->
+            sessionPool.release(entry.tab.id, closeSession = true)
+        }
+        tabStore.removeAll(isPrivate)
+
+        val batch = ClosedTabsBatch(
+            entries = entries,
+            previousActiveTabId = snapshot.activeTabId,
+            isPrivate = isPrivate,
+        )
+        storePendingUndo(batch)
+        persistAsync()
+        return batch
+    }
+
+    fun undoClose(): TabModel? {
+        val batch = synchronized(undoLock) {
+            cancelPendingExpiry?.invoke()
+            cancelPendingExpiry = null
+            val current = pendingUndo ?: return null
+            pendingUndo = null
+            current
+        }
+
+        batch.entries.sortedBy { it.originalIndex }.forEach { entry ->
+            tabStore.add(entry.tab, index = entry.originalIndex, select = false)
+        }
+        val targetId = batch.previousActiveTabId
+            ?.takeIf { id -> batch.entries.any { it.tab.id == id } }
+            ?: batch.entries.last().tab.id
+        val restored = tabStore.selectTab(targetId)
+        persistAsync()
+        return restored
+    }
+
+    fun pendingUndoBatch(): ClosedTabsBatch? = synchronized(undoLock) { pendingUndo }
+
+    fun commitPendingUndo() {
+        val batch = synchronized(undoLock) {
+            cancelPendingExpiry?.invoke()
+            cancelPendingExpiry = null
+            val current = pendingUndo ?: return
+            pendingUndo = null
+            current
+        }
+        batch.entries.forEach { entry ->
+            if (tabStore.getTab(entry.tab.id) == null) {
+                thumbnailManager.remove(entry.tab.id)
+                val tabId = entry.tab.id
+                runIo { serializer.deleteTabState(tabId) }
+            }
+        }
+    }
+
+    fun closeChildTabToParent(): ClosedTabsBatch? {
+        val active = tabStore.activeTab() ?: return null
+        val parentId = active.parentTabId ?: return null
+        if (tabStore.getTab(parentId) == null) return null
+        return closeTab(active.id)
+    }
+
+    fun captureThumbnail(tabId: String, geckoView: GeckoView) {
+        val tab = tabStore.getTab(tabId) ?: return
+        thumbnailManager.capture(tab.id, tab.isPrivate, geckoView) { path ->
+            if (path != null) {
+                tabStore.update(tab.id) { it.copy(thumbnailPath = path) }
+            }
+        }
+    }
+
+    fun loadThumbnail(tab: TabModel, onResult: (Bitmap?) -> Unit) {
+        thumbnailManager.loadThumbnail(tab.id, tab.isPrivate, onResult)
+    }
+
+    fun persistAsync() {
+        val snapshot = tabStore.snapshot()
+        runIo {
+            serializer.save(snapshot.tabs, snapshot.activeTabId)
+        }
+    }
+
+    fun persistNow() {
+        val snapshot = tabStore.snapshot()
+        serializer.save(snapshot.tabs, snapshot.activeTabId)
+    }
+
+    private fun enrichFromWarmSession(tab: TabModel): TabModel {
+        val sessionState = sessionPool.get(tab.id)?.state ?: return tab.copy(isSuspended = true)
+        return tab.copy(
+            url = sessionState.url.ifBlank { tab.url },
+            title = sessionState.title.ifBlank { tab.title },
+            isDesktopMode = sessionState.isDesktopMode,
+            serializedState = sessionState.lastSessionState ?: tab.serializedState,
+            isSuspended = true,
+        )
+    }
+
+    private fun storePendingUndo(batch: ClosedTabsBatch) {
+        synchronized(undoLock) {
+            pendingUndo = batch
+            cancelPendingExpiry = scheduleUndoExpiry(undoTimeoutMs) {
+                commitPendingUndo()
+            }
+        }
+    }
+
+    companion object {
+        const val UNDO_TIMEOUT_MS = 6_000L
+
+        private fun defaultUndoScheduler(): (Long, () -> Unit) -> () -> Unit {
+            val handler = Handler(Looper.getMainLooper())
+            return { delayMs, onExpire ->
+                val runnable = Runnable { onExpire() }
+                handler.postDelayed(runnable, delayMs)
+                val cancel: () -> Unit = { handler.removeCallbacks(runnable) }
+                cancel
+            }
+        }
+
+        private fun defaultIoRunner(): (() -> Unit) -> Unit {
+            val executor = Executors.newSingleThreadExecutor { runnable ->
+                Thread(runnable, "corsac-tab-io").apply { isDaemon = true }
+            }
+            return { task -> executor.execute(task) }
+        }
+    }
+}

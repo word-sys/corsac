@@ -3,9 +3,9 @@ package io.github.word_sys.corsac
 
 import android.app.Application
 import android.content.Context
-import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
+import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.ui.theme.ThemeManager
 
 class CorsacApplication : Application() {
@@ -13,8 +13,15 @@ class CorsacApplication : Application() {
     var database: Any? = null
     val runtimeManager: GeckoRuntimeManager by lazy { GeckoRuntimeManager(this) }
     val memoryPressureManager: MemoryPressureManager = MemoryPressureManager()
-    var retainedSession: CorsacSession? = null
-    var tabManager: Any? = null
+    val tabManager: TabManager by lazy {
+        TabManager(this) { runtimeManager.getOrCreate() }.also { manager ->
+            memoryPressureManager.tabStoreProvider = { manager.tabStore }
+            memoryPressureManager.sessionPoolProvider = { manager.sessionPool }
+            memoryPressureManager.serializerProvider = { manager.serializer }
+            memoryPressureManager.onTrimThumbnailsToHalf = { manager.thumbnailManager.trimToHalf() }
+            memoryPressureManager.onClearThumbnails = { manager.thumbnailManager.clearMemoryCache() }
+        }
+    }
     var extensionManager: Any? = null
 
     override fun onCreate() {

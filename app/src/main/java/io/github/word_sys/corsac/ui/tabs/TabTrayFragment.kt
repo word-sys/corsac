@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.ui.tabs
 
 import android.app.Dialog
 import android.content.Context
+import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
@@ -18,8 +19,10 @@ import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.recyclerview.widget.GridLayoutManager
+import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogTabTrayBinding
+import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 
@@ -34,6 +37,8 @@ class TabTrayFragment : DialogFragment() {
         fun onNewTab(isPrivate: Boolean)
         fun onCloseAllTabs(isPrivate: Boolean)
         fun loadTabThumbnail(tab: TabModel, onResult: (Bitmap?) -> Unit)
+        fun onUndoCloseTab()
+        fun onTabTrayDismissed() {}
     }
 
     private var _binding: DialogTabTrayBinding? = null
@@ -42,6 +47,7 @@ class TabTrayFragment : DialogFragment() {
     private var callbacks: Callbacks? = null
     private var adapter: TabTrayAdapter? = null
     private var menuPopup: PopupWindow? = null
+    private var undoSnackbar: Snackbar? = null
     private var showingPrivate: Boolean = false
     private var currentSnapshot: TabStore.Snapshot = TabStore.Snapshot(emptyList(), null)
 
@@ -147,12 +153,61 @@ class TabTrayFragment : DialogFragment() {
 
     override fun onDestroyView() {
         callbacks?.removeTabsListener(tabsListener)
+        undoSnackbar?.dismiss()
+        undoSnackbar = null
         menuPopup?.dismiss()
         menuPopup = null
         binding.tabTrayRecycler.adapter = null
         adapter = null
         _binding = null
         super.onDestroyView()
+    }
+
+    override fun onDismiss(dialog: DialogInterface) {
+        super.onDismiss(dialog)
+        callbacks?.onTabTrayDismissed()
+    }
+
+    fun showUndoSnackbar(closedCount: Int, isPrivate: Boolean) {
+        val root = _binding?.tabTrayRoot ?: return
+        undoSnackbar?.dismiss()
+        val ctx = requireContext()
+        val message = if (closedCount == 1) {
+            getString(R.string.tab_closed_single)
+        } else {
+            getString(R.string.tab_closed_multiple, closedCount)
+        }
+        val bgColor = ContextCompat.getColor(
+            ctx,
+            if (isPrivate) R.color.private_chrome_surface else R.color.chrome_surface_elevated,
+        )
+        val borderColor = ContextCompat.getColor(
+            ctx,
+            if (isPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
+        )
+        val textColor = ContextCompat.getColor(
+            ctx,
+            if (isPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
+        )
+        val actionColor = ContextCompat.getColor(
+            ctx,
+            if (isPrivate) R.color.private_accent else R.color.chrome_accent,
+        )
+        val strokePx = ctx.resources.displayMetrics.density.toInt().coerceAtLeast(1)
+        val snackbar = Snackbar.make(root, message, TabManager.UNDO_TIMEOUT_MS.toInt())
+            .setAction(R.string.action_undo) { callbacks?.onUndoCloseTab() }
+            .setTextColor(textColor)
+            .setActionTextColor(actionColor)
+        snackbar.view.apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(bgColor)
+                setStroke(strokePx, borderColor)
+            }
+            elevation = 0f
+        }
+        undoSnackbar = snackbar
+        snackbar.show()
     }
 
     private fun switchPrivacy(isPrivate: Boolean) {
