@@ -7,6 +7,7 @@ import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.HistoryRepository
+import io.github.word_sys.corsac.storage.SiteDataCleaner
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.ui.theme.ThemeManager
@@ -19,6 +20,15 @@ class CorsacApplication : Application() {
     }
     val historyRepository: HistoryRepository by lazy {
         HistoryRepository(database.historyDao())
+    }
+    val siteDataCleaner: SiteDataCleaner by lazy {
+        SiteDataCleaner(
+            storageControllerProvider = { runtimeManager.getOrCreate().storageController },
+            historyRepository = historyRepository,
+            downloadDao = database.downloadDao(),
+            tabManager = tabManager,
+            clearSitePermissions = ::clearSitePermissionsInDb,
+        )
     }
     val runtimeManager: GeckoRuntimeManager by lazy { GeckoRuntimeManager(this) }
     val memoryPressureManager: MemoryPressureManager = MemoryPressureManager()
@@ -37,6 +47,23 @@ class CorsacApplication : Application() {
         super.onCreate()
         ThemeManager.applySavedTheme(this)
         registerComponentCallbacks(memoryPressureManager)
+    }
+
+    private fun clearSitePermissionsInDb(host: String?) {
+        val db = database.openHelper.writableDatabase
+        if (host == null) {
+            db.execSQL("DELETE FROM site_permissions")
+        } else {
+            val escaped = host
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_")
+            db.execSQL(
+                "DELETE FROM site_permissions WHERE origin = ? OR origin LIKE ? ESCAPE '\\' " +
+                    "OR origin LIKE ? ESCAPE '\\'",
+                arrayOf<Any>(host, "%://$escaped", "%://$escaped:%"),
+            )
+        }
     }
 
     companion object {

@@ -62,14 +62,12 @@ import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import io.github.word_sys.corsac.util.UrlClassifier
-import java.lang.ref.WeakReference
 import java.util.Locale
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 import org.mozilla.geckoview.PanZoomController
-import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebResponse
 
 class BrowserActivity :
@@ -1273,19 +1271,15 @@ class BrowserActivity :
     }
 
     private fun clearSiteDataForHost(host: String) {
-        val activityRef = WeakReference(this)
-        CorsacApplication.from(this).runtimeManager.getOrCreate()
-            .storageController
-            .clearDataFromHost(host, StorageController.ClearFlags.SITE_DATA)
-            .accept(
-                {
-                    val activity = activityRef.get() ?: return@accept
-                    if (activity.isDestroyed) return@accept
-                    activity.showSnackbar(activity.getString(R.string.security_site_data_cleared, host))
-                    activity.activeSession?.reload()
-                },
-                null,
-            )
+        lifecycleScope.launch {
+            runCatching {
+                CorsacApplication.from(this@BrowserActivity).siteDataCleaner.clearHost(host)
+            }.onSuccess {
+                if (isDestroyed) return@onSuccess
+                showSnackbar(getString(R.string.security_site_data_cleared, host))
+                activeSession?.reload()
+            }
+        }
     }
 
     private fun handleAwesomeQueryChanged(query: String) {
