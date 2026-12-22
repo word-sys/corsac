@@ -6,6 +6,7 @@ import android.content.Context
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.CorsacDatabase
+import io.github.word_sys.corsac.storage.FaviconCache
 import io.github.word_sys.corsac.storage.HistoryRepository
 import io.github.word_sys.corsac.storage.SiteDataCleaner
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
@@ -21,6 +22,14 @@ class CorsacApplication : Application() {
     val historyRepository: HistoryRepository by lazy {
         HistoryRepository(database.historyDao())
     }
+    val faviconCache: FaviconCache by lazy {
+        FaviconCache(
+            context = this,
+            runtimeProvider = { runtimeManager.getOrCreate() },
+        ).also { cache ->
+            memoryPressureManager.onTrimFavicons = { cache.trim() }
+        }
+    }
     val siteDataCleaner: SiteDataCleaner by lazy {
         SiteDataCleaner(
             storageControllerProvider = { runtimeManager.getOrCreate().storageController },
@@ -28,7 +37,11 @@ class CorsacApplication : Application() {
             downloadDao = database.downloadDao(),
             tabManager = tabManager,
             clearSitePermissions = ::clearSitePermissionsInDb,
-        )
+        ).also { cleaner ->
+            cleaner.onClearFavicons = { host ->
+                if (host == null) faviconCache.clear() else faviconCache.evictHost(host)
+            }
+        }
     }
     val runtimeManager: GeckoRuntimeManager by lazy { GeckoRuntimeManager(this) }
     val memoryPressureManager: MemoryPressureManager = MemoryPressureManager()
