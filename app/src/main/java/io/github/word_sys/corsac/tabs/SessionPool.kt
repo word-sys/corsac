@@ -31,6 +31,7 @@ class SessionPool(
 
     private val lock = Any()
     private val sessions = LinkedHashMap<String, CorsacSession>(16, 0.75f, true)
+    private val pendingOpenTabIds = HashSet<String>()
 
     @Volatile
     var maxWarmSessions: Int = maxWarmSessions.coerceAtLeast(1)
@@ -49,8 +50,12 @@ class SessionPool(
         val existing = synchronized(lock) {
             val found = sessions[tab.id]
             if (found != null && found.isOpen) {
+                pendingOpenTabIds.remove(tab.id)
+                found
+            } else if (found != null && pendingOpenTabIds.contains(tab.id)) {
                 found
             } else {
+                pendingOpenTabIds.remove(tab.id)
                 found?.detachActivityDelegates()
                 sessions.remove(tab.id)
                 null
@@ -90,6 +95,7 @@ class SessionPool(
         val session = sessionFactory(tab)
         synchronized(lock) {
             sessions[tab.id] = session
+            pendingOpenTabIds.add(tab.id)
         }
         onSessionCreated?.invoke(session)
         evictToCapacity(
@@ -139,7 +145,10 @@ class SessionPool(
     }
 
     fun release(tabId: String, closeSession: Boolean = true): CorsacSession? {
-        val removed = synchronized(lock) { sessions.remove(tabId) }
+        val removed = synchronized(lock) {
+            pendingOpenTabIds.remove(tabId)
+            sessions.remove(tabId)
+        }
         if (closeSession && removed != null) {
             onSessionClosing?.invoke(removed)
             removed.detachActivityDelegates()
@@ -153,6 +162,7 @@ class SessionPool(
         val toClose = synchronized(lock) {
             val values = sessions.values.toList()
             sessions.clear()
+            pendingOpenTabIds.clear()
             values
         }
         toClose.forEach {
@@ -184,6 +194,9 @@ class SessionPool(
     }
 
     private fun suspendAndClose(tabId: String, session: CorsacSession) {
+        synchronized(lock) {
+            pendingOpenTabIds.remove(tabId)
+        }
         val serialized = session.state.lastSessionState ?: tabStore.getTab(tabId)?.serializedState
         tabStore.update(tabId) {
             it.copy(

@@ -255,4 +255,41 @@ class SessionPoolTest {
         assertEquals(listOf("t1"), pool.warmTabIds())
         assertEquals(1, clearedCount)
     }
+
+    @Test
+    fun pendingUnopenedSessionIsPreservedAcrossAcquireUntilOpenedAndClosed() {
+        val store = TabStore()
+        var openerCalls = 0
+        val created = mutableListOf<FakeCorsacSession>()
+        val pool = SessionPool(
+            tabStore = store,
+            maxWarmSessions = 3,
+            sessionFactory = { tab -> FakeCorsacSession(tab).also { created.add(it) } },
+            sessionOpener = { session, _ ->
+                openerCalls++
+                (session as FakeCorsacSession).simulateOpen()
+            },
+        )
+
+        val tab = store.add(TabModel(id = "ext-tab", url = "about:blank"), select = false)
+        val pending = pool.registerUnopened(tab) as FakeCorsacSession
+        assertFalse(pending.isOpen)
+
+        val acquiredWhilePending = pool.acquire(tab, runtime = null)
+        assertSame(pending, acquiredWhilePending)
+        assertEquals(0, openerCalls)
+        assertEquals(0, pending.closedCount)
+
+        // Once Gecko opens the session and it later closes, acquire replaces it cleanly.
+        pending.simulateOpen()
+        val acquiredWhileOpen = pool.acquire(tab, runtime = null)
+        assertSame(pending, acquiredWhileOpen)
+        assertEquals(0, openerCalls)
+
+        pending.close()
+        val replaced = pool.acquire(tab, runtime = null) as FakeCorsacSession
+        assertEquals(2, created.size)
+        assertEquals(1, openerCalls)
+        assertTrue(replaced.isOpen)
+    }
 }

@@ -29,14 +29,34 @@ class CorsacExtensionTabDelegate(
             index = createDetails.index,
         )
         if (shouldActivate) {
-            mainHandler.post {
-                if (tabManager.tabStore.getTab(created.tab.id) != null) {
-                    tabManager.selectTab(created.tab.id)
-                    onActiveTabOpened?.invoke()
-                }
-            }
+            selectTabWhenOpened(tabManager, created.tab.id, created.session.session)
         }
         return GeckoResult.fromValue(created.session.session)
+    }
+
+    private fun selectTabWhenOpened(
+        tabManager: TabManager,
+        tabId: String,
+        session: GeckoSession,
+        attemptsLeft: Int = MAX_OPEN_POLL_ATTEMPTS,
+    ) {
+        val delayMs = if (attemptsLeft == MAX_OPEN_POLL_ATTEMPTS) 0L else OPEN_POLL_INTERVAL_MS
+        val task = Runnable {
+            if (tabManager.tabStore.getTab(tabId) == null) {
+                return@Runnable
+            }
+            if (!session.isOpen && attemptsLeft > 0) {
+                selectTabWhenOpened(tabManager, tabId, session, attemptsLeft - 1)
+                return@Runnable
+            }
+            tabManager.selectTab(tabId)
+            onActiveTabOpened?.invoke()
+        }
+        if (delayMs == 0L) {
+            mainHandler.post(task)
+        } else {
+            mainHandler.postDelayed(task, delayMs)
+        }
     }
 
     override fun onOpenOptionsPage(source: WebExtension) {
@@ -46,5 +66,10 @@ class CorsacExtensionTabDelegate(
             tabManager.createTab(url = optionsUrl, isPrivate = false, select = true)
             onActiveTabOpened?.invoke()
         }
+    }
+
+    companion object {
+        private const val MAX_OPEN_POLL_ATTEMPTS = 20
+        private const val OPEN_POLL_INTERVAL_MS = 16L
     }
 }
