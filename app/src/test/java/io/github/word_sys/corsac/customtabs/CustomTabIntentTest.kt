@@ -246,6 +246,33 @@ class CustomTabIntentTest {
         assertFalse(CorsacCustomTabsService.hasSession(callback2))
     }
 
+    @Test
+    fun parsesGoogleOAuthUrlAndToleratesWrongTypeExtras() {
+        val oauthUrl = "https://accounts.google.com/o/oauth2/v2/auth" +
+            "?redirect_uri=app.example%3A%2Foauth2redirect&response_type=code&state=test"
+        val token = Binder()
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(oauthUrl)).apply {
+            putExtras(
+                Bundle().apply {
+                    putBinder(CustomTabActivity.EXTRA_SESSION, token)
+                    putString(CustomTabActivity.EXTRA_TOOLBAR_COLOR, "not-an-int")
+                    putString(CustomTabActivity.EXTRA_TITLE_VISIBILITY_STATE, "bad")
+                    putString(CustomTabActivity.EXTRA_SHARE_STATE, "bad")
+                    putString(CustomTabActivity.EXTRA_COLOR_SCHEME_PARAMS, "bad")
+                },
+            )
+        }
+
+        assertTrue(CustomTabActivity.isCustomTabIntent(intent))
+        val parsed = CustomTabActivity.parseCustomTabIntent(intent, isDarkMode = false)
+        assertNotNull(parsed)
+        assertEquals(oauthUrl, parsed?.url)
+        assertEquals(token, parsed?.sessionToken)
+        assertNull(parsed?.requestedToolbarColor)
+        assertFalse(parsed!!.showPageTitle)
+        assertTrue(parsed.showShareAction)
+    }
+
     private fun transactInterfaceName(binder: IBinder): String? {
         val data = Parcel.obtain()
         val reply = Parcel.obtain()

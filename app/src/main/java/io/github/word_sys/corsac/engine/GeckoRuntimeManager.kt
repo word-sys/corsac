@@ -4,6 +4,7 @@ package io.github.word_sys.corsac.engine
 import android.content.Context
 import io.github.word_sys.corsac.BuildConfig
 import io.github.word_sys.corsac.ui.theme.ThemeManager
+import java.io.File
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -23,7 +24,9 @@ class GeckoRuntimeManager(context: Context) {
                 .enhancedTrackingProtectionLevel(ContentBlocking.EtpLevel.DEFAULT)
                 .build()
 
+            val configFile = ensureRuntimeConfigFile(appContext.filesDir)
             val settings = GeckoRuntimeSettings.Builder()
+                .configFilePath(configFile.absolutePath)
                 .javaScriptEnabled(true)
                 .extensionsProcessEnabled(true)
                 .extensionsWebAPIEnabled(true)
@@ -61,7 +64,24 @@ class GeckoRuntimeManager(context: Context) {
         cookieBehavior?.let { blocking.setCookieBehavior(it) }
     }
 
+    private fun ensureRuntimeConfigFile(filesDir: File): File {
+        val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
+        if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != RUNTIME_CONFIG_YAML) {
+            filesDir.mkdirs()
+            configFile.writeText(RUNTIME_CONFIG_YAML, Charsets.UTF_8)
+        }
+        return configFile
+    }
+
     companion object {
+        private const val RUNTIME_CONFIG_FILENAME = "corsac-geckoview-config.yaml"
+        private const val RUNTIME_CONFIG_YAML =
+            "prefs:\n" +
+                "  security.webauth.webauthn: false\n" +
+                "  security.webauth.webauthn_enable_android_fido2: false\n" +
+                "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +
+                "  security.webauth.enable_conditional_mediation: false\n"
+
         private val lock = Any()
 
         @Volatile

@@ -23,7 +23,7 @@ for gradle_file in \
   "app/build.gradle.kts"
 do
   [[ -f "$gradle_file" ]] || continue
-  if grep -inE 'androidx\.compose|org\.jetbrains\.kotlin\.plugin\.compose|mozilla\.components|\bfenix\b|\bglean\b|\bnimbus\b|arm64-v8a|x86_64|["'\'']x86["'\'']' "$gradle_file" >&2; then
+  if grep -inE 'androidx\.compose|org\.jetbrains\.kotlin\.plugin\.compose|mozilla\.components|\bfenix\b|\bglean\b|\bnimbus\b|com\.google\.android\.gms|play-services-|com\.google\.firebase|arm64-v8a|x86_64|["'\'']x86["'\'']' "$gradle_file" >&2; then
     echo "FORBIDDEN DEPENDENCY OR ABI IN: $gradle_file" >&2
     failed=1
   fi

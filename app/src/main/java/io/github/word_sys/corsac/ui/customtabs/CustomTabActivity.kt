@@ -78,7 +78,11 @@ class CustomTabActivity : AppCompatActivity() {
 
     private val navigationListener = object : SessionNavigationDelegate.Listener {
         override fun onExternalUri(uri: String): Boolean =
-            ExternalAppIntentHandler.handleUri(this@CustomTabActivity, uri) { fallbackUrl ->
+            ExternalAppIntentHandler.handleUri(
+                activity = this@CustomTabActivity,
+                url = uri,
+                trustedAutoOpenPackage = resolveCallerPackage(),
+            ) { fallbackUrl ->
                 corsacSession.loadUrl(fallbackUrl)
             }
 
@@ -89,6 +93,18 @@ class CustomTabActivity : AppCompatActivity() {
                 corsacSession.loadUrl(uri)
             }
             return GeckoResult.fromValue(null)
+        }
+    }
+
+    private fun resolveCallerPackage(): String? {
+        val ref = referrer ?: return null
+        if (ref.scheme != "android-app") return null
+        val authority = ref.authority?.takeIf { it.isNotBlank() } ?: return null
+        return if (authority == packageName) {
+            runCatching { intent?.getStringExtra(EXTRA_CALLER_PACKAGE) }.getOrNull()
+                ?.takeIf { it.isNotBlank() }
+        } else {
+            authority
         }
     }
 
@@ -625,6 +641,7 @@ class CustomTabActivity : AppCompatActivity() {
         const val EXTRA_TITLE_VISIBILITY_STATE =
             "android.support.customtabs.extra.TITLE_VISIBILITY"
         const val EXTRA_SHARE_STATE = "androidx.browser.customtabs.extra.SHARE_STATE"
+        internal const val EXTRA_CALLER_PACKAGE = "corsac.custom_tab.caller_package"
 
         const val COLOR_SCHEME_LIGHT = 1
         const val COLOR_SCHEME_DARK = 2
@@ -639,7 +656,8 @@ class CustomTabActivity : AppCompatActivity() {
         internal fun isCustomTabIntent(intent: Intent?): Boolean {
             if (intent == null || intent.action != Intent.ACTION_VIEW) return false
             if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false
-            if (!intent.hasExtra(EXTRA_SESSION)) return false
+            val hasSession = runCatching { intent.hasExtra(EXTRA_SESSION) }.getOrDefault(false)
+            if (!hasSession) return false
             return extractValidHttpUrl(intent) != null
         }
 
@@ -650,15 +668,18 @@ class CustomTabActivity : AppCompatActivity() {
             if (intent == null || intent.action != Intent.ACTION_VIEW) return null
             if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null
             val url = extractValidHttpUrl(intent) ?: return null
-            val extras = intent.extras
+            val extras = runCatching { intent.extras }.getOrNull()
             val sessionToken = if (extras != null) {
-                runCatching { BundleCompat.getBinder(extras, EXTRA_SESSION) }.getOrNull()
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    BundleCompat.getBinder(extras, EXTRA_SESSION)
+                }.getOrNull()
             } else {
                 null
             }
             val requestedColor = extractToolbarColor(extras, isDarkMode)
-            val titleVisibility = intent.getIntExtra(EXTRA_TITLE_VISIBILITY_STATE, NO_TITLE)
-            val shareState = intent.getIntExtra(EXTRA_SHARE_STATE, 0)
+            val titleVisibility = readIntExtraSafe(extras, EXTRA_TITLE_VISIBILITY_STATE, NO_TITLE)
+            val shareState = readIntExtraSafe(extras, EXTRA_SHARE_STATE, 0)
             return CustomTabConfig(
                 url = url,
                 sessionToken = sessionToken,
@@ -722,7 +743,7 @@ class CustomTabActivity : AppCompatActivity() {
 
         private fun extractToolbarColor(extras: Bundle?, isDarkMode: Boolean): Int? {
             if (extras == null) return null
-            val requestedScheme = extras.getInt(EXTRA_COLOR_SCHEME, 0)
+            val requestedScheme = readIntExtraSafe(extras, EXTRA_COLOR_SCHEME, 0)
             val schemeKey = when (requestedScheme) {
                 COLOR_SCHEME_LIGHT -> COLOR_SCHEME_LIGHT
                 COLOR_SCHEME_DARK -> COLOR_SCHEME_DARK
@@ -732,14 +753,26 @@ class CustomTabActivity : AppCompatActivity() {
                 @Suppress("DEPRECATION")
                 extras.getSparseParcelableArray<Bundle>(EXTRA_COLOR_SCHEME_PARAMS)
             }.getOrNull()
-            val schemeBundle = paramsArray?.get(schemeKey)
-            if (schemeBundle != null && schemeBundle.containsKey(EXTRA_TOOLBAR_COLOR)) {
-                return schemeBundle.getInt(EXTRA_TOOLBAR_COLOR) or (0xFF shl 24)
+            val schemeBundle = runCatching { paramsArray?.get(schemeKey) }.getOrNull()
+            val schemeColor = readNullableIntExtraSafe(schemeBundle, EXTRA_TOOLBAR_COLOR)
+            if (schemeColor != null) {
+                return schemeColor or (0xFF shl 24)
             }
-            if (extras.containsKey(EXTRA_TOOLBAR_COLOR)) {
-                return extras.getInt(EXTRA_TOOLBAR_COLOR) or (0xFF shl 24)
-            }
-            return null
+            val baseColor = readNullableIntExtraSafe(extras, EXTRA_TOOLBAR_COLOR)
+            return if (baseColor != null) baseColor or (0xFF shl 24) else null
+        }
+
+        private fun readIntExtraSafe(extras: Bundle?, key: String, fallback: Int): Int {
+            return readNullableIntExtraSafe(extras, key) ?: fallback
+        }
+
+        private fun readNullableIntExtraSafe(extras: Bundle?, key: String): Int? {
+            if (extras == null) return null
+            return runCatching {
+                @Suppress("DEPRECATION")
+                val raw = extras.get(key)
+                raw as? Int
+            }.getOrNull()
         }
 
         private fun extractValidHttpUrl(intent: Intent): String? {

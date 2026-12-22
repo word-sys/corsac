@@ -12,8 +12,16 @@ class IntentReceiverActivity : Activity() {
         val incoming = intent
         if (incoming != null) {
             val target = Intent(incoming)
+            target.removeExtra(CustomTabActivity.EXTRA_CALLER_PACKAGE)
             if (CustomTabActivity.isCustomTabIntent(incoming)) {
                 target.setClass(this, CustomTabActivity::class.java)
+                if (callingActivity != null) {
+                    target.addFlags(Intent.FLAG_ACTIVITY_FORWARD_RESULT)
+                }
+                val ref = referrer
+                if (ref?.scheme == "android-app" && !ref.authority.isNullOrBlank()) {
+                    target.putExtra(CustomTabActivity.EXTRA_CALLER_PACKAGE, ref.authority)
+                }
             } else {
                 target.setClass(this, BrowserActivity::class.java)
                 target.flags = (incoming.flags and Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS.inv()) or

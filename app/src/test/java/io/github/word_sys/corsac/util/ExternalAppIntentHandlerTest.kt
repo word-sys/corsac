@@ -4,7 +4,10 @@ package io.github.word_sys.corsac.util
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.content.pm.ResolveInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -12,6 +15,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -120,5 +124,65 @@ class ExternalAppIntentHandlerTest {
         if (result != null) {
             assertNull(result.intent.selector)
         }
+    }
+
+    @Test
+    fun parsesDoubleSlashAndSingleSlashOAuthCustomSchemeRedirects() {
+        val urls = listOf(
+            "app.example://oauth2redirect?code=test&state=abc",
+            "app.example:/oauth2redirect?code=test&state=abc",
+        )
+        for (url in urls) {
+            val parsed = ExternalAppIntentHandler.parseExternalIntent(url)
+            assertNotNull("Expected parsed OAuth redirect for $url", parsed)
+            assertEquals(Intent.ACTION_VIEW, parsed!!.intent.action)
+            assertEquals(setOf(Intent.CATEGORY_BROWSABLE), parsed.intent.categories)
+            assertNull(parsed.intent.selector)
+            assertNull(parsed.intent.component)
+            assertEquals(url, parsed.intent.dataString)
+        }
+
+        val rejected = listOf(
+            "about:config",
+            "data:text/html,<h1>Hi</h1>",
+            "blob:https://example.com/123",
+            "resource://android/assets/error.html",
+            "view-source:https://example.com/",
+            "moz-extension://uuid/page.html",
+            "ftp://example.com/file",
+            "app.example:/oauth2redirect\r\n?code=test",
+            "app.example:",
+        )
+        for (url in rejected) {
+            assertNull("Expected null for $url", ExternalAppIntentHandler.parseExternalIntent(url))
+        }
+    }
+
+    @Test
+    fun autoOpensTrustedCallerPackageWithoutDialog() {
+        val activity = Robolectric.buildActivity(Activity::class.java).setup().get()
+        val pm = shadowOf(activity.packageManager)
+        val oauthUrl = "app.trusted:/oauth2redirect?code=test"
+        val probeIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(oauthUrl))
+            .addCategory(Intent.CATEGORY_BROWSABLE)
+        val resolveInfo = ResolveInfo().apply {
+            activityInfo = ActivityInfo().apply {
+                packageName = "app.trusted"
+                name = "app.trusted.RedirectActivity"
+            }
+        }
+        pm.addResolveInfoForIntent(probeIntent, resolveInfo)
+
+        val handled = ExternalAppIntentHandler.handleUri(
+            activity = activity,
+            url = oauthUrl,
+            trustedAutoOpenPackage = "app.trusted",
+        ) {}
+
+        assertTrue(handled)
+        val started = shadowOf(activity).nextStartedActivity
+        assertNotNull(started)
+        assertEquals(oauthUrl, started.dataString)
+        assertFalse(activity.isFinishing)
     }
 }

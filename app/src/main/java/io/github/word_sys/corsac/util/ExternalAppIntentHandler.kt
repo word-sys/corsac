@@ -15,8 +15,23 @@ object ExternalAppIntentHandler {
     const val EXTRA_BROWSER_FALLBACK_URL = "browser_fallback_url"
 
     private val ALLOWED_DIRECT_SCHEMES = setOf("mailto", "tel", "sms", "smsto", "geo", "market")
+    private val NON_EXTERNAL_SCHEMES = setOf(
+        "file",
+        "content",
+        "javascript",
+        "data",
+        "blob",
+        "about",
+        "resource",
+        "view-source",
+        "moz-extension",
+        "http",
+        "https",
+        "ftp",
+    )
     private val BLOCKED_PAYLOAD_SCHEMES = setOf("file", "content")
     private val FALLBACK_SCHEMES = setOf("http", "https")
+    private val CUSTOM_SCHEME_REGEX = Regex("^[a-z][a-z0-9+.-]*$")
 
     private const val URI_GRANT_FLAGS =
         Intent.FLAG_GRANT_READ_URI_PERMISSION or
@@ -31,7 +46,7 @@ object ExternalAppIntentHandler {
     )
 
     fun parseExternalIntent(url: String): ParsedExternalIntent? {
-        if (url.isBlank() || url.indexOf('\u0000') >= 0) {
+        if (url.isBlank() || url.indexOf('\u0000') >= 0 || url.indexOf('\r') >= 0 || url.indexOf('\n') >= 0) {
             return null
         }
         val uri = Uri.parse(url)
@@ -47,6 +62,9 @@ object ExternalAppIntentHandler {
                 return null
             }
             scheme in ALLOWED_DIRECT_SCHEMES -> Intent(Intent.ACTION_VIEW, uri)
+            scheme !in NON_EXTERNAL_SCHEMES &&
+                CUSTOM_SCHEME_REGEX.matches(scheme) &&
+                !uri.schemeSpecificPart.isNullOrBlank() -> Intent(Intent.ACTION_VIEW, uri)
             else -> return null
         }
 
@@ -79,17 +97,32 @@ object ExternalAppIntentHandler {
     fun handleUri(
         activity: Activity,
         url: String,
+        trustedAutoOpenPackage: String? = null,
         onFallbackUrl: (String) -> Unit,
     ): Boolean {
         val parsed = parseExternalIntent(url) ?: return false
         val pm = activity.packageManager
         val resolved = pm.resolveActivity(parsed.intent, PackageManager.MATCH_DEFAULT_ONLY)
+        val targetPackage = resolved?.activityInfo?.packageName
         val canOpenExternally =
-            resolved?.activityInfo != null && resolved.activityInfo.packageName != activity.packageName
+            resolved?.activityInfo != null && targetPackage != activity.packageName
 
         if (canOpenExternally) {
+            if (!trustedAutoOpenPackage.isNullOrBlank() && targetPackage == trustedAutoOpenPackage) {
+                return try {
+                    activity.startActivity(parsed.intent)
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    if (parsed.fallbackUrl != null) {
+                        onFallbackUrl(parsed.fallbackUrl)
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
             val appLabel = resolved.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() }
-                ?: resolved.activityInfo.packageName
+                ?: targetPackage
             AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
                 .setTitle(R.string.external_app_dialog_title)
                 .setMessage(activity.getString(R.string.external_app_dialog_message, parsed.displayUri, appLabel))
