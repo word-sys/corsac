@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
 import android.provider.Browser
 import android.view.KeyEvent
@@ -53,6 +54,7 @@ import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
+import io.github.word_sys.corsac.util.UrlClassifier
 import java.lang.ref.WeakReference
 import java.util.Locale
 import org.mozilla.geckoview.GeckoResult
@@ -340,7 +342,11 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
                 tabManager.closePrivateTabsImmediately()
                 tabManager.restoreOrCreateInitialTab(initialUrl = null, defaultUrl = DEFAULT_HOME_URL)
             } else {
-                val initialView = parseExternalViewIntent(intent, activeTab = null)
+                val initialView = parseExternalIntent(
+                    intent = intent,
+                    activeTab = null,
+                    searchTemplate = searchEngineStore.getActiveEngine().searchUrlTemplate,
+                )
                 tabManager.restoreOrCreateInitialTab(
                     initialUrl = initialView?.url,
                     defaultUrl = DEFAULT_HOME_URL,
@@ -436,7 +442,11 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
             applyThemeModeFromIntent(intent)
             return
         }
-        val viewRequest = parseExternalViewIntent(intent, tabManager.tabStore.activeTab())
+        val viewRequest = parseExternalIntent(
+            intent = intent,
+            activeTab = tabManager.tabStore.activeTab(),
+            searchTemplate = searchEngineStore.getActiveEngine().searchUrlTemplate,
+        )
         if (viewRequest != null) {
             hideCrashBanner()
             currentScrollY = 0
@@ -1159,6 +1169,26 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         const val EXTRA_OPEN_IN_ACTIVE_TAB = "corsac.open_in_active_tab"
         private val SUPPORTED_SCHEMES = setOf("http", "https", "file", "content")
         private val SUPPORTED_LOCAL_MIME_TYPES = setOf("text/html", "application/xhtml+xml")
+        private val SUPPORTED_TEXT_MIME_TYPES = setOf("text/plain", "text/*")
+        private val EMBEDDED_HTTP_URL_REGEX = Regex(
+            "https?://[^\\s<>\"'`]+",
+            RegexOption.IGNORE_CASE,
+        )
+        private val WHITESPACE_RUN_REGEX = Regex("\\s+")
+
+        internal fun parseExternalIntent(
+            intent: Intent?,
+            activeTab: TabModel?,
+            searchTemplate: String = UrlClassifier.DEFAULT_SEARCH_TEMPLATE,
+        ): ExternalViewIntent? {
+            if (intent == null) return null
+            return when (intent.action) {
+                Intent.ACTION_VIEW -> parseExternalViewIntent(intent, activeTab)
+                Intent.ACTION_SEND -> parseSendIntent(intent, activeTab, searchTemplate)
+                Intent.ACTION_PROCESS_TEXT -> parseProcessTextIntent(intent, activeTab, searchTemplate)
+                else -> null
+            }
+        }
 
         internal fun parseExternalViewIntent(
             intent: Intent?,
@@ -1176,18 +1206,125 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
             if (scheme == "http" || scheme == "https") {
                 if (uri.host.isNullOrBlank()) return null
             } else {
-                val mimeType = intent.type?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+                val mimeType = normalizeMimeType(intent.type)
                 if (mimeType != null && mimeType !in SUPPORTED_LOCAL_MIME_TYPES) return null
             }
+            return ExternalViewIntent(
+                url = raw,
+                target = resolveExternalLinkTarget(intent, raw, activeTab),
+            )
+        }
+
+        private fun parseSendIntent(
+            intent: Intent,
+            activeTab: TabModel?,
+            searchTemplate: String,
+        ): ExternalViewIntent? {
+            if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null
+            val mimeType = normalizeMimeType(intent.type)
+            if (mimeType != null && mimeType !in SUPPORTED_TEXT_MIME_TYPES) return null
+            val rawText = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim()
+            if (rawText.isNullOrBlank()) return null
+            val extractedUrl = extractFirstHttpUrl(rawText)
+            val resolvedUrl = if (extractedUrl != null) {
+                extractedUrl
+            } else {
+                val cleaned = sanitizeExternalText(rawText) ?: return null
+                classifyExternalText(cleaned, searchTemplate)
+            }
+            return ExternalViewIntent(
+                url = resolvedUrl,
+                target = resolveExternalLinkTarget(intent, resolvedUrl, activeTab),
+            )
+        }
+
+        private fun parseProcessTextIntent(
+            intent: Intent,
+            activeTab: TabModel?,
+            searchTemplate: String,
+        ): ExternalViewIntent? {
+            if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return null
+            val mimeType = normalizeMimeType(intent.type)
+            if (mimeType != null && mimeType !in SUPPORTED_TEXT_MIME_TYPES) return null
+            val cleaned = sanitizeExternalText(
+                intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT),
+            ) ?: return null
+            val resolvedUrl = classifyExternalText(cleaned, searchTemplate)
+            return ExternalViewIntent(
+                url = resolvedUrl,
+                target = resolveExternalLinkTarget(intent, resolvedUrl, activeTab),
+            )
+        }
+
+        private fun resolveExternalLinkTarget(
+            intent: Intent,
+            url: String,
+            activeTab: TabModel?,
+        ): ExternalLinkTarget {
             val forceNewTab = intent.getBooleanExtra(Browser.EXTRA_CREATE_NEW_TAB, false)
             val forceActive = intent.getBooleanExtra(EXTRA_OPEN_IN_ACTIVE_TAB, false)
-            val target = when {
+            return when {
                 activeTab == null || activeTab.isPrivate || forceNewTab -> ExternalLinkTarget.NEW_TAB
-                forceActive || HomeView.isHomeUrl(activeTab.url) || activeTab.url == raw ->
+                forceActive || HomeView.isHomeUrl(activeTab.url) || activeTab.url == url ->
                     ExternalLinkTarget.ACTIVE_TAB
                 else -> ExternalLinkTarget.NEW_TAB
             }
-            return ExternalViewIntent(url = raw, target = target)
+        }
+
+        private fun normalizeMimeType(type: String?): String? =
+            type?.substringBefore(';')?.trim()?.lowercase(Locale.ROOT)
+
+        private fun sanitizeExternalText(raw: CharSequence?): String? {
+            val cleaned = raw
+                ?.toString()
+                ?.replace("\u0000", "")
+                ?.replace(WHITESPACE_RUN_REGEX, " ")
+                ?.trim()
+            return if (cleaned.isNullOrEmpty()) null else cleaned
+        }
+
+        private fun classifyExternalText(text: String, searchTemplate: String): String =
+            when (val classified = UrlClassifier.classify(text, searchTemplate)) {
+                is UrlClassifier.Classification.Url -> {
+                    if (isValidHttpUrl(classified.url)) {
+                        classified.url
+                    } else {
+                        UrlClassifier.buildSearchUrl(text, searchTemplate)
+                    }
+                }
+                is UrlClassifier.Classification.Search -> classified.url
+            }
+
+        private fun extractFirstHttpUrl(text: String): String? {
+            for (match in EMBEDDED_HTTP_URL_REGEX.findAll(text)) {
+                var candidate = match.value
+                while (candidate.isNotEmpty()) {
+                    val last = candidate.last()
+                    val shouldTrim = when (last) {
+                        '.', ',', ';', ':', '!', '?', '\'', '"' -> true
+                        ')' -> candidate.count { it == ')' } > candidate.count { it == '(' }
+                        ']' -> candidate.count { it == ']' } > candidate.count { it == '[' }
+                        '}' -> candidate.count { it == '}' } > candidate.count { it == '{' }
+                        else -> false
+                    }
+                    if (!shouldTrim) break
+                    candidate = candidate.dropLast(1)
+                }
+                if (isValidHttpUrl(candidate)) {
+                    return candidate
+                }
+            }
+            return null
+        }
+
+        private fun isValidHttpUrl(url: String): Boolean {
+            if (url.isBlank() || url.contains('\u0000') || url.contains('\r') || url.contains('\n')) {
+                return false
+            }
+            val parsed = Uri.parse(url)
+            val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return false
+            if (scheme != "http" && scheme != "https") return false
+            return !parsed.host.isNullOrBlank()
         }
     }
 }
