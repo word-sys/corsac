@@ -53,6 +53,7 @@ import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
 import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
 import io.github.word_sys.corsac.ui.downloads.DownloadsFragment
 import io.github.word_sys.corsac.ui.extensions.ExtensionPopupDialogFragment
+import io.github.word_sys.corsac.ui.extensions.ExtensionsFragment
 import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
@@ -83,6 +84,7 @@ class BrowserActivity :
     BookmarksFragment.Callbacks,
     HistoryFragment.Callbacks,
     DownloadsFragment.Callbacks,
+    ExtensionsFragment.Callbacks,
     ExtensionPopupDialogFragment.Callbacks {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var tabManager: TabManager
@@ -353,7 +355,7 @@ class BrowserActivity :
             }
 
             override fun onOpenExtensions() {
-                showSnackbar(getString(R.string.menu_extensions))
+                openExtensions()
             }
         }
         refreshTopSites(topSitesStore.getAll())
@@ -1163,6 +1165,25 @@ class BrowserActivity :
             .show(supportFragmentManager, DownloadsFragment.TAG)
     }
 
+    private fun openExtensions() {
+        if (supportFragmentManager.findFragmentByTag(ExtensionsFragment.TAG) != null) return
+        ExtensionsFragment.newInstance()
+            .show(supportFragmentManager, ExtensionsFragment.TAG)
+    }
+
+    override fun onBrowseAddons(url: String) {
+        hideCrashBanner()
+        currentScrollY = 0
+        dynamicToolbarController.onPageNavigation()
+        loadUrlInActiveTab(url)
+    }
+
+    override fun onPinnedExtensionChanged() {
+        val actions = CorsacApplication.from(this).extensionManager.actionDelegate
+            .actionsForSession(activeSession?.session)
+        updatePinnedExtensionUi(actions)
+    }
+
     override fun onRetryDownload(url: String) {
         runWithStoragePermission {
             val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
@@ -1340,6 +1361,7 @@ class BrowserActivity :
                     override fun onBookmarks() = openBookmarks()
                     override fun onHistory() = openHistory()
                     override fun onDownloads() = openDownloads()
+                    override fun onExtensions() = openExtensions()
                     override fun onToggleDesktopSite() {
                         val session = activeSession ?: return
                         session.setDesktopMode(!session.state.isDesktopMode)

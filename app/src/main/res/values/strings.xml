@@ -224,4 +224,21 @@
     <string name="cd_pinned_extension">Pinned extension</string>
     <string name="cd_expand_popup">Expand popup</string>
     <string name="cd_collapse_popup">Collapse popup</string>
+    <string name="extensions_title">Extensions</string>
+    <string name="extensions_empty">No extensions installed</string>
+    <string name="ext_install_from_storage">Install .xpi</string>
+    <string name="ext_browse_addons">Browse Add-ons (AMO)</string>
+    <string name="ext_pin_to_toolbar">Pin to Toolbar</string>
+    <string name="ext_action_options">Options</string>
+    <string name="ext_action_check_updates">Check for Updates</string>
+    <string name="ext_action_uninstall">Uninstall</string>
+    <string name="ext_uninstall_title">Uninstall extension?</string>
+    <string name="ext_uninstall_message">Remove %1$s from Corsac?</string>
+    <string name="ext_uninstalled">Uninstalled %1$s</string>
+    <string name="ext_update_available">Updated %1$s</string>
+    <string name="ext_update_up_to_date">%1$s is up to date</string>
+    <string name="ext_update_failed">Could not check for updates</string>
+    <string name="ext_action_failed">Extension action failed</string>
+    <string name="ext_picker_unavailable">No file picker available</string>
+    <string name="cd_extension_enable">Enable or disable extension</string>
 </resources>
