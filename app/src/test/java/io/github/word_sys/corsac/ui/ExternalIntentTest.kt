@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import android.net.Uri
 import android.provider.Browser
+import android.text.SpannableString
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.ui.BrowserActivity.Companion.ExternalLinkTarget
 import io.github.word_sys.corsac.ui.home.HomeView
@@ -140,6 +141,224 @@ class ExternalIntentTest {
         assertEquals(
             ExternalLinkTarget.NEW_TAB,
             BrowserActivity.parseExternalViewIntent(forceNewTab, activeTab = normalPage)?.target,
+        )
+    }
+
+    @Test
+    fun sendIntentExtractsEmbeddedUrlAndTrimsUnbalancedPunctuation() {
+        val trailingPunct = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "Check this: https://example.com/article?id=1.")
+        }
+        val wikiBalanced = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "Read (https://en.wikipedia.org/wiki/Corsac_(fox))!")
+        }
+        val bareDomain = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "example.org/docs")
+        }
+        val spannable = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, SpannableString("See https://example.net/guide;"))
+        }
+
+        assertEquals(
+            "https://example.com/article?id=1",
+            BrowserActivity.parseExternalIntent(trailingPunct, activeTab = null)?.url,
+        )
+        assertEquals(
+            "https://en.wikipedia.org/wiki/Corsac_(fox)",
+            BrowserActivity.parseExternalIntent(wikiBalanced, activeTab = null)?.url,
+        )
+        assertEquals(
+            "https://example.org/docs",
+            BrowserActivity.parseExternalIntent(bareDomain, activeTab = null)?.url,
+        )
+        assertEquals(
+            "https://example.net/guide",
+            BrowserActivity.parseExternalIntent(spannable, activeTab = null)?.url,
+        )
+    }
+
+    @Test
+    fun sendIntentClassifiesPlainTextAndNeutralizesNonHttpSchemes() {
+        val plainDefault = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "corsac fox habitat")
+        }
+        val customTemplate = "https://search.example/?q=%s"
+        val fileAttempt = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "file:///etc/passwd")
+        }
+        val aboutAttempt = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "about:config")
+        }
+        val jsAttempt = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "javascript:alert(1)")
+        }
+
+        assertEquals(
+            "https://duckduckgo.com/?q=corsac+fox+habitat",
+            BrowserActivity.parseExternalIntent(plainDefault, activeTab = null)?.url,
+        )
+        assertEquals(
+            "https://search.example/?q=corsac+fox+habitat",
+            BrowserActivity.parseExternalIntent(
+                plainDefault,
+                activeTab = null,
+                searchTemplate = customTemplate,
+            )?.url,
+        )
+        assertEquals(
+            "https://search.example/?q=file%3A%2F%2F%2Fetc%2Fpasswd",
+            BrowserActivity.parseExternalIntent(
+                fileAttempt,
+                activeTab = null,
+                searchTemplate = customTemplate,
+            )?.url,
+        )
+        assertEquals(
+            "https://search.example/?q=about%3Aconfig",
+            BrowserActivity.parseExternalIntent(
+                aboutAttempt,
+                activeTab = null,
+                searchTemplate = customTemplate,
+            )?.url,
+        )
+        assertEquals(
+            "https://search.example/?q=javascript%3Aalert%281%29",
+            BrowserActivity.parseExternalIntent(
+                jsAttempt,
+                activeTab = null,
+                searchTemplate = customTemplate,
+            )?.url,
+        )
+    }
+
+    @Test
+    fun sendIntentRejectsBlankNonTextMimeAndHistoryRelaunch() {
+        val blank = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "   \n\t  ")
+        }
+        val imageMime = Intent(Intent.ACTION_SEND).apply {
+            type = "image/png"
+            putExtra(Intent.EXTRA_TEXT, "https://example.com/")
+        }
+        val history = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "https://example.com/")
+            addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        }
+
+        assertNull(BrowserActivity.parseExternalIntent(blank, activeTab = null))
+        assertNull(BrowserActivity.parseExternalIntent(imageMime, activeTab = null))
+        assertNull(BrowserActivity.parseExternalIntent(history, activeTab = null))
+    }
+
+    @Test
+    fun processTextIntentClassifiesQueriesUrlsAndRejectsInvalidInputs() {
+        val query = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_PROCESS_TEXT, SpannableString("corsac\nfox\tbrowser"))
+        }
+        val bareDomain = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_PROCESS_TEXT, "example.com/test")
+        }
+        val explicitHttps = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_PROCESS_TEXT, "https://example.org/docs")
+        }
+        val aboutAttempt = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_PROCESS_TEXT, "about:config")
+        }
+        val fileAttempt = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_PROCESS_TEXT, "file:///sdcard/a.html")
+        }
+        val blank = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_PROCESS_TEXT, "   ")
+        }
+        val imageMime = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+            type = "image/jpeg"
+            putExtra(Intent.EXTRA_PROCESS_TEXT, "corsac")
+        }
+        val history = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_PROCESS_TEXT, "corsac")
+            addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        }
+
+        assertEquals(
+            "https://duckduckgo.com/?q=corsac+fox+browser",
+            BrowserActivity.parseExternalIntent(query, activeTab = null)?.url,
+        )
+        assertEquals(
+            "https://example.com/test",
+            BrowserActivity.parseExternalIntent(bareDomain, activeTab = null)?.url,
+        )
+        assertEquals(
+            "https://example.org/docs",
+            BrowserActivity.parseExternalIntent(explicitHttps, activeTab = null)?.url,
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=about%3Aconfig",
+            BrowserActivity.parseExternalIntent(aboutAttempt, activeTab = null)?.url,
+        )
+        assertEquals(
+            "https://duckduckgo.com/?q=file%3A%2F%2F%2Fsdcard%2Fa.html",
+            BrowserActivity.parseExternalIntent(fileAttempt, activeTab = null)?.url,
+        )
+        assertNull(BrowserActivity.parseExternalIntent(blank, activeTab = null))
+        assertNull(BrowserActivity.parseExternalIntent(imageMime, activeTab = null))
+        assertNull(BrowserActivity.parseExternalIntent(history, activeTab = null))
+    }
+
+    @Test
+    fun sendAndProcessTextRespectActiveTabTargetRules() {
+        val homeTab = TabModel(id = "h1", url = HomeView.URL_ABOUT_HOME, isPrivate = false)
+        val normalPage = TabModel(id = "n1", url = "https://example.com/", isPrivate = false)
+        val privateHome = TabModel(id = "p1", url = HomeView.URL_ABOUT_HOME, isPrivate = true)
+
+        val sendIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, "https://example.org/")
+        }
+        val processIntent = Intent(Intent.ACTION_PROCESS_TEXT).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_PROCESS_TEXT, "corsac browser")
+        }
+
+        assertEquals(
+            ExternalLinkTarget.ACTIVE_TAB,
+            BrowserActivity.parseExternalIntent(sendIntent, activeTab = homeTab)?.target,
+        )
+        assertEquals(
+            ExternalLinkTarget.NEW_TAB,
+            BrowserActivity.parseExternalIntent(sendIntent, activeTab = normalPage)?.target,
+        )
+        assertEquals(
+            ExternalLinkTarget.NEW_TAB,
+            BrowserActivity.parseExternalIntent(sendIntent, activeTab = privateHome)?.target,
+        )
+        assertEquals(
+            ExternalLinkTarget.ACTIVE_TAB,
+            BrowserActivity.parseExternalIntent(processIntent, activeTab = homeTab)?.target,
+        )
+        assertEquals(
+            ExternalLinkTarget.NEW_TAB,
+            BrowserActivity.parseExternalIntent(processIntent, activeTab = normalPage)?.target,
+        )
+        assertEquals(
+            ExternalLinkTarget.NEW_TAB,
+            BrowserActivity.parseExternalIntent(processIntent, activeTab = privateHome)?.target,
         )
     }
 }
