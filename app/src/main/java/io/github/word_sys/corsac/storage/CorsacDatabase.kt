@@ -6,6 +6,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import io.github.word_sys.corsac.storage.dao.BookmarkDao
 import io.github.word_sys.corsac.storage.entity.BookmarkEntity
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
 import io.github.word_sys.corsac.storage.entity.HistoryEntity
@@ -22,6 +23,8 @@ import io.github.word_sys.corsac.storage.entity.SitePermissionEntity
     exportSchema = false,
 )
 abstract class CorsacDatabase : RoomDatabase() {
+    abstract fun bookmarkDao(): BookmarkDao
+
     companion object {
         const val DATABASE_NAME = "corsac.db"
 
