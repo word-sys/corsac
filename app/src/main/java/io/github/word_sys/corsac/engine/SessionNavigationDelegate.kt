@@ -2,6 +2,7 @@
 package io.github.word_sys.corsac.engine
 
 import android.net.Uri
+import androidx.appcompat.app.AppCompatDelegate
 import java.util.Locale
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -70,6 +71,8 @@ class SessionNavigationDelegate(
         error: WebRequestError,
     ): GeckoResult<String> {
         val (title, message, codeLabel) = describeError(error)
+        val kind = classifyErrorKind(error)
+        val categoryLabel = describeCategoryName(error.category)
         val builder = Uri.Builder()
             .scheme("resource")
             .authority("android")
@@ -79,10 +82,36 @@ class SessionNavigationDelegate(
             .appendQueryParameter("msg", message)
             .appendQueryParameter("uri", uri.orEmpty())
             .appendQueryParameter("code", codeLabel)
+            .appendQueryParameter("category", categoryLabel)
+            .appendQueryParameter("kind", kind)
+        when (AppCompatDelegate.getDefaultNightMode()) {
+            AppCompatDelegate.MODE_NIGHT_YES -> builder.appendQueryParameter("theme", "dark")
+            AppCompatDelegate.MODE_NIGHT_NO -> builder.appendQueryParameter("theme", "light")
+        }
         if (error.code == WebRequestError.ERROR_HTTPS_ONLY) {
             builder.appendQueryParameter("httpsOnly", "1")
         }
         return GeckoResult.fromValue(builder.build().toString())
+    }
+
+    private fun classifyErrorKind(error: WebRequestError): String = when {
+        error.category == WebRequestError.ERROR_CATEGORY_SECURITY ||
+            error.category == WebRequestError.ERROR_CATEGORY_SAFEBROWSING ||
+            error.code == WebRequestError.ERROR_SECURITY_BAD_CERT ||
+            error.code == WebRequestError.ERROR_BAD_HSTS_CERT ||
+            error.code == WebRequestError.ERROR_SECURITY_SSL -> "security"
+        error.code == WebRequestError.ERROR_OFFLINE -> "offline"
+        else -> "network"
+    }
+
+    private fun describeCategoryName(category: Int): String = when (category) {
+        WebRequestError.ERROR_CATEGORY_SECURITY -> "Security"
+        WebRequestError.ERROR_CATEGORY_NETWORK -> "Network"
+        WebRequestError.ERROR_CATEGORY_PROXY -> "Proxy"
+        WebRequestError.ERROR_CATEGORY_URI -> "Address"
+        WebRequestError.ERROR_CATEGORY_CONTENT -> "Content"
+        WebRequestError.ERROR_CATEGORY_SAFEBROWSING -> "Safe Browsing"
+        else -> "Unknown"
     }
 
     private fun describeError(error: WebRequestError): Triple<String, String, String> =

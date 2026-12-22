@@ -1,25 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <resources>
-    <style name="Theme.Corsac" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/chrome_accent</item>
-        <item name="colorPrimaryVariant">@color/chrome_accent_dark</item>
-        <item name="colorOnPrimary">@color/chrome_on_accent</item>
-        <item name="colorSecondary">@color/chrome_accent</item>
-        <item name="colorOnSecondary">@color/chrome_on_accent</item>
-        <item name="android:colorBackground">@color/chrome_bg</item>
-        <item name="colorSurface">@color/chrome_surface_elevated</item>
-        <item name="colorOnSurface">@color/chrome_text_primary</item>
-        <item name="android:textColorPrimary">@color/chrome_text_primary</item>
-        <item name="android:textColorSecondary">@color/chrome_text_secondary</item>
-        <item name="android:statusBarColor">@color/chrome_bg</item>
-        <item name="android:navigationBarColor">@color/chrome_bg</item>
+    <style name="Theme.Corsac" parent="Base.Theme.Corsac">
         <item name="android:windowLightStatusBar">false</item>
-        <item name="android:selectableItemBackground">@drawable/bg_sharp_ripple</item>
-        <item name="selectableItemBackground">@drawable/bg_sharp_ripple</item>
-        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Corsac.Sharp</item>
-        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Corsac.Sharp</item>
-        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Corsac.Sharp</item>
-        <item name="alertDialogTheme">@style/ThemeOverlay.Corsac.SharpDialog</item>
     </style>
 </resources>

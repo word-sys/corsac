@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.MediaStore
 import android.text.format.DateFormat
@@ -65,7 +66,7 @@ class SessionPromptDelegate(
     ): GeckoResult<PromptResponse> {
         val activity = activeActivity() ?: return GeckoResult.fromValue(prompt.dismiss())
         val result = GeckoResult<PromptResponse>()
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(prompt.title)
             .setMessage(prompt.message)
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -83,7 +84,7 @@ class SessionPromptDelegate(
     ): GeckoResult<PromptResponse> {
         val activity = activeActivity() ?: return GeckoResult.fromValue(prompt.dismiss())
         val result = GeckoResult<PromptResponse>()
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(prompt.title)
             .setMessage(prompt.message)
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -108,12 +109,19 @@ class SessionPromptDelegate(
     ): GeckoResult<PromptResponse> {
         val activity = activeActivity() ?: return GeckoResult.fromValue(prompt.dismiss())
         val result = GeckoResult<PromptResponse>()
+        val density = activity.resources.displayMetrics.density
+        val padH = (10 * density).toInt()
+        val padV = (8 * density).toInt()
         val editText = EditText(activity).apply {
             setText(prompt.defaultValue.orEmpty())
             setSelection(text.length)
+            background = ContextCompat.getDrawable(activity, R.drawable.bg_url_box_selector)
+            setTextColor(ContextCompat.getColor(activity, R.color.chrome_text_primary))
+            setHintTextColor(ContextCompat.getColor(activity, R.color.chrome_text_secondary))
+            setPadding(padH, padV, padH, padV)
         }
-        val horizontalPadding = (24 * activity.resources.displayMetrics.density).toInt()
-        val verticalPadding = (8 * activity.resources.displayMetrics.density).toInt()
+        val horizontalPadding = (24 * density).toInt()
+        val verticalPadding = (8 * density).toInt()
         val container = FrameLayout(activity).apply {
             setPadding(horizontalPadding, verticalPadding, horizontalPadding, 0)
             addView(
@@ -124,7 +132,7 @@ class SessionPromptDelegate(
                 ),
             )
         }
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(prompt.title)
             .setMessage(prompt.message)
             .setView(container)
@@ -163,7 +171,7 @@ class SessionPromptDelegate(
         }
         authBinding.authPassword.setText(prompt.authOptions.password.orEmpty())
 
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(prompt.title?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.prompt_auth_title))
             .setView(authBinding.root)
             .setPositiveButton(R.string.prompt_auth_sign_in) { _, _ ->
@@ -269,7 +277,7 @@ class SessionPromptDelegate(
             }
         }
 
-        val builder = AlertDialog.Builder(activity)
+        val builder = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(prompt.title ?: prompt.message)
             .setView(listView)
             .setNegativeButton(android.R.string.cancel) { _, _ ->
@@ -315,7 +323,7 @@ class SessionPromptDelegate(
         val activity = activeActivity()
             ?: return GeckoResult.fromValue(prompt.confirm(AllowOrDeny.DENY))
         val result = GeckoResult<PromptResponse>()
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(R.string.prompt_before_unload_title)
             .setMessage(R.string.prompt_before_unload_message)
             .setPositiveButton(R.string.prompt_before_unload_leave) { _, _ ->
@@ -436,6 +444,7 @@ class SessionPromptDelegate(
                 var transitioning = false
                 val dateDialog = DatePickerDialog(
                     activity,
+                    R.style.ThemeOverlay_Corsac_SharpDialog,
                     { _, year, month, day ->
                         transitioning = true
                         showTimePicker(activity, prompt, result, initial) { hour, minute ->
@@ -472,6 +481,7 @@ class SessionPromptDelegate(
             else -> {
                 val dateDialog = DatePickerDialog(
                     activity,
+                    R.style.ThemeOverlay_Corsac_SharpDialog,
                     { _, year, month, day ->
                         val formatted = when (prompt.type) {
                             DateTimePrompt.Type.MONTH -> String.format(
@@ -511,7 +521,16 @@ class SessionPromptDelegate(
         val result = GeckoResult<PromptResponse>()
         val density = activity.resources.displayMetrics.density
         val pad = (16 * density).toInt()
-        var currentColor = parseColorOrDefault(prompt.defaultValue, DEFAULT_PICKER_COLOR)
+        val hairlinePx = activity.resources.getDimensionPixelSize(R.dimen.chrome_hairline)
+        val dividerColor = ContextCompat.getColor(activity, R.color.chrome_divider)
+        val accentFallback = ContextCompat.getColor(activity, R.color.chrome_accent)
+        var currentColor = parseColorOrDefault(prompt.defaultValue, accentFallback)
+
+        fun sharpSwatchBackground(fillColor: Int): GradientDrawable = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fillColor)
+            setStroke(hairlinePx, dividerColor)
+        }
 
         val root = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
@@ -523,11 +542,12 @@ class SessionPromptDelegate(
             gravity = Gravity.CENTER_VERTICAL
         }
         val preview = View(activity).apply {
-            setBackgroundColor(currentColor)
+            background = sharpSwatchBackground(currentColor)
             layoutParams = LinearLayout.LayoutParams((48 * density).toInt(), (36 * density).toInt())
         }
         val hexLabel = TextView(activity).apply {
             text = formatHexColor(currentColor)
+            setTextColor(ContextCompat.getColor(activity, R.color.chrome_text_primary))
             textSize = 16f
             setPadding((12 * density).toInt(), 0, 0, 0)
         }
@@ -542,7 +562,7 @@ class SessionPromptDelegate(
         var updatingFromPreset = false
         fun syncUi(color: Int) {
             currentColor = color or (0xFF shl 24)
-            preview.setBackgroundColor(currentColor)
+            preview.background = sharpSwatchBackground(currentColor)
             hexLabel.text = formatHexColor(currentColor)
             updatingFromPreset = true
             redBar.progress = Color.red(currentColor)
@@ -565,7 +585,7 @@ class SessionPromptDelegate(
             }
             rowColors.forEach { swatchColor ->
                 val swatch = View(activity).apply {
-                    setBackgroundColor(swatchColor)
+                    background = sharpSwatchBackground(swatchColor)
                     layoutParams = LinearLayout.LayoutParams(swatchSize, swatchSize).apply {
                         marginEnd = swatchMargin
                     }
@@ -580,7 +600,7 @@ class SessionPromptDelegate(
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 if (updatingFromPreset) return
                 currentColor = Color.rgb(redBar.progress, greenBar.progress, blueBar.progress)
-                preview.setBackgroundColor(currentColor)
+                preview.background = sharpSwatchBackground(currentColor)
                 hexLabel.text = formatHexColor(currentColor)
             }
 
@@ -596,6 +616,7 @@ class SessionPromptDelegate(
             }
             val channelText = TextView(activity).apply {
                 text = label
+                setTextColor(ContextCompat.getColor(activity, R.color.chrome_text_primary))
                 layoutParams = LinearLayout.LayoutParams((24 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             bar.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
@@ -606,7 +627,7 @@ class SessionPromptDelegate(
         }
         syncUi(currentColor)
 
-        val dialog = AlertDialog.Builder(activity)
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(prompt.title?.takeIf { it.isNotBlank() } ?: activity.getString(R.string.prompt_color_title))
             .setView(root)
             .setPositiveButton(android.R.string.ok) { _, _ ->
@@ -632,6 +653,7 @@ class SessionPromptDelegate(
     ) {
         val timeDialog = TimePickerDialog(
             activity,
+            R.style.ThemeOverlay_Corsac_SharpDialog,
             { _, hourOfDay, minute ->
                 completeIfPending(prompt, result) {
                     prompt.confirm(formatValue(hourOfDay, minute))
@@ -815,7 +837,6 @@ class SessionPromptDelegate(
     )
 
     companion object {
-        private val DEFAULT_PICKER_COLOR = Color.rgb(0xD9, 0x77, 0x24)
         private val DEFAULT_COLOR_SWATCHES = listOf(
             Color.rgb(0x00, 0x00, 0x00),
             Color.rgb(0x5F, 0x5A, 0x54),

@@ -56,7 +56,6 @@ class TopSitesAdapter(
             val tileColor = ContextCompat.getColor(context, tileColorResFor(site.url, label))
             binding.topSiteTile.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
-                cornerRadius = 0f
                 setColor(tileColor)
                 setStroke(hairlinePx, borderColor)
             }

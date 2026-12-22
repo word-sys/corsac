@@ -80,7 +80,7 @@ class SessionPermissionDelegate(activity: Activity) : GeckoSession.PermissionDel
             result.complete(value)
         }
 
-        AlertDialog.Builder(activity)
+        AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(R.string.permission_dialog_title)
             .setMessage(activity.getString(R.string.permission_dialog_message, origin, label))
             .setPositiveButton(R.string.permission_allow) { _, _ ->
@@ -154,7 +154,7 @@ class SessionPermissionDelegate(activity: Activity) : GeckoSession.PermissionDel
             callback.reject()
         }
 
-        AlertDialog.Builder(activity)
+        AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(R.string.permission_dialog_title)
             .setMessage(activity.getString(R.string.permission_dialog_message, origin, label))
             .setPositiveButton(R.string.permission_allow) { _, _ -> grantOnce() }

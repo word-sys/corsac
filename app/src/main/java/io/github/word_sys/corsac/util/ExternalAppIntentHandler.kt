@@ -90,7 +90,7 @@ object ExternalAppIntentHandler {
         if (canOpenExternally) {
             val appLabel = resolved.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() }
                 ?: resolved.activityInfo.packageName
-            AlertDialog.Builder(activity)
+            AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
                 .setTitle(R.string.external_app_dialog_title)
                 .setMessage(activity.getString(R.string.external_app_dialog_message, parsed.displayUri, appLabel))
                 .setPositiveButton(R.string.external_app_open) { _, _ ->

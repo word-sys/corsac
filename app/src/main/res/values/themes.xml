@@ -2,8 +2,25 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <resources>
     <style name="ShapeAppearance.Corsac.Sharp" parent="">
-        <item name="cornerFamily">cut</item>
+        <item name="cornerFamily">rounded</item>
         <item name="cornerSize">0dp</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpButton" parent="Widget.MaterialComponents.Button.UnelevatedButton">
+        <item name="android:elevation">0dp</item>
+        <item name="android:stateListAnimator">@null</item>
+        <item name="android:textColor">@color/chrome_on_accent</item>
+        <item name="backgroundTint">@color/chrome_accent</item>
+        <item name="cornerRadius">0dp</item>
+        <item name="elevation">0dp</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpTextButton" parent="Widget.MaterialComponents.Button.TextButton">
+        <item name="android:background">@drawable/bg_sharp_ripple</item>
+        <item name="android:textColor">@color/chrome_accent</item>
+        <item name="cornerRadius">0dp</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
     </style>
 
     <style name="Widget.Corsac.SharpDialogButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
@@ -13,6 +30,45 @@
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
     </style>
 
+    <style name="Widget.Corsac.SharpEditText" parent="Widget.AppCompat.EditText">
+        <item name="android:background">@drawable/bg_url_box_selector</item>
+        <item name="android:textColor">@color/chrome_text_primary</item>
+        <item name="android:textColorHint">@color/chrome_text_secondary</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpCheckBox" parent="Widget.AppCompat.CompoundButton.CheckBox">
+        <item name="android:button">@drawable/bg_sharp_checkbox</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpRadioButton" parent="Widget.AppCompat.CompoundButton.RadioButton">
+        <item name="android:button">@drawable/bg_sharp_radio</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpSwitch" parent="Widget.AppCompat.CompoundButton.Switch">
+        <item name="android:thumb">@drawable/bg_sharp_switch_thumb</item>
+        <item name="track">@drawable/bg_sharp_switch_track</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpPopupMenu" parent="Widget.AppCompat.PopupMenu">
+        <item name="android:popupBackground">@drawable/bg_sharp_popup</item>
+        <item name="android:popupElevation">0dp</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpSnackbar" parent="Widget.MaterialComponents.Snackbar">
+        <item name="android:background">@drawable/bg_sharp_dialog</item>
+        <item name="android:elevation">0dp</item>
+        <item name="backgroundOverlayColorAlpha">0</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpSnackbarText" parent="Widget.MaterialComponents.Snackbar.TextView">
+        <item name="android:textColor">@color/chrome_text_primary</item>
+    </style>
+
+    <style name="Widget.Corsac.SharpToolbar" parent="Widget.AppCompat.Toolbar">
+        <item name="android:background">@color/chrome_bg</item>
+        <item name="android:elevation">0dp</item>
+    </style>
+
     <style name="ThemeOverlay.Corsac.SharpDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
         <item name="android:windowBackground">@drawable/bg_sharp_dialog</item>
         <item name="android:windowElevation">0dp</item>
@@ -20,30 +76,71 @@
         <item name="android:colorAccent">@color/chrome_accent</item>
         <item name="android:textColorPrimary">@color/chrome_text_primary</item>
         <item name="android:textColorSecondary">@color/chrome_text_secondary</item>
+        <item name="colorPrimary">@color/chrome_accent</item>
+        <item name="colorAccent">@color/chrome_accent</item>
+        <item name="colorSurface">@color/chrome_surface_elevated</item>
+        <item name="colorBackgroundFloating">@color/chrome_surface_elevated</item>
+        <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Corsac.Sharp</item>
+        <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Corsac.Sharp</item>
+        <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Corsac.Sharp</item>
         <item name="buttonBarPositiveButtonStyle">@style/Widget.Corsac.SharpDialogButton</item>
         <item name="buttonBarNegativeButtonStyle">@style/Widget.Corsac.SharpDialogButton</item>
         <item name="buttonBarNeutralButtonStyle">@style/Widget.Corsac.SharpDialogButton</item>
     </style>
 
-    <style name="Theme.Corsac" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Widget.Corsac.SharpBottomSheet" parent="Widget.MaterialComponents.BottomSheet.Modal">
+        <item name="android:background">@drawable/bg_sharp_dialog</item>
+        <item name="android:elevation">0dp</item>
+        <item name="shapeAppearance">@style/ShapeAppearance.Corsac.Sharp</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
+    </style>
+
+    <style name="ThemeOverlay.Corsac.SharpBottomSheetDialog" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
+        <item name="bottomSheetStyle">@style/Widget.Corsac.SharpBottomSheet</item>
+        <item name="android:windowElevation">0dp</item>
+    </style>
+
+    <style name="Base.Theme.Corsac" parent="Theme.MaterialComponents.DayNight.NoActionBar">
         <item name="colorPrimary">@color/chrome_accent</item>
         <item name="colorPrimaryVariant">@color/chrome_accent_dark</item>
         <item name="colorOnPrimary">@color/chrome_on_accent</item>
         <item name="colorSecondary">@color/chrome_accent</item>
         <item name="colorOnSecondary">@color/chrome_on_accent</item>
-        <item name="android:colorBackground">@color/chrome_bg</item>
+        <item name="colorControlActivated">@color/chrome_accent</item>
+        <item name="colorControlHighlight">@color/chrome_touch_highlight</item>
         <item name="colorSurface">@color/chrome_surface_elevated</item>
         <item name="colorOnSurface">@color/chrome_text_primary</item>
+        <item name="colorBackgroundFloating">@color/chrome_surface_elevated</item>
+        <item name="android:colorBackground">@color/chrome_bg</item>
+        <item name="android:windowBackground">@color/chrome_bg</item>
         <item name="android:textColorPrimary">@color/chrome_text_primary</item>
         <item name="android:textColorSecondary">@color/chrome_text_secondary</item>
         <item name="android:statusBarColor">@color/chrome_bg</item>
         <item name="android:navigationBarColor">@color/chrome_bg</item>
-        <item name="android:windowLightStatusBar">true</item>
         <item name="android:selectableItemBackground">@drawable/bg_sharp_ripple</item>
         <item name="selectableItemBackground">@drawable/bg_sharp_ripple</item>
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Corsac.Sharp</item>
         <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Corsac.Sharp</item>
         <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Corsac.Sharp</item>
         <item name="alertDialogTheme">@style/ThemeOverlay.Corsac.SharpDialog</item>
+        <item name="materialAlertDialogTheme">@style/ThemeOverlay.Corsac.SharpDialog</item>
+        <item name="dialogTheme">@style/ThemeOverlay.Corsac.SharpDialog</item>
+        <item name="bottomSheetDialogTheme">@style/ThemeOverlay.Corsac.SharpBottomSheetDialog</item>
+        <item name="buttonStyle">@style/Widget.Corsac.SharpButton</item>
+        <item name="materialButtonStyle">@style/Widget.Corsac.SharpButton</item>
+        <item name="borderlessButtonStyle">@style/Widget.Corsac.SharpTextButton</item>
+        <item name="snackbarStyle">@style/Widget.Corsac.SharpSnackbar</item>
+        <item name="snackbarButtonStyle">@style/Widget.Corsac.SharpDialogButton</item>
+        <item name="snackbarTextViewStyle">@style/Widget.Corsac.SharpSnackbarText</item>
+        <item name="editTextStyle">@style/Widget.Corsac.SharpEditText</item>
+        <item name="checkboxStyle">@style/Widget.Corsac.SharpCheckBox</item>
+        <item name="radioButtonStyle">@style/Widget.Corsac.SharpRadioButton</item>
+        <item name="switchStyle">@style/Widget.Corsac.SharpSwitch</item>
+        <item name="popupMenuStyle">@style/Widget.Corsac.SharpPopupMenu</item>
+        <item name="toolbarStyle">@style/Widget.Corsac.SharpToolbar</item>
+    </style>
+
+    <style name="Theme.Corsac" parent="Base.Theme.Corsac">
+        <item name="android:windowLightStatusBar">true</item>
     </style>
 </resources>

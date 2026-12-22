@@ -7,73 +7,132 @@
   <title>Page Load Error</title>
   <style>
     :root {
-      color-scheme: light dark;
-      --bg: #F8F6F2;
+      color-scheme: light;
+      --bg: #F9F9FA;
+      --surface: #EDEDF0;
       --card: #FFFFFF;
-      --border: #E5E0D8;
-      --text: #1F1D1A;
-      --muted: #5F5A54;
+      --border: #D7D7DB;
+      --text: #0C0C0D;
+      --muted: #5B5B66;
       --accent: #D97724;
       --accent-text: #FFFFFF;
-      --secondary-bg: #EFECE6;
+      --danger: #C62828;
     }
 
     @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #18181A;
-        --card: #232327;
-        --border: #34343A;
-        --text: #F2EFEA;
-        --muted: #ABA59D;
-        --accent: #E68A3C;
-        --accent-text: #18181A;
-        --secondary-bg: #2E2E34;
+      :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #2A2A2E;
+        --surface: #38383D;
+        --card: #202024;
+        --border: #4A4A4F;
+        --text: #F9F9FA;
+        --muted: #B1B1B3;
+        --accent: #E8923A;
+        --accent-text: #0C0C0D;
+        --danger: #EF5350;
       }
+    }
+
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #2A2A2E;
+      --surface: #38383D;
+      --card: #202024;
+      --border: #4A4A4F;
+      --text: #F9F9FA;
+      --muted: #B1B1B3;
+      --accent: #E8923A;
+      --accent-text: #0C0C0D;
+      --danger: #EF5350;
     }
 
     * {
       box-sizing: border-box;
+      border-radius: 0;
+      box-shadow: none;
+      text-shadow: none;
     }
 
+    html,
     body {
       margin: 0;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 20px;
+      padding: 0;
       background: var(--bg);
       color: var(--text);
       font-family: sans-serif;
       line-height: 1.45;
     }
 
+    body {
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
     .card {
       width: 100%;
-      max-width: 440px;
+      max-width: 460px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-top: 3px solid var(--accent);
       padding: 24px 20px;
     }
 
-    h1 {
-      margin: 0 0 10px;
-      font-size: 20px;
-      font-weight: 600;
+    :root[data-kind="security"] .card {
+      border-top-color: var(--danger);
     }
 
-    p {
-      margin: 0 0 12px;
+    .header {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .icon-box {
+      width: 36px;
+      height: 36px;
+      flex: 0 0 36px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--accent);
+    }
+
+    :root[data-kind="security"] .icon-box {
+      color: var(--danger);
+    }
+
+    .icon-box svg {
+      width: 22px;
+      height: 22px;
+      display: block;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 19px;
+      font-weight: 700;
+      line-height: 1.25;
+      color: var(--text);
+    }
+
+    .msg {
+      margin: 0 0 14px;
       font-size: 14px;
       color: var(--muted);
     }
 
     .uri {
-      margin: 12px 0;
+      margin: 0 0 16px;
       padding: 10px 12px;
-      background: var(--secondary-bg);
-      border-radius: 6px;
+      background: var(--surface);
+      border: 1px solid var(--border);
       font-size: 12px;
       color: var(--text);
       word-break: break-all;
@@ -84,36 +143,87 @@
       display: none;
     }
 
-    .code {
-      font-size: 11px;
-      color: var(--muted);
-      font-family: monospace;
-      margin-bottom: 18px;
-    }
-
     .actions {
       display: flex;
       flex-wrap: wrap;
-      gap: 10px;
+      gap: 8px;
+      margin-bottom: 16px;
     }
 
     button {
-      border: 0;
-      border-radius: 6px;
+      appearance: none;
+      border: 1px solid transparent;
       padding: 10px 16px;
-      font-size: 14px;
-      font-weight: 600;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-transform: uppercase;
       cursor: pointer;
+    }
+
+    button:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
     }
 
     .primary {
       background: var(--accent);
+      border-color: var(--accent);
       color: var(--accent-text);
     }
 
+    :root[data-kind="security"] .primary {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #FFFFFF;
+    }
+
     .secondary {
-      background: var(--secondary-bg);
+      background: var(--surface);
+      border-color: var(--border);
       color: var(--text);
+    }
+
+    .details {
+      border-top: 1px solid var(--border);
+      padding-top: 12px;
+    }
+
+    .details summary {
+      font-size: 12px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--muted);
+      cursor: pointer;
+      list-style: none;
+    }
+
+    .details summary::-webkit-details-marker {
+      display: none;
+    }
+
+    .details-body {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      font-family: monospace;
+      font-size: 12px;
+      color: var(--text);
+      word-break: break-all;
+    }
+
+    .details-row {
+      margin-bottom: 6px;
+    }
+
+    .details-row:last-child {
+      margin-bottom: 0;
+    }
+
+    .details-label {
+      color: var(--muted);
     }
 
     .hidden {
@@ -123,14 +233,42 @@
 </head>
 <body>
   <main class="card">
-    <h1 id="error-title">Page failed to load</h1>
-    <p id="error-msg">An error occurred while loading this page.</p>
+    <div class="header">
+      <div class="icon-box" aria-hidden="true">
+        <svg id="icon-network" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" stroke-miterlimit="10">
+          <path d="M12 3L22 20H2Z" />
+          <path d="M12 10V14" />
+          <path d="M12 17H12.01" />
+        </svg>
+        <svg id="icon-security" class="hidden" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" stroke-miterlimit="10">
+          <path d="M5 11H19V21H5Z" />
+          <path d="M8 11V6L12 3L16 6V11" />
+          <path d="M3 3L21 21" />
+        </svg>
+      </div>
+      <h1 id="error-title">Page failed to load</h1>
+    </div>
+    <p id="error-msg" class="msg">An error occurred while loading this page.</p>
     <div id="error-uri" class="uri"></div>
-    <div id="error-code" class="code"></div>
     <div class="actions">
       <button id="retry-btn" class="primary" type="button">Try Again</button>
+      <button id="back-btn" class="secondary hidden" type="button">Go Back</button>
       <button id="http-btn" class="secondary hidden" type="button">Continue to HTTP Site</button>
     </div>
+    <details id="error-details" class="details">
+      <summary>Technical details</summary>
+      <div class="details-body">
+        <div id="detail-category-row" class="details-row hidden">
+          <span class="details-label">Category: </span><span id="error-category"></span>
+        </div>
+        <div id="detail-code-row" class="details-row hidden">
+          <span class="details-label">Code: </span><span id="error-code"></span>
+        </div>
+        <div id="detail-uri-row" class="details-row hidden">
+          <span class="details-label">URL: </span><span id="error-full-uri"></span>
+        </div>
+      </div>
+    </details>
   </main>
   <script>
     (function () {
@@ -148,10 +286,24 @@
         for (var i = 0; i < pairs.length; i++) {
           var eq = pairs[i].indexOf("=");
           if (eq < 0) continue;
-          var key = decodeURIComponent(pairs[i].slice(0, eq).replace(/\+/g, " "));
-          var val = decodeURIComponent(pairs[i].slice(eq + 1).replace(/\+/g, " "));
-          params[key] = val;
+          try {
+            var key = decodeURIComponent(pairs[i].slice(0, eq).replace(/\+/g, " "));
+            var val = decodeURIComponent(pairs[i].slice(eq + 1).replace(/\+/g, " "));
+            params[key] = val;
+          } catch (e) {
+            continue;
+          }
         }
+      }
+
+      if (params.theme === "dark" || params.theme === "light") {
+        document.documentElement.setAttribute("data-theme", params.theme);
+      }
+
+      if (params.kind === "security") {
+        document.documentElement.setAttribute("data-kind", "security");
+        document.getElementById("icon-network").classList.add("hidden");
+        document.getElementById("icon-security").classList.remove("hidden");
       }
 
       if (params.title) {
@@ -162,10 +314,22 @@
         document.getElementById("error-msg").textContent = params.msg;
       }
       if (params.uri) {
-        document.getElementById("error-uri").textContent = params.uri;
+        var displayHost = params.uri;
+        var match = params.uri.match(/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\/([^/?#]+)/);
+        if (match && match[1]) {
+          displayHost = match[1];
+        }
+        document.getElementById("error-uri").textContent = displayHost;
+        document.getElementById("error-full-uri").textContent = params.uri;
+        document.getElementById("detail-uri-row").classList.remove("hidden");
+      }
+      if (params.category) {
+        document.getElementById("error-category").textContent = params.category;
+        document.getElementById("detail-category-row").classList.remove("hidden");
       }
       if (params.code) {
         document.getElementById("error-code").textContent = params.code;
+        document.getElementById("detail-code-row").classList.remove("hidden");
       }
 
       document.getElementById("retry-btn").addEventListener("click", function () {
@@ -175,6 +339,14 @@
           window.location.reload();
         }
       });
+
+      var backBtn = document.getElementById("back-btn");
+      if (window.history && window.history.length > 1) {
+        backBtn.classList.remove("hidden");
+        backBtn.addEventListener("click", function () {
+          window.history.back();
+        });
+      }
 
       if (params.httpsOnly === "1" && typeof document.reloadWithHttpsOnlyException === "function") {
         var httpBtn = document.getElementById("http-btn");

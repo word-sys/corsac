@@ -856,27 +856,32 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         } else {
             getString(R.string.tab_closed_multiple, batch.count)
         }
+        val snackbar = Snackbar.make(binding.browserRoot, message, TabManager.UNDO_TIMEOUT_MS.toInt())
+            .setAction(R.string.action_undo) { tabManager.undoClose() }
+        applySharpSnackbarStyle(snackbar, isPrivate = batch.isPrivate)
+        undoSnackbar = toolbarPositionController.anchorSnackbar(snackbar).also { it.show() }
+    }
+
+    private fun applySharpSnackbarStyle(snackbar: Snackbar, isPrivate: Boolean) {
         val bgColor = ContextCompat.getColor(
             this,
-            if (batch.isPrivate) R.color.private_chrome_surface else R.color.chrome_surface_elevated,
+            if (isPrivate) R.color.private_chrome_surface else R.color.chrome_surface_elevated,
         )
         val borderColor = ContextCompat.getColor(
             this,
-            if (batch.isPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
+            if (isPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
         )
         val textColor = ContextCompat.getColor(
             this,
-            if (batch.isPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
+            if (isPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
         )
         val actionColor = ContextCompat.getColor(
             this,
-            if (batch.isPrivate) R.color.private_accent else R.color.chrome_accent,
+            if (isPrivate) R.color.private_accent else R.color.chrome_accent,
         )
         val strokePx = resources.displayMetrics.density.toInt().coerceAtLeast(1)
-        val snackbar = Snackbar.make(binding.browserRoot, message, TabManager.UNDO_TIMEOUT_MS.toInt())
-            .setAction(R.string.action_undo) { tabManager.undoClose() }
-            .setTextColor(textColor)
-            .setActionTextColor(actionColor)
+        snackbar.setTextColor(textColor)
+        snackbar.setActionTextColor(actionColor)
         snackbar.view.apply {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
@@ -885,7 +890,6 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
             }
             elevation = 0f
         }
-        undoSnackbar = toolbarPositionController.anchorSnackbar(snackbar).also { it.show() }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -925,9 +929,9 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     }
 
     fun showSnackbar(message: CharSequence, duration: Int = Snackbar.LENGTH_SHORT) {
-        toolbarPositionController.anchorSnackbar(
-            Snackbar.make(binding.browserRoot, message, duration),
-        ).show()
+        val snackbar = Snackbar.make(binding.browserRoot, message, duration)
+        applySharpSnackbarStyle(snackbar, isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true)
+        toolbarPositionController.anchorSnackbar(snackbar).show()
     }
 
     private fun launchFilePicker(intent: Intent, callback: (Int, Intent?) -> Unit): Boolean {
