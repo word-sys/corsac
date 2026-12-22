@@ -39,6 +39,7 @@ import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.SearchEngineStore
 import io.github.word_sys.corsac.storage.TopSite
 import io.github.word_sys.corsac.storage.TopSitesStore
+import io.github.word_sys.corsac.storage.entity.BookmarkEntity
 import io.github.word_sys.corsac.tabs.PrivateBrowsingNotification
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
@@ -62,6 +63,7 @@ import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import io.github.word_sys.corsac.util.UrlClassifier
 import java.util.Locale
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
@@ -89,6 +91,7 @@ class BrowserActivity :
     private lateinit var dynamicToolbarController: DynamicToolbarController
     private lateinit var awesomeScreenController: AwesomeScreenController
     private lateinit var overflowMenu: BrowserOverflowMenu
+    private var overflowMenuJob: Job? = null
     private lateinit var topSitesStore: TopSitesStore
     private lateinit var topSitesAdapter: TopSitesAdapter
     private lateinit var awesomeAdapter: AwesomeAdapter
@@ -1227,44 +1230,114 @@ class BrowserActivity :
     }
 
     private fun showOverflowMenu() {
+        overflowMenuJob?.cancel()
+        overflowMenuJob = lifecycleScope.launch {
+            val state = currentTabState()
+            val url = state.url.trim()
+            val canBookmark = url.isNotEmpty() &&
+                !HomeView.isHomeUrl(url) &&
+                !url.equals("about:blank", ignoreCase = true)
+            val isBookmarked = if (canBookmark) {
+                CorsacApplication.from(this@BrowserActivity).bookmarkRepository.isBookmarked(url)
+            } else {
+                false
+            }
+            if (isDestroyed || isFinishing) return@launch
+            overflowMenu.show(
+                anchor = binding.browserToolbar.binding.btnMenu,
+                toolbarPosition = toolbarPositionController.position,
+                state = BrowserOverflowMenu.State(
+                    canGoForward = state.canGoForward,
+                    isLoading = state.isLoading,
+                    isBookmarked = isBookmarked,
+                    canBookmark = canBookmark,
+                    isDesktopMode = state.isDesktopMode,
+                    isReaderable = state.isReaderable,
+                    isReaderActive = state.isReaderActive,
+                    showQuit = false,
+                ),
+                callbacks = object : BrowserOverflowMenu.Callbacks {
+                    override fun onForward() {
+                        activeSession?.goForward()
+                    }
+                    override fun onReloadOrStop() {
+                        val session = activeSession ?: return
+                        if (session.state.isLoading) session.stop() else session.reload()
+                    }
+                    override fun onToggleBookmark() = toggleBookmarkForCurrentTab()
+                    override fun onShare() = shareCurrentUrl()
+                    override fun onSiteInfo() {
+                        binding.browserToolbar.binding.btnSecurity.performClick()
+                    }
+                    override fun onNewTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = false)
+                    override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
+                    override fun onBookmarks() = openBookmarks()
+                    override fun onHistory() = openHistory()
+                    override fun onDownloads() = openDownloads()
+                    override fun onToggleDesktopSite() {
+                        val session = activeSession ?: return
+                        session.setDesktopMode(!session.state.isDesktopMode)
+                        session.reload()
+                    }
+                    override fun onQuit() = finish()
+                },
+            )
+        }
+    }
+
+    private fun toggleBookmarkForCurrentTab() {
         val state = currentTabState()
-        overflowMenu.show(
-            anchor = binding.browserToolbar.binding.btnMenu,
-            toolbarPosition = toolbarPositionController.position,
-            state = BrowserOverflowMenu.State(
-                canGoForward = state.canGoForward,
-                isLoading = state.isLoading,
-                isBookmarked = false,
-                isDesktopMode = state.isDesktopMode,
-                isReaderable = state.isReaderable,
-                isReaderActive = state.isReaderActive,
-                showQuit = false,
-            ),
-            callbacks = object : BrowserOverflowMenu.Callbacks {
-                override fun onForward() {
-                    activeSession?.goForward()
+        val url = state.url.trim()
+        if (url.isEmpty() || HomeView.isHomeUrl(url) || url.equals("about:blank", ignoreCase = true)) {
+            return
+        }
+        val title = state.title.trim().ifEmpty { UrlClassifier.formatDisplayUrl(url).ifBlank { url } }
+        lifecycleScope.launch {
+            val repo = CorsacApplication.from(this@BrowserActivity).bookmarkRepository
+            val existing = repo.findByUrl(url)
+            if (existing != null) {
+                repo.deleteByUrl(url)
+                if (!isDestroyed) {
+                    showSnackbar(getString(R.string.bookmark_removed))
                 }
-                override fun onReloadOrStop() {
-                    val session = activeSession ?: return
-                    if (session.state.isLoading) session.stop() else session.reload()
+            } else {
+                val created = repo.addBookmark(title = title, url = url)
+                if (!isDestroyed) {
+                    val snackbar = Snackbar.make(
+                        binding.browserRoot,
+                        R.string.bookmark_added,
+                        BOOKMARK_SNACKBAR_DURATION_MS,
+                    ).setAction(R.string.action_edit) {
+                        openQuickEditBookmark(created)
+                    }
+                    applySharpSnackbarStyle(snackbar, isPrivate = state.isPrivate)
+                    toolbarPositionController.anchorSnackbar(snackbar).show()
                 }
-                override fun onShare() = shareCurrentUrl()
-                override fun onSiteInfo() {
-                    binding.browserToolbar.binding.btnSecurity.performClick()
-                }
-                override fun onNewTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = false)
-                override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
-                override fun onBookmarks() = openBookmarks()
-                override fun onHistory() = openHistory()
-                override fun onDownloads() = openDownloads()
-                override fun onToggleDesktopSite() {
-                    val session = activeSession ?: return
-                    session.setDesktopMode(!session.state.isDesktopMode)
-                    session.reload()
-                }
-                override fun onQuit() = finish()
-            },
-        )
+            }
+        }
+    }
+
+    private fun openQuickEditBookmark(item: BookmarkEntity) {
+        lifecycleScope.launch {
+            val repo = CorsacApplication.from(this@BrowserActivity).bookmarkRepository
+            val folders = repo.listAllFolders()
+            if (isDestroyed || isFinishing) return@launch
+            BookmarksFragment.showEditBookmarkDialog(
+                context = this@BrowserActivity,
+                item = item,
+                folders = folders,
+                onSave = { nextTitle, nextUrl, nextParentId ->
+                    lifecycleScope.launch {
+                        repo.editBookmark(
+                            id = item.id,
+                            title = nextTitle,
+                            url = nextUrl,
+                            parentId = nextParentId,
+                        )
+                    }
+                },
+            )
+        }
     }
 
     private fun shareCurrentUrl() {
@@ -1324,6 +1397,7 @@ class BrowserActivity :
         )
 
         private const val DEFAULT_HOME_URL = HomeView.URL_ABOUT_HOME
+        private const val BOOKMARK_SNACKBAR_DURATION_MS = 4_000
         private const val KEY_ACTIVE_TAB_ID = "active_tab_id"
         private const val EXTRA_TOOLBAR_POSITION = "corsac.toolbar_position"
         private const val EXTRA_THEME_MODE = "corsac.theme_mode"

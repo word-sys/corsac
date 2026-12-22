@@ -21,6 +21,7 @@ class BrowserOverflowMenu(private val context: Context) {
         val canGoForward: Boolean,
         val isLoading: Boolean,
         val isBookmarked: Boolean,
+        val canBookmark: Boolean = true,
         val isDesktopMode: Boolean,
         val isReaderable: Boolean,
         val isReaderActive: Boolean,
@@ -90,11 +91,19 @@ class BrowserOverflowMenu(private val context: Context) {
         }
         ImageViewCompat.setImageTintList(binding.menuBtnReloadStop, primaryTint)
 
-        if (state.isBookmarked) {
+        binding.menuBtnBookmark.isEnabled = state.canBookmark
+        binding.menuBtnBookmark.alpha = if (state.canBookmark) 1f else 0.4f
+        if (!state.canBookmark) {
+            binding.menuBtnBookmark.setImageResource(R.drawable.ic_star_outline)
+            binding.menuBtnBookmark.contentDescription = context.getString(R.string.cd_bookmark)
+            ImageViewCompat.setImageTintList(binding.menuBtnBookmark, disabledTint)
+        } else if (state.isBookmarked) {
             binding.menuBtnBookmark.setImageResource(R.drawable.ic_star_filled)
+            binding.menuBtnBookmark.contentDescription = context.getString(R.string.cd_remove_bookmark)
             ImageViewCompat.setImageTintList(binding.menuBtnBookmark, accentTint)
         } else {
             binding.menuBtnBookmark.setImageResource(R.drawable.ic_star_outline)
+            binding.menuBtnBookmark.contentDescription = context.getString(R.string.cd_bookmark)
             ImageViewCompat.setImageTintList(binding.menuBtnBookmark, primaryTint)
         }
 
