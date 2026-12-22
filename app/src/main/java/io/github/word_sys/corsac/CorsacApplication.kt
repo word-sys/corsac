@@ -4,6 +4,7 @@ package io.github.word_sys.corsac
 import android.app.Application
 import android.content.Context
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import io.github.word_sys.corsac.extensions.ExtensionManager
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.FaviconCache
@@ -46,7 +47,9 @@ class CorsacApplication : Application() {
     val runtimeManager: GeckoRuntimeManager by lazy { GeckoRuntimeManager(this) }
     val memoryPressureManager: MemoryPressureManager = MemoryPressureManager()
     val tabManager: TabManager by lazy {
-        TabManager(this) { runtimeManager.getOrCreate() }.also { manager ->
+        TabManager(this) {
+            runtimeManager.getOrCreate().also { extensionManager.ensureInitialized(it) }
+        }.also { manager ->
             memoryPressureManager.tabStoreProvider = { manager.tabStore }
             memoryPressureManager.sessionPoolProvider = { manager.sessionPool }
             memoryPressureManager.serializerProvider = { manager.serializer }
@@ -54,7 +57,9 @@ class CorsacApplication : Application() {
             memoryPressureManager.onClearThumbnails = { manager.thumbnailManager.clearMemoryCache() }
         }
     }
-    var extensionManager: Any? = null
+    val extensionManager: ExtensionManager by lazy {
+        ExtensionManager { runtimeManager.getOrCreate() }
+    }
 
     override fun onCreate() {
         super.onCreate()
