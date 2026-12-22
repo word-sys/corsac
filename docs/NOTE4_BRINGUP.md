@@ -293,3 +293,30 @@ Phase 5 standalone Android XML UI shell development is now unlocked.
 
 **Phase 7 Note 4 Verification: PASS**
 
+---
+
+## Phase 7.5: Firefox 143 Drop-In Replacement Gate (Step 101.6)
+
+**Date (UTC):** `2026-12-22T18:40Z`
+**Device:** Samsung Galaxy Note 4 `SM-N910C` (`trelte`, Android `6.0.1` / API `23`, `armeabi-v7a`, ADB `4100fe9fe4b813f3`)
+**APK:** `app/build/outputs/apk/debug/app-debug.apk` (`152,326,750` bytes, SHA-256 `d771f1fbe65b48a65c7075bef674486701ea94e3a8da4f476f4f85b9777ee36a`)
+
+### Verified Results
+
+| Check | Status | Details |
+| --- | --- | --- |
+| Unit Tests (`:app:testDebugUnitTest`) | `PASS` | `48/48` passed (`CustomTabIntentTest` `5/5`, `ExternalIntentTest` `10/10`, `SearchEngineStoreTest` `5/5`, `SessionPoolTest` `6/6`, `TabStoreTest` `7/7`, `ExternalAppIntentHandlerTest` `7/7`, `UrlClassifierTest` `8/8`). |
+| Default Browser & Resolver Eligibility | `PASS` | Single `ACTION_VIEW` entry `io.github.word_sys.corsac/.ui.IntentReceiverActivity` registered beside Chrome, Samsung Internet, and Firefox 143 (`dumpsys package`, API 23; no `cmd package`). Unqualified `ACTION_VIEW https://example.com/` routed directly to `BrowserActivity` (`Corsac` set as default browser). |
+| Cold & Warm `ACTION_VIEW` (`onNewIntent`) | `PASS` | Cold `https://example.com/` (`ThisTime: 398 ms`, `WaitTime: 533 ms`, `tab_counter_text=1`, `url_display=example.com`) → warm `https://www.iana.org/domains/reserved` (`tab_counter_text=2`, `url_display=www.iana.org/domains/reserved`) → warm `--ez corsac.open_in_active_tab true` `https://example.com/` (`tab_counter_text=2`, `url_display=example.com`). |
+| `CustomTabsService` Registration | `PASS` | Pure Kotlin `ICustomTabsService` Binder contract (`CorsacCustomTabsService`) registered under `android.support.customtabs.action.CustomTabsService` alongside Chrome, Samsung Internet, and Firefox 143 (low-RAM warmup guard + hint-only `mayLaunchUrl`; zero extra deps, zero `tools:overrideLibrary`). |
+| Ultra-Sharp `CustomTabActivity` Overlay & `"Open in Corsac"` Handoff | `PASS` | `ACTION_VIEW https://info.cern.ch/` with `EXTRA_SESSION=true` and `TOOLBAR_COLOR=-15592942` routed via `IntentReceiverActivity` to `CustomTabActivity` (`custom_tab_domain=info.cern.ch`, `btn_close`/`btn_security`/`btn_share`/`btn_menu` present, contrast-checked toolbar). Tapping `btn_menu` opened sharp `0dp` `PopupWindow` (`Open in Corsac`, `Copy link`, `Share`, `Desktop site`); tapping `"Open in Corsac"` finished `CustomTabActivity` and handed off cleanly to `BrowserActivity` (`url_display=info.cern.ch`, `tab_counter_text=3`). |
+| `ACTION_SEND` (`text/plain`) | `PASS` | `"Check https://example.com/send-gate"` extracted URL and opened `example.com/send-gate` (`tab_counter_text=4`). |
+| `ACTION_PROCESS_TEXT` (`"Search with Corsac"`) | `PASS` | `"corsac browser"` classified via `UrlClassifier` and opened `duckduckgo.com/?q=corsac+browser&ia=web` (`tab_counter_text=5`). |
+| Crash / Linker / Fatal Audit | `PASS` | `ZERO_FATAL_SIGNATURES` (`0` `FATAL EXCEPTION`, `0` `Fatal signal`, `0` `SIGSEGV`, `0` `SIGILL`, `0` `UnsatisfiedLinkError`, `0` `NoSuchMethodError`, `0` `ANR`). |
+
+> Note: Third-party calling apps installed on device (`org.telegram.messenger.web`, `com.fsck.k9`) can bind directly to `CorsacCustomTabsService` and launch `CustomTabActivity` through `IntentReceiverActivity` (no private user conversations were opened during automated verification).
+
+**Phase 7.5 Firefox 143 Replacement Gate: PASS**
+
+Phase 8 (`Step 102`) is now unlocked.
+
