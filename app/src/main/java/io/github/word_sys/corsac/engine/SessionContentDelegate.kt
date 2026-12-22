@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.engine
 
+import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.WebResponse
 
@@ -20,6 +21,7 @@ class SessionContentDelegate(
             element: GeckoSession.ContentDelegate.ContextElement,
         ) {}
         fun onExternalResponse(response: WebResponse) {}
+        fun onXpiInstallResponse(url: String): Boolean = false
         fun onFirstContentfulPaint() {}
         fun onCrash() {}
         fun onKill() {}
@@ -54,6 +56,14 @@ class SessionContentDelegate(
 
     override fun onExternalResponse(session: GeckoSession, response: WebResponse) {
         val listener = listenerProvider()
+        val contentType = response.headers.entries
+            .firstOrNull { it.key.equals("content-type", ignoreCase = true) }
+            ?.value
+        if (ExtensionInstaller.isExtensionInstallResponse(response.uri, contentType)) {
+            runCatching { response.body?.close() }
+            listener?.onXpiInstallResponse(response.uri)
+            return
+        }
         if (listener != null) {
             listener.onExternalResponse(response)
         } else {

@@ -191,8 +191,33 @@ class ExtensionInstaller(
     }
 
     companion object {
+        const val XPI_MIME_TYPE = "application/x-xpinstall"
         const val XPI_CACHE_DIR = "xpi_install"
+        private const val AMO_HOST = "addons.mozilla.org"
         private const val MAX_XPI_BYTES = 64L * 1024L * 1024L
+
+        fun isAmoXpiUrl(url: String?): Boolean {
+            if (url.isNullOrBlank()) return false
+            if (url.contains('\u0000') || url.contains('\r') || url.contains('\n')) return false
+            val parsed = runCatching { Uri.parse(url.trim()) }.getOrNull() ?: return false
+            val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return false
+            if (scheme != "https") return false
+            val host = parsed.host?.lowercase(Locale.ROOT) ?: return false
+            if (host != AMO_HOST) return false
+            val path = parsed.encodedPath?.lowercase(Locale.ROOT) ?: return false
+            return path.endsWith(".xpi")
+        }
+
+        fun isXpinstallMimeType(contentTypeHeader: String?): Boolean {
+            val normalized = contentTypeHeader
+                ?.substringBefore(';')
+                ?.trim()
+                ?.lowercase(Locale.ROOT)
+            return normalized == XPI_MIME_TYPE
+        }
+
+        fun isExtensionInstallResponse(url: String?, contentTypeHeader: String?): Boolean =
+            isXpinstallMimeType(contentTypeHeader) || isAmoXpiUrl(url)
 
         fun formatInstallError(context: Context, error: Throwable?): String {
             val code = (error as? InstallException)?.code

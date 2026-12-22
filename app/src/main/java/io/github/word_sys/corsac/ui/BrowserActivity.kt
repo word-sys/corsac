@@ -36,6 +36,7 @@ import io.github.word_sys.corsac.engine.SessionHistoryDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.storage.SearchEngineStore
 import io.github.word_sys.corsac.storage.TopSite
 import io.github.word_sys.corsac.storage.TopSitesStore
@@ -187,6 +188,11 @@ class BrowserActivity :
             }
             return false
         }
+
+        override fun onExtensionInstallUrl(url: String): Boolean {
+            installExtensionFromUrl(url)
+            return true
+        }
     }
 
     private val contentListener = object : SessionContentDelegate.Listener {
@@ -201,6 +207,11 @@ class BrowserActivity :
 
         override fun onContextMenu(screenX: Int, screenY: Int, element: ContextElement) {
             WebContextMenuDialog.show(this@BrowserActivity, element, contextMenuCallbacks)
+        }
+
+        override fun onXpiInstallResponse(url: String): Boolean {
+            installExtensionFromUrl(url)
+            return true
         }
 
         override fun onExternalResponse(response: WebResponse) {
@@ -252,7 +263,13 @@ class BrowserActivity :
             positionController = toolbarPositionController,
         )
         val app = CorsacApplication.from(this)
-        downloadManager = CorsacDownloadManager(this, app.database)
+        downloadManager = CorsacDownloadManager(this, app.database).apply {
+            onXpiResponse = { response ->
+                runCatching { response.body?.close() }
+                installExtensionFromUrl(response.uri)
+                true
+            }
+        }
         binding.browserToolbar.post {
             if (!isDestroyed) {
                 dynamicToolbarController.onToolbarPositionChanged()
@@ -1162,6 +1179,26 @@ class BrowserActivity :
             parentTabId = parentId,
             select = true,
         )
+    }
+
+    private fun installExtensionFromUrl(url: String) {
+        lifecycleScope.launch {
+            val result = CorsacApplication.from(this@BrowserActivity)
+                .extensionInstaller
+                .installFromUrl(this@BrowserActivity, url)
+            if (isDestroyed) return@launch
+            when (result) {
+                is ExtensionInstaller.InstallResult.Success -> {
+                    val label = result.extension.metaData.name?.takeIf { it.isNotBlank() }
+                        ?: result.extension.id
+                    showSnackbar(getString(R.string.ext_install_success, label))
+                }
+                is ExtensionInstaller.InstallResult.Failure -> {
+                    showSnackbar(result.message)
+                }
+                is ExtensionInstaller.InstallResult.Cancelled -> {}
+            }
+        }
     }
 
     private fun onDownloadImageRequested(url: String) {

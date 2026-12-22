@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.engine
 
 import android.net.Uri
 import androidx.appcompat.app.AppCompatDelegate
+import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import java.util.Locale
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -18,6 +19,7 @@ class SessionNavigationDelegate(
     interface Listener {
         fun onExternalUri(uri: String): Boolean = false
         fun onInternalAboutUri(uri: String): Boolean = false
+        fun onExtensionInstallUrl(url: String): Boolean = false
         fun onNewSession(openerTabId: String, uri: String): GeckoResult<GeckoSession>? = null
         fun onLocationChanged(url: String, hasUserGesture: Boolean) {}
     }
@@ -50,6 +52,12 @@ class SessionNavigationDelegate(
         if (scheme == "about") {
             val handled = listenerProvider()?.onInternalAboutUri(request.uri) == true
             return GeckoResult.fromValue(if (handled) AllowOrDeny.DENY else AllowOrDeny.ALLOW)
+        }
+        if (ExtensionInstaller.isAmoXpiUrl(request.uri)) {
+            val handled = listenerProvider()?.onExtensionInstallUrl(request.uri) == true
+            if (handled) {
+                return GeckoResult.fromValue(AllowOrDeny.DENY)
+            }
         }
         if (scheme == null || scheme in IN_BROWSER_SCHEMES) {
             return GeckoResult.fromValue(AllowOrDeny.ALLOW)

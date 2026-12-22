@@ -15,6 +15,7 @@ import android.util.Base64
 import android.webkit.CookieManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
 import java.io.ByteArrayInputStream
@@ -385,12 +386,6 @@ class CorsacDownloadManager(
             url: String?,
             mimeType: String?,
             contentDisposition: String?,
-        ): Boolean {
-            if (mimeType.equals(XPI_MIME_TYPE, ignoreCase = true)) return true
-            val filename = FilenameSanitizer.resolveFilename(url, contentDisposition, mimeType)
-            if (filename.lowercase(Locale.ROOT).endsWith(".xpi")) return true
-            val cleanUrl = url?.substringBefore('?')?.substringBefore('#')?.lowercase(Locale.ROOT)
-            return cleanUrl?.endsWith(".xpi") == true
-        }
+        ): Boolean = ExtensionInstaller.isExtensionInstallResponse(url, mimeType)
     }
 }
