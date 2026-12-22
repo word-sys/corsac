@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/chrome_surface_elevated"
+    android:orientation="vertical"
+    android:padding="@dimen/spacing_lg">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="@string/bookmarks_field_title"
+        android:textColor="@color/chrome_text_secondary"
+        android:textSize="12sp" />
+
+    <EditText
+        android:id="@+id/edit_bookmark_title"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/url_bar_height"
+        android:layout_marginTop="@dimen/spacing_xs"
+        android:background="@drawable/bg_url_box_selector"
+        android:inputType="textCapSentences"
+        android:paddingStart="@dimen/spacing_sm"
+        android:paddingEnd="@dimen/spacing_sm"
+        android:singleLine="true"
+        android:textColor="@color/chrome_text_primary"
+        android:textColorHint="@color/chrome_text_secondary"
+        android:textSize="14sp" />
+
+    <LinearLayout
+        android:id="@+id/edit_bookmark_url_group"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/bookmarks_field_url"
+            android:textColor="@color/chrome_text_secondary"
+            android:textSize="12sp" />
+
+        <EditText
+            android:id="@+id/edit_bookmark_url"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/url_bar_height"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:background="@drawable/bg_url_box_selector"
+            android:inputType="textUri"
+            android:paddingStart="@dimen/spacing_sm"
+            android:paddingEnd="@dimen/spacing_sm"
+            android:singleLine="true"
+            android:textColor="@color/chrome_text_primary"
+            android:textColorHint="@color/chrome_text_secondary"
+            android:textSize="14sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/edit_bookmark_folder_group"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/spacing_md"
+        android:orientation="vertical">
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/bookmarks_field_folder"
+            android:textColor="@color/chrome_text_secondary"
+            android:textSize="12sp" />
+
+        <Spinner
+            android:id="@+id/edit_bookmark_folder_spinner"
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/url_bar_height"
+            android:layout_marginTop="@dimen/spacing_xs"
+            android:background="@drawable/bg_url_box"
+            android:popupBackground="@drawable/bg_sharp_popup" />
+    </LinearLayout>
+</LinearLayout>

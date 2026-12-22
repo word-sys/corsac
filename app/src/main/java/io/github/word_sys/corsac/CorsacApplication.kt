@@ -4,13 +4,22 @@ package io.github.word_sys.corsac
 import android.app.Application
 import android.content.Context
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import io.github.word_sys.corsac.storage.BookmarkRepository
+import io.github.word_sys.corsac.storage.CorsacDatabase
+import io.github.word_sys.corsac.storage.HistoryRepository
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.ui.theme.ThemeManager
 
 class CorsacApplication : Application() {
     var preferences: Any? = null
-    var database: Any? = null
+    val database: CorsacDatabase by lazy { CorsacDatabase.getInstance(this) }
+    val bookmarkRepository: BookmarkRepository by lazy {
+        BookmarkRepository(database.bookmarkDao())
+    }
+    val historyRepository: HistoryRepository by lazy {
+        HistoryRepository(database.historyDao())
+    }
     val runtimeManager: GeckoRuntimeManager by lazy { GeckoRuntimeManager(this) }
     val memoryPressureManager: MemoryPressureManager = MemoryPressureManager()
     val tabManager: TabManager by lazy {

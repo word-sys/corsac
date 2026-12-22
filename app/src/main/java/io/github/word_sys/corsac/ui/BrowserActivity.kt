@@ -43,6 +43,7 @@ import io.github.word_sys.corsac.ui.awesome.AwesomeAdapter
 import io.github.word_sys.corsac.ui.awesome.AwesomeItem
 import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
 import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
+import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
@@ -63,7 +64,7 @@ import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.StorageController
 
-class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
+class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks, BookmarksFragment.Callbacks {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var tabManager: TabManager
     private var activeSession: CorsacSession? = null
@@ -1019,6 +1020,23 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         }
     }
 
+    private fun openBookmarks() {
+        if (supportFragmentManager.findFragmentByTag(BookmarksFragment.TAG) != null) return
+        BookmarksFragment.newInstance()
+            .show(supportFragmentManager, BookmarksFragment.TAG)
+    }
+
+    override fun onOpenBookmark(url: String) {
+        hideCrashBanner()
+        currentScrollY = 0
+        dynamicToolbarController.onPageNavigation()
+        loadUrlInActiveTab(url)
+    }
+
+    override fun onOpenBookmarkInNewTab(url: String, isPrivate: Boolean) {
+        openUrlInSession(url, isPrivate = isPrivate)
+    }
+
     private fun openUrlInSession(url: String, isPrivate: Boolean, linkToParent: Boolean = false) {
         val currentIsPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
         val parentId = if (linkToParent && isPrivate == currentIsPrivate) {
@@ -1066,6 +1084,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
                 }
                 override fun onNewTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = false)
                 override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
+                override fun onBookmarks() = openBookmarks()
                 override fun onToggleDesktopSite() {
                     val session = activeSession ?: return
                     session.setDesktopMode(!session.state.isDesktopMode)
