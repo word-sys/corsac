@@ -14,6 +14,8 @@
     <color name="chrome_security_secure">#2E7D32</color>
     <color name="chrome_security_insecure">#C62828</color>
     <color name="chrome_tile_text">#FFFFFF</color>
+    <color name="chrome_contrast_dark">#0C0C0D</color>
+    <color name="chrome_contrast_light">#F9F9FA</color>
 
     <color name="private_chrome_bg">#2B1B3D</color>
     <color name="private_chrome_surface">#3C2754</color>

@@ -118,4 +118,7 @@
     <string name="home_private_title">Private browsing</string>
     <string name="home_private_notice">Corsac won\'t save your browsing history, cookies, or site data from private tabs. Downloaded files and bookmarks are still kept.</string>
     <string name="intent_process_text_search">Search with Corsac</string>
+    <string name="cd_close_custom_tab">Close</string>
+    <string name="custom_tab_open_in_browser">Open in Corsac</string>
+    <string name="custom_tab_loading">Loading…</string>
 </resources>
