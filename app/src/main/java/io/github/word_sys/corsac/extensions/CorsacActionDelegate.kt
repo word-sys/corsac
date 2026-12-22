@@ -1,0 +1,268 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.extensions
+
+import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import java.util.Collections
+import java.util.Locale
+import java.util.WeakHashMap
+import java.util.concurrent.CopyOnWriteArraySet
+import org.mozilla.geckoview.GeckoResult
+import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.Image
+import org.mozilla.geckoview.WebExtension
+
+class CorsacActionDelegate(
+    private val iconSizePx: Int = DEFAULT_ICON_SIZE_PX,
+) : WebExtension.ActionDelegate {
+
+    fun interface Listener {
+        fun onActionsUpdated(session: GeckoSession?, actions: List<ExtensionActionState>)
+    }
+
+    var onPopupRequested: (
+        (extension: WebExtension, action: WebExtension.Action, isToggle: Boolean) -> GeckoResult<GeckoSession>?
+    )? = null
+
+    private data class ActionKey(
+        val extensionId: String,
+        val type: ExtensionActionType,
+    )
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val listeners = CopyOnWriteArraySet<Listener>()
+    private val lock = Any()
+    private val defaultActions = LinkedHashMap<ActionKey, WebExtension.Action>()
+    private val sessionActions = WeakHashMap<GeckoSession, LinkedHashMap<ActionKey, WebExtension.Action>>()
+    private val extensionsById = LinkedHashMap<String, WebExtension>()
+    private val iconCache = WeakHashMap<Image, Bitmap>()
+    private val pendingIcons: MutableSet<Image> = Collections.newSetFromMap(WeakHashMap())
+    private var activeSession: GeckoSession? = null
+
+    override fun onBrowserAction(
+        extension: WebExtension,
+        session: GeckoSession?,
+        action: WebExtension.Action,
+    ) {
+        recordAction(extension, session, ExtensionActionType.BROWSER_ACTION, action)
+    }
+
+    override fun onPageAction(
+        extension: WebExtension,
+        session: GeckoSession?,
+        action: WebExtension.Action,
+    ) {
+        recordAction(extension, session, ExtensionActionType.PAGE_ACTION, action)
+    }
+
+    override fun onTogglePopup(
+        extension: WebExtension,
+        action: WebExtension.Action,
+    ): GeckoResult<GeckoSession>? = onPopupRequested?.invoke(extension, action, true)
+
+    override fun onOpenPopup(
+        extension: WebExtension,
+        action: WebExtension.Action,
+    ): GeckoResult<GeckoSession>? = onPopupRequested?.invoke(extension, action, false)
+
+    fun attachToExtension(extension: WebExtension) {
+        synchronized(lock) {
+            extensionsById[extension.id] = extension
+        }
+        extension.setActionDelegate(this)
+    }
+
+    fun removeExtension(extensionId: String) {
+        val shouldNotify: Boolean
+        val currentActive: GeckoSession?
+        synchronized(lock) {
+            extensionsById.remove(extensionId)
+            val removedDefault = defaultActions.keys.removeAll { it.extensionId == extensionId }
+            var removedSession = false
+            for (map in sessionActions.values) {
+                if (map.keys.removeAll { it.extensionId == extensionId }) {
+                    removedSession = true
+                }
+            }
+            shouldNotify = removedDefault || removedSession
+            currentActive = activeSession
+        }
+        if (shouldNotify) {
+            notifyListeners(currentActive)
+        }
+    }
+
+    fun clearSession(session: GeckoSession) {
+        val wasActive: Boolean
+        synchronized(lock) {
+            sessionActions.remove(session)
+            wasActive = activeSession === session
+        }
+        if (wasActive) {
+            notifyListeners(session)
+        }
+    }
+
+    fun setActiveSession(session: GeckoSession?) {
+        synchronized(lock) {
+            activeSession = session
+        }
+        notifyListeners(session)
+    }
+
+    fun addListener(listener: Listener, notifyImmediately: Boolean = true) {
+        listeners.add(listener)
+        if (notifyImmediately) {
+            val session = synchronized(lock) { activeSession }
+            val actions = actionsForSession(session)
+            runOnMain {
+                if (listeners.contains(listener)) {
+                    listener.onActionsUpdated(session, actions)
+                }
+            }
+        }
+    }
+
+    fun removeListener(listener: Listener) {
+        listeners.remove(listener)
+    }
+
+    fun actionsForSession(session: GeckoSession?): List<ExtensionActionState> {
+        synchronized(lock) {
+            val perSession = if (session != null) sessionActions[session] else null
+            val keys = LinkedHashSet<ActionKey>()
+            keys.addAll(defaultActions.keys)
+            if (perSession != null) {
+                keys.addAll(perSession.keys)
+            }
+            val result = ArrayList<ExtensionActionState>(keys.size)
+            for (key in keys) {
+                val extension = extensionsById[key.extensionId] ?: continue
+                val defaultAction = defaultActions[key]
+                val overrideAction = perSession?.get(key)
+                val merged = when {
+                    overrideAction != null && defaultAction != null ->
+                        overrideAction.withDefault(defaultAction)
+                    overrideAction != null -> overrideAction
+                    defaultAction != null -> defaultAction
+                    else -> continue
+                }
+                val iconBitmap = merged.icon?.let { iconCache[it] }
+                val state = ExtensionActionState.fromGeckoAction(
+                    extension = extension,
+                    type = key.type,
+                    action = merged,
+                    iconBitmap = iconBitmap,
+                )
+                if (key.type == ExtensionActionType.PAGE_ACTION && !state.enabled) {
+                    continue
+                }
+                result.add(state)
+            }
+            return result.sortedWith(
+                compareBy<ExtensionActionState>(
+                    { it.extensionName.lowercase(Locale.ROOT) },
+                    { it.type.ordinal },
+                    { it.extensionId },
+                ),
+            )
+        }
+    }
+
+    private fun recordAction(
+        extension: WebExtension,
+        session: GeckoSession?,
+        type: ExtensionActionType,
+        action: WebExtension.Action,
+    ) {
+        val key = ActionKey(extension.id, type)
+        val merged: WebExtension.Action
+        val shouldNotify: Boolean
+        val currentActive: GeckoSession?
+        synchronized(lock) {
+            extensionsById[extension.id] = extension
+            if (session == null) {
+                defaultActions[key] = action
+                merged = action
+                shouldNotify = true
+            } else {
+                val map = sessionActions.getOrPut(session) { LinkedHashMap() }
+                map[key] = action
+                val defaultAction = defaultActions[key]
+                merged = if (defaultAction != null) action.withDefault(defaultAction) else action
+                shouldNotify = session === activeSession
+            }
+            currentActive = activeSession
+        }
+
+        val icon = merged.icon
+        if (icon != null) {
+            ensureIconLoaded(icon, session)
+        }
+        if (shouldNotify) {
+            notifyListeners(currentActive)
+        }
+    }
+
+    private fun ensureIconLoaded(icon: Image, targetSession: GeckoSession?) {
+        val shouldFetch = synchronized(lock) {
+            if (iconCache.containsKey(icon) || !pendingIcons.add(icon)) {
+                false
+            } else {
+                true
+            }
+        }
+        if (!shouldFetch) return
+        try {
+            icon.getBitmap(iconSizePx).accept(
+                { bitmap ->
+                    val shouldNotify: Boolean
+                    val currentActive: GeckoSession?
+                    synchronized(lock) {
+                        pendingIcons.remove(icon)
+                        if (bitmap != null) {
+                            iconCache[icon] = bitmap
+                        }
+                        currentActive = activeSession
+                        shouldNotify = bitmap != null &&
+                            (targetSession == null || targetSession === currentActive)
+                    }
+                    if (shouldNotify) {
+                        notifyListeners(currentActive)
+                    }
+                },
+                {
+                    synchronized(lock) {
+                        pendingIcons.remove(icon)
+                    }
+                },
+            )
+        } catch (_: Throwable) {
+            synchronized(lock) {
+                pendingIcons.remove(icon)
+            }
+        }
+    }
+
+    private fun notifyListeners(session: GeckoSession?) {
+        val actions = actionsForSession(session)
+        runOnMain {
+            for (listener in listeners) {
+                listener.onActionsUpdated(session, actions)
+            }
+        }
+    }
+
+    private fun runOnMain(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
+    }
+
+    companion object {
+        const val DEFAULT_ICON_SIZE_PX = 72
+    }
+}

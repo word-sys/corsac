@@ -48,6 +48,7 @@ class ExtensionManager(
     val promptDelegate = CorsacExtensionPromptDelegate {
         promptActivityRef?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
     }
+    val actionDelegate = CorsacActionDelegate()
 
     val controller: WebExtensionController
         get() {
@@ -66,6 +67,7 @@ class ExtensionManager(
         }
 
         override fun onDisabled(extension: WebExtension) {
+            actionDelegate.removeExtension(extension.id)
             upsertExtension(extension)
         }
 
@@ -161,6 +163,7 @@ class ExtensionManager(
             targetController.disable(extension, WebExtensionController.EnableSource.USER).accept(
                 { updated ->
                     val resolved = updated ?: extension
+                    actionDelegate.removeExtension(resolved.id)
                     upsertExtension(resolved)
                     onComplete?.invoke(ActionOutcome.Success(resolved))
                 },
@@ -241,9 +244,10 @@ class ExtensionManager(
 
     fun attachDelegates(extension: WebExtension) {
         if (!extension.metaData.enabled) return
-        val callback = onAttachDelegates ?: return
+        val callback = onAttachDelegates
         runOnMain {
-            callback(extension)
+            actionDelegate.attachToExtension(extension)
+            callback?.invoke(extension)
         }
     }
 
@@ -287,6 +291,7 @@ class ExtensionManager(
             sortedSnapshotLocked()
         }
         onExtensionRemoved?.invoke(extensionId)
+        actionDelegate.removeExtension(extensionId)
         publish(snapshot)
     }
 
