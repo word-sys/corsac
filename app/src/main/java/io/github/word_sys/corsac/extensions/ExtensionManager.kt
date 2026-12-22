@@ -50,6 +50,7 @@ class ExtensionManager(
     private var promptActivityRef: WeakReference<Activity>? = null
     private var tabDelegate: WebExtension.TabDelegate? = null
     private var tabManagerProvider: (() -> TabManager)? = null
+    private var warmSessionsProvider: (() -> List<CorsacSession>)? = null
     private var activeTabSession: GeckoSession? = null
 
     val promptDelegate = CorsacExtensionPromptDelegate {
@@ -97,19 +98,19 @@ class ExtensionManager(
     }
 
     fun ensureInitialized(runtime: GeckoRuntime = runtimeProvider()) {
-        val shouldRefresh: Boolean
+        val webExtController: WebExtensionController?
         synchronized(lock) {
             if (initialized && boundController != null) {
                 return
             }
-            val webExtController = runtime.webExtensionController
-            webExtController.setAddonManagerDelegate(addonManagerDelegate)
-            webExtController.setPromptDelegate(promptDelegate)
+            webExtController = runtime.webExtensionController
             boundController = webExtController
             initialized = true
-            shouldRefresh = true
         }
-        if (shouldRefresh) {
+        val controllerToBind = webExtController ?: return
+        runOnMain {
+            controllerToBind.setAddonManagerDelegate(addonManagerDelegate)
+            controllerToBind.setPromptDelegate(promptDelegate)
             refresh()
         }
     }
@@ -301,8 +302,36 @@ class ExtensionManager(
         }
     }
 
-    fun setTabManagerProvider(provider: () -> TabManager) {
+    fun setTabManagerProvider(
+        provider: () -> TabManager,
+        warmSessionsProvider: (() -> List<CorsacSession>)? = null,
+    ) {
         tabManagerProvider = provider
+        this.warmSessionsProvider = warmSessionsProvider
+    }
+
+    fun reattachAllDelegates() {
+        val snapshot = currentExtensions()
+        runOnMain {
+            snapshot.forEach(::attachDelegates)
+            reassertActiveTabSession()
+        }
+    }
+
+    private fun currentWarmSessions(): List<CorsacSession> {
+        warmSessionsProvider?.let { return it() }
+        return tabManagerProvider?.invoke()?.warmSessions().orEmpty()
+    }
+
+    private fun reassertActiveTabSession() {
+        runOnMain {
+            val active = activeTabSession ?: return@runOnMain
+            val activeController = boundController
+            if (activeController != null && active.isOpen) {
+                activeController.setTabActive(active, true)
+            }
+            actionDelegate.setActiveSession(active)
+        }
     }
 
     fun bindSessionDelegates(session: CorsacSession) {
@@ -357,7 +386,7 @@ class ExtensionManager(
             actionDelegate.attachToExtension(extension)
             activeTabDelegate?.let { extension.setTabDelegate(it) }
             if (managerProvider != null) {
-                for (session in managerProvider().warmSessions()) {
+                for (session in currentWarmSessions()) {
                     val delegate = CorsacSessionTabDelegate(session.tabId, managerProvider)
                     session.setExtensionTabDelegate(extension, delegate)
                     session.setExtensionActionDelegate(extension, actionDelegate)
@@ -368,9 +397,9 @@ class ExtensionManager(
     }
 
     private fun detachSessionDelegates(extension: WebExtension) {
-        val managerProvider = tabManagerProvider ?: return
+        if (tabManagerProvider == null && warmSessionsProvider == null) return
         runOnMain {
-            for (session in managerProvider().warmSessions()) {
+            for (session in currentWarmSessions()) {
                 session.setExtensionTabDelegate(extension, null)
                 session.setExtensionActionDelegate(extension, null)
             }
@@ -390,6 +419,7 @@ class ExtensionManager(
                         sortedSnapshotLocked()
                     }
                     snapshot.forEach(::attachDelegates)
+                    reassertActiveTabSession()
                     publish(snapshot)
                     onComplete?.invoke(snapshot)
                 },
@@ -406,6 +436,9 @@ class ExtensionManager(
             sortedSnapshotLocked()
         }
         attachDelegates(extension)
+        if (extension.metaData.enabled) {
+            reassertActiveTabSession()
+        }
         publish(snapshot)
     }
 

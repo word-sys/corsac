@@ -65,17 +65,16 @@ class SessionPool(
 
         val session = sessionFactory(tab)
         sessionOpener(session, runtime)
+        synchronized(lock) {
+            sessions[tab.id] = session
+        }
+        onSessionCreated?.invoke(session)
         if (tab.isSuspended || !tab.serializedState.isNullOrEmpty()) {
             val restored = tab.serializedState?.let { session.restoreState(it) } == true
             if (!restored && tab.url.isNotBlank()) {
                 session.loadUrl(tab.url)
             }
         }
-
-        synchronized(lock) {
-            sessions[tab.id] = session
-        }
-        onSessionCreated?.invoke(session)
         tabStore.update(tab.id) { it.copy(isSuspended = false) }
 
         val protectedId = activeTabId ?: tab.id

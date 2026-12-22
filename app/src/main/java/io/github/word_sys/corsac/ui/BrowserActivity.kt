@@ -1123,7 +1123,10 @@ class BrowserActivity :
             binding.geckoView.setSession(session.session)
         }
         session.setActive(isActivityStarted)
-        CorsacApplication.from(this).extensionManager.setActiveTabSession(session)
+        CorsacApplication.from(this).extensionManager.let { extManager ->
+            extManager.bindSessionDelegates(session)
+            extManager.setActiveTabSession(session)
+        }
         if (!restored) {
             showHomeForActiveTab()
         }

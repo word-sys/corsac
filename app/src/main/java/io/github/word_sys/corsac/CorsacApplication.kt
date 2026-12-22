@@ -47,12 +47,22 @@ class CorsacApplication : Application() {
             }
         }
     }
-    val runtimeManager: GeckoRuntimeManager by lazy { GeckoRuntimeManager(this) }
+    @Volatile
+    private var tabManagerInitialized = false
+
+    val runtimeManager: GeckoRuntimeManager by lazy {
+        GeckoRuntimeManager(this).also { manager ->
+            manager.onRuntimeCreated = { runtime ->
+                extensionManager.ensureInitialized(runtime)
+            }
+        }
+    }
     val memoryPressureManager: MemoryPressureManager = MemoryPressureManager()
     val tabManager: TabManager by lazy {
         TabManager(this) {
             runtimeManager.getOrCreate().also { extensionManager.ensureInitialized(it) }
         }.also { manager ->
+            tabManagerInitialized = true
             memoryPressureManager.tabStoreProvider = { manager.tabStore }
             memoryPressureManager.sessionPoolProvider = { manager.sessionPool }
             memoryPressureManager.serializerProvider = { manager.serializer }
@@ -64,7 +74,12 @@ class CorsacApplication : Application() {
     }
     val extensionManager: ExtensionManager by lazy {
         ExtensionManager { runtimeManager.getOrCreate() }.also { manager ->
-            manager.setTabManagerProvider { tabManager }
+            manager.setTabManagerProvider(
+                provider = { tabManager },
+                warmSessionsProvider = {
+                    if (tabManagerInitialized) tabManager.warmSessions() else emptyList()
+                },
+            )
             manager.setTabDelegate(
                 CorsacExtensionTabDelegate(tabManagerProvider = { tabManager }),
             )

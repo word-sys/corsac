@@ -12,10 +12,13 @@ import org.mozilla.geckoview.GeckoRuntimeSettings
 class GeckoRuntimeManager(context: Context) {
     private val appContext = context.applicationContext
 
+    var onRuntimeCreated: ((GeckoRuntime) -> Unit)? = null
+
     fun getOrCreate(): GeckoRuntime {
         runtimeInstance?.let { return it }
-        synchronized(lock) {
-            runtimeInstance?.let { return it }
+        var created: GeckoRuntime? = null
+        val runtime = synchronized(lock) {
+            runtimeInstance?.let { return@synchronized it }
             val defaultBlockingSettings = ContentBlocking.Settings.Builder()
                 .antiTracking(ContentBlocking.AntiTracking.DEFAULT)
                 .safeBrowsing(ContentBlocking.SafeBrowsing.DEFAULT)
@@ -37,10 +40,13 @@ class GeckoRuntimeManager(context: Context) {
                 .aboutConfigEnabled(true)
                 .build()
 
-            return GeckoRuntime.create(appContext, settings).also {
+            GeckoRuntime.create(appContext, settings).also {
                 runtimeInstance = it
+                created = it
             }
         }
+        created?.let { onRuntimeCreated?.invoke(it) }
+        return runtime
     }
 
     fun updateSettings(
