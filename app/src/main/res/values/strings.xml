@@ -111,4 +111,8 @@
     <string name="tab_closed_single">Tab closed</string>
     <string name="tab_closed_multiple">%1$d tabs closed</string>
     <string name="action_undo">Undo</string>
+    <string name="private_notification_channel_name">Private browsing</string>
+    <string name="private_notification_title">Private browsing</string>
+    <string name="private_notification_text">Tap to close all private tabs</string>
+    <string name="private_notification_action_close">Close private tabs</string>
 </resources>

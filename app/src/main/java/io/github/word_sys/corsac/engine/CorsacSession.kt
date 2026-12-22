@@ -10,7 +10,7 @@ import org.mozilla.geckoview.GeckoSessionSettings
 class CorsacSession(
     val tabId: String,
     val isPrivate: Boolean = false,
-    contextId: String? = null,
+    val contextId: String? = if (isPrivate) PRIVATE_CONTEXT_ID else null,
     desktopMode: Boolean = false,
     useTrackingProtection: Boolean = true,
 ) {
@@ -148,5 +148,9 @@ class CorsacSession(
             return true
         }
         return false
+    }
+
+    companion object {
+        const val PRIVATE_CONTEXT_ID = "corsac-private"
     }
 }

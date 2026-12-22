@@ -21,6 +21,8 @@ class TabManager(
     private val undoTimeoutMs: Long = UNDO_TIMEOUT_MS,
     private val scheduleUndoExpiry: (Long, () -> Unit) -> () -> Unit = defaultUndoScheduler(),
     private val runIo: (() -> Unit) -> Unit = defaultIoRunner(),
+    private val onPrivateTabCountChanged: (Int) -> Unit = {},
+    private val clearPrivateContext: () -> Unit = {},
 ) {
     private constructor(
         context: Context,
@@ -32,6 +34,16 @@ class TabManager(
         serializer = SessionStateSerializer(context.applicationContext),
         thumbnailManager = TabThumbnailManager(context.applicationContext),
         runtimeProvider = runtimeProvider,
+        onPrivateTabCountChanged = { count ->
+            PrivateBrowsingNotification.update(context.applicationContext, count)
+        },
+        clearPrivateContext = {
+            try {
+                runtimeProvider().storageController
+                    .clearDataForSessionContext(CorsacSession.PRIVATE_CONTEXT_ID)
+            } catch (_: Throwable) {
+            }
+        },
     )
 
     constructor(
@@ -61,6 +73,16 @@ class TabManager(
     private var pendingUndo: ClosedTabsBatch? = null
     private var cancelPendingExpiry: (() -> Unit)? = null
     private var restoredFromDisk = false
+    @Volatile
+    private var privateContextUsed = false
+
+    private val privateStateListener = TabStore.Listener { snapshot ->
+        syncPrivateBrowsingState(snapshot)
+    }
+
+    init {
+        tabStore.addListener(privateStateListener)
+    }
 
     fun restoreOrCreateInitialTab(initialUrl: String?, defaultUrl: String): TabModel {
         if (!restoredFromDisk) {
@@ -111,6 +133,9 @@ class TabManager(
     }
 
     fun getOrCreateSession(tab: TabModel): CorsacSession {
+        if (tab.isPrivate) {
+            privateContextUsed = true
+        }
         val hadWarmSession = sessionPool.contains(tab.id)
         val session = sessionPool.acquire(tab, runtimeProvider(), tabStore.activeTabId())
         // SessionPool.acquire only auto-loads suspended/restored tabs; load fresh tab URLs here.
@@ -231,6 +256,48 @@ class TabManager(
                 runIo { serializer.deleteTabState(tabId) }
             }
         }
+        clearPrivateContextIfSafe()
+    }
+
+    fun closePrivateTabsImmediately(): Int {
+        synchronized(undoLock) {
+            if (pendingUndo?.isPrivate == true) {
+                cancelPendingExpiry?.invoke()
+                cancelPendingExpiry = null
+                pendingUndo = null
+            }
+        }
+        val privateTabs = tabStore.privateTabs()
+        if (privateTabs.isEmpty()) {
+            onPrivateTabCountChanged(0)
+            clearPrivateContextIfSafe()
+            return 0
+        }
+        privateTabs.forEach { tab ->
+            sessionPool.release(tab.id, closeSession = true)
+            thumbnailManager.remove(tab.id)
+        }
+        tabStore.removeAll(isPrivate = true)
+        clearPrivateContextIfSafe()
+        onPrivateTabCountChanged(0)
+        persistAsync()
+        return privateTabs.size
+    }
+
+    private fun syncPrivateBrowsingState(snapshot: TabStore.Snapshot) {
+        val privateCount = snapshot.tabs.count { it.isPrivate }
+        onPrivateTabCountChanged(privateCount)
+        if (privateCount == 0) {
+            clearPrivateContextIfSafe()
+        }
+    }
+
+    private fun clearPrivateContextIfSafe() {
+        if (!privateContextUsed) return
+        if (tabStore.privateTabs().isNotEmpty()) return
+        if (pendingUndoBatch()?.isPrivate == true) return
+        privateContextUsed = false
+        clearPrivateContext()
     }
 
     fun closeChildTabToParent(): ClosedTabsBatch? {

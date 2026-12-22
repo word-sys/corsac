@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
@@ -17,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
@@ -29,6 +31,7 @@ import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.storage.SearchEngineStore
 import io.github.word_sys.corsac.storage.TopSitesStore
+import io.github.word_sys.corsac.tabs.PrivateBrowsingNotification
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
@@ -263,10 +266,15 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         val app = CorsacApplication.from(this)
         tabManager = app.tabManager
         tabManager.tabStore.addListener(tabStoreListener)
-        val initialTab = tabManager.restoreOrCreateInitialTab(
-            initialUrl = extractSupportedUrl(intent),
-            defaultUrl = DEFAULT_HOME_URL,
-        )
+        val initialTab = if (intent?.action == PrivateBrowsingNotification.ACTION_CLOSE_PRIVATE_TABS) {
+            tabManager.closePrivateTabsImmediately()
+            tabManager.restoreOrCreateInitialTab(initialUrl = null, defaultUrl = DEFAULT_HOME_URL)
+        } else {
+            tabManager.restoreOrCreateInitialTab(
+                initialUrl = extractSupportedUrl(intent),
+                defaultUrl = DEFAULT_HOME_URL,
+            )
+        }
         switchToTab(initialTab)
         updateTabCounter(tabManager.tabStore.snapshot())
         applyThemeModeFromIntent(intent)
@@ -302,6 +310,13 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         }
         applyToolbarPositionFromIntent(intent)
         applyThemeModeFromIntent(intent)
+        if (intent.action == PrivateBrowsingNotification.ACTION_CLOSE_PRIVATE_TABS) {
+            tabManager.closePrivateTabsImmediately()
+            if (tabManager.tabStore.activeTab() == null) {
+                tabManager.createTab(url = DEFAULT_HOME_URL, isPrivate = false, select = true)
+            }
+            return
+        }
         val url = extractSupportedUrl(intent) ?: return
         hideCrashBanner()
         currentScrollY = 0
@@ -432,7 +447,13 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
     private fun handleTabStoreSnapshot(snapshot: TabStore.Snapshot) {
         if (isDestroyed) return
         updateTabCounter(snapshot)
-        val targetTab = snapshot.activeTab ?: return
+        val targetTab = snapshot.activeTab
+        if (targetTab == null) {
+            if (supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) == null) {
+                tabManager.createTab(url = DEFAULT_HOME_URL, isPrivate = false, select = true)
+            }
+            return
+        }
         if (targetTab.id != activeTabId) {
             switchToTab(targetTab)
         }
@@ -450,6 +471,8 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
             binding.geckoView.session === activeSession.session
         ) {
             activeTabId = tab.id
+            binding.browserToolbar.setPrivateMode(tab.isPrivate)
+            applySystemBarPrivacyTint(tab.isPrivate)
             binding.browserToolbar.render(activeSession.state)
             return
         }
@@ -464,7 +487,23 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks {
         activeSession = tabManager.getOrCreateSession(tab)
         activeTabId = tab.id
         wasActiveSessionLoading = activeSession.state.isLoading
+        binding.browserToolbar.setPrivateMode(tab.isPrivate)
+        applySystemBarPrivacyTint(tab.isPrivate)
         attachSession(activeSession)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun applySystemBarPrivacyTint(isPrivate: Boolean) {
+        val barColor = ContextCompat.getColor(
+            this,
+            if (isPrivate) R.color.private_chrome_bg else R.color.chrome_bg,
+        )
+        window.statusBarColor = barColor
+        window.navigationBarColor = barColor
+        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        WindowInsetsControllerCompat(window, binding.browserRoot).isAppearanceLightStatusBars =
+            !isPrivate && !isNight
     }
 
     private fun detachActiveSession() {
