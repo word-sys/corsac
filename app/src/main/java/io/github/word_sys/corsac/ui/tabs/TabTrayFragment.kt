@@ -1,0 +1,321 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.ui.tabs
+
+import android.app.Dialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.PopupWindow
+import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
+import androidx.fragment.app.DialogFragment
+import androidx.recyclerview.widget.GridLayoutManager
+import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.databinding.DialogTabTrayBinding
+import io.github.word_sys.corsac.tabs.TabModel
+import io.github.word_sys.corsac.tabs.TabStore
+
+class TabTrayFragment : DialogFragment() {
+
+    interface Callbacks {
+        fun getTabsSnapshot(): TabStore.Snapshot
+        fun addTabsListener(listener: TabStore.Listener)
+        fun removeTabsListener(listener: TabStore.Listener)
+        fun onSelectTab(tab: TabModel)
+        fun onCloseTab(tab: TabModel)
+        fun onNewTab(isPrivate: Boolean)
+        fun onCloseAllTabs(isPrivate: Boolean)
+        fun loadTabThumbnail(tab: TabModel, onResult: (Bitmap?) -> Unit)
+    }
+
+    private var _binding: DialogTabTrayBinding? = null
+    private val binding get() = _binding!!
+
+    private var callbacks: Callbacks? = null
+    private var adapter: TabTrayAdapter? = null
+    private var menuPopup: PopupWindow? = null
+    private var showingPrivate: Boolean = false
+    private var currentSnapshot: TabStore.Snapshot = TabStore.Snapshot(emptyList(), null)
+
+    private val tabsListener = TabStore.Listener { snapshot ->
+        val view = _binding?.root ?: return@Listener
+        view.post {
+            if (_binding != null) {
+                currentSnapshot = snapshot
+                renderTabs()
+            }
+        }
+    }
+
+    override fun onAttach(context: Context) {
+        super.onAttach(context)
+        callbacks = when {
+            parentFragment is Callbacks -> parentFragment as Callbacks
+            context is Callbacks -> context
+            else -> null
+        }
+    }
+
+    override fun onDetach() {
+        callbacks = null
+        super.onDetach()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setStyle(STYLE_NO_TITLE, R.style.Theme_Corsac)
+        showingPrivate = savedInstanceState?.getBoolean(KEY_SHOWING_PRIVATE)
+            ?: arguments?.getBoolean(ARG_INITIAL_PRIVATE, false)
+            ?: false
+    }
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        return super.onCreateDialog(savedInstanceState).apply {
+            window?.setElevation(0f)
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View {
+        _binding = DialogTabTrayBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+
+        val trayAdapter = TabTrayAdapter(
+            onSelectTab = { tab ->
+                callbacks?.onSelectTab(tab)
+                dismissAllowingStateLoss()
+            },
+            onCloseTab = { tab ->
+                callbacks?.onCloseTab(tab)
+            },
+            loadThumbnail = { tab, onResult ->
+                callbacks?.loadTabThumbnail(tab, onResult) ?: onResult(null)
+            },
+        )
+        adapter = trayAdapter
+
+        binding.tabTrayRecycler.layoutManager = GridLayoutManager(requireContext(), 2)
+        binding.tabTrayRecycler.adapter = trayAdapter
+        binding.tabTrayRecycler.itemAnimator = null
+
+        binding.tabTrayNormalBtn.setOnClickListener { switchPrivacy(false) }
+        binding.tabTrayPrivateBtn.setOnClickListener { switchPrivacy(true) }
+        binding.tabTrayAdd.setOnClickListener {
+            callbacks?.onNewTab(showingPrivate)
+            dismissAllowingStateLoss()
+        }
+        binding.tabTrayMenu.setOnClickListener { anchor -> showTrayMenu(anchor) }
+        binding.tabTrayClose.setOnClickListener { dismissAllowingStateLoss() }
+
+        val host = callbacks
+        if (host != null) {
+            currentSnapshot = host.getTabsSnapshot()
+            host.addTabsListener(tabsListener)
+        }
+
+        applyTheme()
+        renderTabs()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_SHOWING_PRIVATE, showingPrivate)
+    }
+
+    override fun onDestroyView() {
+        callbacks?.removeTabsListener(tabsListener)
+        menuPopup?.dismiss()
+        menuPopup = null
+        binding.tabTrayRecycler.adapter = null
+        adapter = null
+        _binding = null
+        super.onDestroyView()
+    }
+
+    private fun switchPrivacy(isPrivate: Boolean) {
+        if (showingPrivate == isPrivate) return
+        showingPrivate = isPrivate
+        applyTheme()
+        renderTabs()
+    }
+
+    private fun applyTheme() {
+        val ctx = requireContext()
+        val bg = ContextCompat.getColor(
+            ctx,
+            if (showingPrivate) R.color.private_chrome_bg else R.color.chrome_bg,
+        )
+        val divider = ContextCompat.getColor(
+            ctx,
+            if (showingPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
+        )
+        val textPrimary = ContextCompat.getColor(
+            ctx,
+            if (showingPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
+        )
+        val textSecondary = ContextCompat.getColor(
+            ctx,
+            if (showingPrivate) R.color.private_chrome_text else R.color.chrome_text_secondary,
+        )
+        val normalAccent = ContextCompat.getColor(ctx, R.color.chrome_accent)
+        val privateAccent = ContextCompat.getColor(ctx, R.color.private_accent)
+
+        binding.tabTrayRoot.setBackgroundColor(bg)
+        binding.tabTrayHeader.setBackgroundColor(bg)
+        binding.tabTrayDivider.setBackgroundColor(divider)
+        binding.tabTrayEmpty.setTextColor(textSecondary)
+
+        binding.tabTrayNormalLabel.setTextColor(if (showingPrivate) textSecondary else normalAccent)
+        binding.tabTrayNormalLabel.alpha = if (showingPrivate) 0.72f else 1f
+        binding.tabTrayNormalIndicator.setBackgroundColor(normalAccent)
+        binding.tabTrayNormalIndicator.visibility =
+            if (showingPrivate) View.INVISIBLE else View.VISIBLE
+
+        binding.tabTrayPrivateLabel.setTextColor(if (showingPrivate) privateAccent else textSecondary)
+        binding.tabTrayPrivateLabel.alpha = 1f
+        binding.tabTrayPrivateIndicator.setBackgroundColor(privateAccent)
+        binding.tabTrayPrivateIndicator.visibility =
+            if (showingPrivate) View.VISIBLE else View.INVISIBLE
+
+        val privateIconTint = ColorStateList.valueOf(
+            if (showingPrivate) privateAccent else textSecondary,
+        )
+        ImageViewCompat.setImageTintList(binding.tabTrayPrivateIcon, privateIconTint)
+
+        val iconTint = ColorStateList.valueOf(textPrimary)
+        ImageViewCompat.setImageTintList(binding.tabTrayAdd, iconTint)
+        ImageViewCompat.setImageTintList(binding.tabTrayMenu, iconTint)
+        ImageViewCompat.setImageTintList(binding.tabTrayClose, iconTint)
+
+        dialog?.window?.statusBarColor = bg
+        dialog?.window?.navigationBarColor = bg
+
+        adapter?.setPrivacyMode(showingPrivate)
+    }
+
+    private fun renderTabs() {
+        val filtered = currentSnapshot.tabs.filter { it.isPrivate == showingPrivate }
+        adapter?.setActiveTabId(currentSnapshot.activeTabId)
+        adapter?.submitList(filtered)
+
+        val isEmpty = filtered.isEmpty()
+        binding.tabTrayRecycler.visibility = if (isEmpty) View.GONE else View.VISIBLE
+        binding.tabTrayEmpty.visibility = if (isEmpty) View.VISIBLE else View.GONE
+        binding.tabTrayEmpty.setText(
+            if (showingPrivate) R.string.tab_tray_empty_private else R.string.tab_tray_empty_normal,
+        )
+
+        binding.tabTrayMenu.isEnabled = !isEmpty
+        binding.tabTrayMenu.alpha = if (isEmpty) 0.4f else 1f
+    }
+
+    private fun showTrayMenu(anchor: View) {
+        menuPopup?.dismiss()
+        val ctx = requireContext()
+        val density = ctx.resources.displayMetrics.density
+        val padH = (16 * density).toInt()
+        val padV = (12 * density).toInt()
+
+        val bgColor = ContextCompat.getColor(
+            ctx,
+            if (showingPrivate) R.color.private_chrome_surface else R.color.chrome_surface_elevated,
+        )
+        val borderColor = ContextCompat.getColor(
+            ctx,
+            if (showingPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
+        )
+        val textColor = ContextCompat.getColor(
+            ctx,
+            if (showingPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
+        )
+
+        val item = TextView(ctx).apply {
+            text = ctx.getString(R.string.tab_tray_close_all)
+            setTextColor(textColor)
+            textSize = 14f
+            setPadding(padH, padV, padH, padV)
+            background = ContextCompat.getDrawable(ctx, R.drawable.bg_sharp_ripple)
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                menuPopup?.dismiss()
+                confirmCloseAll()
+            }
+        }
+
+        val popupBackground = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(bgColor)
+            setStroke((1f * density).toInt().coerceAtLeast(1), borderColor)
+        }
+        val widthPx = (180 * density).toInt()
+        val popup = PopupWindow(
+            item,
+            widthPx,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            true,
+        ).apply {
+            isOutsideTouchable = true
+            elevation = 0f
+            setBackgroundDrawable(popupBackground)
+            setOnDismissListener { menuPopup = null }
+        }
+
+        val location = IntArray(2)
+        anchor.getLocationOnScreen(location)
+        val marginPx = (8 * density).toInt()
+        val x = (location[0] + anchor.width - widthPx)
+            .coerceIn(marginPx, ctx.resources.displayMetrics.widthPixels - widthPx - marginPx)
+        val y = location[1] + anchor.height
+
+        menuPopup = popup
+        popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, x, y)
+    }
+
+    private fun confirmCloseAll() {
+        AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setMessage(R.string.tab_tray_close_all)
+            .setPositiveButton(R.string.tab_tray_close_all) { _, _ ->
+                callbacks?.onCloseAllTabs(showingPrivate)
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    companion object {
+        const val TAG = "TabTrayFragment"
+        private const val ARG_INITIAL_PRIVATE = "initial_private"
+        private const val KEY_SHOWING_PRIVATE = "showing_private"
+
+        fun newInstance(initialPrivate: Boolean = false): TabTrayFragment {
+            return TabTrayFragment().apply {
+                arguments = Bundle().apply {
+                    putBoolean(ARG_INITIAL_PRIVATE, initialPrivate)
+                }
+            }
+        }
+    }
+}

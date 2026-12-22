@@ -1,0 +1,183 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.ui.tabs
+
+import android.content.res.ColorStateList
+import android.graphics.Bitmap
+import android.graphics.drawable.GradientDrawable
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.databinding.ItemTabCardBinding
+import io.github.word_sys.corsac.tabs.TabModel
+import io.github.word_sys.corsac.util.UrlClassifier
+
+class TabTrayAdapter(
+    private val onSelectTab: (TabModel) -> Unit,
+    private val onCloseTab: (TabModel) -> Unit,
+    private val loadThumbnail: (TabModel, (Bitmap?) -> Unit) -> Unit,
+) : ListAdapter<TabModel, TabTrayAdapter.TabViewHolder>(DIFF_CALLBACK) {
+
+    private var activeTabId: String? = null
+    private var showingPrivate: Boolean = false
+
+    fun setActiveTabId(tabId: String?) {
+        if (activeTabId == tabId) return
+        activeTabId = tabId
+        notifyItemRangeChanged(0, itemCount)
+    }
+
+    fun setPrivacyMode(isPrivate: Boolean) {
+        if (showingPrivate == isPrivate) return
+        showingPrivate = isPrivate
+        notifyItemRangeChanged(0, itemCount)
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TabViewHolder {
+        val binding = ItemTabCardBinding.inflate(
+            LayoutInflater.from(parent.context),
+            parent,
+            false,
+        )
+        return TabViewHolder(binding)
+    }
+
+    override fun onBindViewHolder(holder: TabViewHolder, position: Int) {
+        holder.bind(getItem(position))
+    }
+
+    override fun onViewRecycled(holder: TabViewHolder) {
+        holder.clear()
+        super.onViewRecycled(holder)
+    }
+
+    inner class TabViewHolder(
+        private val binding: ItemTabCardBinding,
+    ) : RecyclerView.ViewHolder(binding.root) {
+
+        private var boundTabId: String? = null
+
+        fun bind(tab: TabModel) {
+            boundTabId = tab.id
+            val ctx = binding.root.context
+            val density = ctx.resources.displayMetrics.density
+            val isActive = tab.id == activeTabId
+
+            val headerBg = ContextCompat.getColor(
+                ctx,
+                if (showingPrivate) R.color.private_chrome_surface else R.color.chrome_surface_elevated,
+            )
+            val previewBg = ContextCompat.getColor(
+                ctx,
+                if (showingPrivate) R.color.private_chrome_bg else R.color.chrome_surface,
+            )
+            val dividerColor = ContextCompat.getColor(
+                ctx,
+                if (showingPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
+            )
+            val accentColor = ContextCompat.getColor(
+                ctx,
+                if (showingPrivate) R.color.private_accent else R.color.chrome_accent,
+            )
+            val primaryText = ContextCompat.getColor(
+                ctx,
+                if (showingPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
+            )
+            val secondaryText = ContextCompat.getColor(
+                ctx,
+                if (showingPrivate) R.color.private_chrome_text else R.color.chrome_text_secondary,
+            )
+
+            val strokeWidthPx = ((if (isActive) 2f else 1f) * density).toInt().coerceAtLeast(1)
+            val borderDrawable = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(headerBg)
+                setStroke(strokeWidthPx, if (isActive) accentColor else dividerColor)
+            }
+            binding.tabCardRoot.background = borderDrawable
+            binding.tabCardHeader.setBackgroundColor(headerBg)
+            binding.tabCardHeaderDivider.setBackgroundColor(dividerColor)
+            binding.tabCardPreview.setBackgroundColor(previewBg)
+
+            val chipBg = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(previewBg)
+                setStroke((1f * density).toInt().coerceAtLeast(1), dividerColor)
+            }
+            binding.tabCardInitial.background = chipBg
+            binding.tabCardInitial.setTextColor(primaryText)
+            binding.tabCardTitle.setTextColor(primaryText)
+
+            val primaryTint = ColorStateList.valueOf(primaryText)
+            val mutedTint = ColorStateList.valueOf(secondaryText)
+            ImageViewCompat.setImageTintList(binding.tabCardClose, primaryTint)
+            ImageViewCompat.setImageTintList(binding.tabCardSuspended, mutedTint)
+            ImageViewCompat.setImageTintList(binding.tabCardPlaceholder, mutedTint)
+
+            val displayTitle = resolveDisplayTitle(tab, ctx.getString(R.string.tab_untitled))
+            binding.tabCardTitle.text = displayTitle
+            binding.tabCardInitial.text = extractInitial(displayTitle, tab.url)
+            binding.tabCardSuspended.visibility = if (tab.isSuspended) View.VISIBLE else View.GONE
+
+            binding.tabCardThumbnail.setImageDrawable(null)
+            binding.tabCardThumbnail.visibility = View.GONE
+            binding.tabCardPlaceholder.visibility = View.VISIBLE
+            binding.tabCardPlaceholder.setImageResource(
+                if (showingPrivate) R.drawable.ic_private_mask else R.drawable.ic_tab_suspended,
+            )
+            binding.tabCardPlaceholder.alpha = if (tab.isSuspended) 0.65f else 0.25f
+
+            if (!tab.isSuspended && !tab.isPrivate) {
+                val requestedId = tab.id
+                loadThumbnail(tab) { bitmap ->
+                    if (boundTabId != requestedId) return@loadThumbnail
+                    if (bitmap != null && !bitmap.isRecycled) {
+                        binding.tabCardThumbnail.setImageBitmap(bitmap)
+                        binding.tabCardThumbnail.visibility = View.VISIBLE
+                        binding.tabCardPlaceholder.visibility = View.GONE
+                    }
+                }
+            }
+
+            binding.tabCardRoot.setOnClickListener { onSelectTab(tab) }
+            binding.tabCardClose.setOnClickListener { onCloseTab(tab) }
+        }
+
+        fun clear() {
+            boundTabId = null
+            binding.tabCardThumbnail.setImageDrawable(null)
+            binding.tabCardThumbnail.visibility = View.GONE
+            binding.tabCardPlaceholder.visibility = View.VISIBLE
+        }
+    }
+
+    private fun resolveDisplayTitle(tab: TabModel, fallback: String): String {
+        val trimmedTitle = tab.title.trim()
+        if (trimmedTitle.isNotEmpty()) return trimmedTitle
+        val formattedUrl = UrlClassifier.formatDisplayUrl(tab.url)
+        if (formattedUrl.isNotEmpty()) return formattedUrl
+        return fallback
+    }
+
+    private fun extractInitial(displayTitle: String, url: String): String {
+        val formattedHost = UrlClassifier.formatDisplayUrl(url)
+        val source = if (formattedHost.isNotEmpty()) formattedHost else displayTitle
+        val ch = source.firstOrNull { it.isLetterOrDigit() }
+        return ch?.uppercaseChar()?.toString() ?: "•"
+    }
+
+    companion object {
+        private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<TabModel>() {
+            override fun areItemsTheSame(oldItem: TabModel, newItem: TabModel): Boolean =
+                oldItem.id == newItem.id
+
+            override fun areContentsTheSame(oldItem: TabModel, newItem: TabModel): Boolean =
+                oldItem == newItem
+        }
+    }
+}

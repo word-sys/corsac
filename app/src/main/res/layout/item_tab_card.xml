@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/tab_card_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_margin="@dimen/spacing_xs"
+    android:background="@drawable/bg_tab_tile"
+    android:clickable="true"
+    android:focusable="true"
+    android:orientation="vertical"
+    android:padding="2dp">
+
+    <LinearLayout
+        android:id="@+id/tab_card_header"
+        android:layout_width="match_parent"
+        android:layout_height="36dp"
+        android:background="@color/chrome_surface_elevated"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="6dp"
+        android:paddingEnd="2dp">
+
+        <TextView
+            android:id="@+id/tab_card_initial"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
+            android:background="@drawable/bg_sharp_chip"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:textColor="@color/chrome_text_primary"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tab_card_title"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:singleLine="true"
+            android:textColor="@color/chrome_text_primary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <ImageView
+            android:id="@+id/tab_card_suspended"
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:layout_marginStart="4dp"
+            android:contentDescription="@string/cd_tab_suspended"
+            android:padding="2dp"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_tab_suspended" />
+
+        <ImageButton
+            android:id="@+id/tab_card_close"
+            android:layout_width="32dp"
+            android:layout_height="32dp"
+            android:background="@drawable/bg_sharp_ripple"
+            android:contentDescription="@string/cd_close_tab"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            app:srcCompat="@drawable/ic_close" />
+    </LinearLayout>
+
+    <View
+        android:id="@+id/tab_card_header_divider"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="@color/chrome_divider" />
+
+    <FrameLayout
+        android:id="@+id/tab_card_preview"
+        android:layout_width="match_parent"
+        android:layout_height="140dp"
+        android:background="@color/chrome_surface">
+
+        <ImageView
+            android:id="@+id/tab_card_placeholder"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_gravity="center"
+            android:alpha="0.45"
+            android:contentDescription="@null"
+            app:srcCompat="@drawable/ic_tab_suspended" />
+
+        <ImageView
+            android:id="@+id/tab_card_thumbnail"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>
