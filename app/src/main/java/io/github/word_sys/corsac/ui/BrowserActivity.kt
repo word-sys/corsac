@@ -29,6 +29,7 @@ import io.github.word_sys.corsac.databinding.ViewCrashBannerBinding
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
+import io.github.word_sys.corsac.engine.SessionHistoryDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.engine.TabState
@@ -44,6 +45,7 @@ import io.github.word_sys.corsac.ui.awesome.AwesomeItem
 import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
 import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
 import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
+import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
@@ -64,7 +66,11 @@ import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.StorageController
 
-class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks, BookmarksFragment.Callbacks {
+class BrowserActivity :
+    AppCompatActivity(),
+    TabTrayFragment.Callbacks,
+    BookmarksFragment.Callbacks,
+    HistoryFragment.Callbacks {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var tabManager: TabManager
     private var activeSession: CorsacSession? = null
@@ -781,6 +787,12 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks, Bookmark
         session.setPromptActivity(this)
         session.promptDelegate.filePickerLauncher = ::launchFilePicker
         session.session.permissionDelegate = permissionDelegate
+        if (session.session.historyDelegate == null) {
+            session.session.historyDelegate = SessionHistoryDelegate(
+                isPrivate = session.isPrivate,
+                historyRepository = CorsacApplication.from(this).historyRepository,
+            )
+        }
         val current = binding.geckoView.session
         if (current !== session.session) {
             if (current != null) {
@@ -1037,6 +1049,23 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks, Bookmark
         openUrlInSession(url, isPrivate = isPrivate)
     }
 
+    private fun openHistory() {
+        if (supportFragmentManager.findFragmentByTag(HistoryFragment.TAG) != null) return
+        HistoryFragment.newInstance()
+            .show(supportFragmentManager, HistoryFragment.TAG)
+    }
+
+    override fun onOpenHistoryUrl(url: String) {
+        hideCrashBanner()
+        currentScrollY = 0
+        dynamicToolbarController.onPageNavigation()
+        loadUrlInActiveTab(url)
+    }
+
+    override fun onOpenHistoryUrlInNewTab(url: String, isPrivate: Boolean) {
+        openUrlInSession(url, isPrivate = isPrivate)
+    }
+
     private fun openUrlInSession(url: String, isPrivate: Boolean, linkToParent: Boolean = false) {
         val currentIsPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
         val parentId = if (linkToParent && isPrivate == currentIsPrivate) {
@@ -1085,6 +1114,7 @@ class BrowserActivity : AppCompatActivity(), TabTrayFragment.Callbacks, Bookmark
                 override fun onNewTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = false)
                 override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
                 override fun onBookmarks() = openBookmarks()
+                override fun onHistory() = openHistory()
                 override fun onToggleDesktopSite() {
                     val session = activeSession ?: return
                     session.setDesktopMode(!session.state.isDesktopMode)

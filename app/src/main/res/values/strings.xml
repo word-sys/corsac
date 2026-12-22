@@ -146,4 +146,20 @@
     <string name="bookmarks_exported">Bookmarks exported</string>
     <string name="bookmarks_io_error">Could not access bookmarks file</string>
     <string name="cd_bookmark_options">Bookmark options</string>
+    <string name="history_title">History</string>
+    <string name="history_search_hint">Search history</string>
+    <string name="history_clear">Clear</string>
+    <string name="history_clear_dialog_title">Clear browsing history</string>
+    <string name="history_clear_last_hour">Last hour</string>
+    <string name="history_clear_today">Today</string>
+    <string name="history_clear_last_7_days">Last 7 days</string>
+    <string name="history_clear_all_time">All time</string>
+    <string name="history_cleared">History cleared</string>
+    <string name="history_group_today">Today</string>
+    <string name="history_group_yesterday">Yesterday</string>
+    <string name="history_group_last_7_days">Last 7 days</string>
+    <string name="history_group_last_30_days">Last 30 days</string>
+    <string name="history_group_older">Older</string>
+    <string name="history_empty_search">No matching history</string>
+    <string name="cd_delete_history_item">Delete history item</string>
 </resources>
