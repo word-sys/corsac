@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/find_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/chrome_bg"
+    android:clickable="true"
+    android:elevation="0dp"
+    android:focusable="true"
+    android:orientation="vertical"
+    android:visibility="gone">
+
+    <View
+        android:id="@+id/find_top_divider"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="@color/chrome_divider"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/toolbar_height"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/spacing_sm"
+        android:paddingEnd="@dimen/spacing_xs">
+
+        <EditText
+            android:id="@+id/find_input"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/url_bar_height"
+            android:layout_weight="1"
+            android:background="@drawable/bg_url_box_selector"
+            android:hint="@string/find_in_page_hint"
+            android:imeOptions="actionSearch|flagNoExtractUi"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:paddingStart="8dp"
+            android:paddingEnd="8dp"
+            android:singleLine="true"
+            android:textColor="@color/chrome_text_primary"
+            android:textColorHint="@color/chrome_text_secondary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/find_match_count"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:fontFeatureSettings="tnum"
+            android:gravity="center"
+            android:minWidth="44dp"
+            android:paddingStart="6dp"
+            android:paddingEnd="6dp"
+            android:singleLine="true"
+            android:textColor="@color/chrome_text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <ImageButton
+            android:id="@+id/find_btn_prev"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/bg_sharp_ripple"
+            android:contentDescription="@string/cd_find_prev"
+            android:scaleType="centerInside"
+            app:srcCompat="@drawable/ic_chevron_up" />
+
+        <ImageButton
+            android:id="@+id/find_btn_next"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/bg_sharp_ripple"
+            android:contentDescription="@string/cd_find_next"
+            android:scaleType="centerInside"
+            app:srcCompat="@drawable/ic_chevron_down" />
+
+        <ImageButton
+            android:id="@+id/find_btn_close"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/bg_sharp_ripple"
+            android:contentDescription="@string/cd_find_close"
+            android:scaleType="centerInside"
+            app:srcCompat="@drawable/ic_close" />
+    </LinearLayout>
+
+    <View
+        android:id="@+id/find_bottom_divider"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="@color/chrome_divider" />
+</LinearLayout>

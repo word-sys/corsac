@@ -56,6 +56,7 @@ import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
 import io.github.word_sys.corsac.ui.downloads.DownloadsFragment
 import io.github.word_sys.corsac.ui.extensions.ExtensionPopupDialogFragment
 import io.github.word_sys.corsac.ui.extensions.ExtensionsFragment
+import io.github.word_sys.corsac.ui.find.FindInPageController
 import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
@@ -102,6 +103,7 @@ class BrowserActivity :
     private lateinit var fullscreenManager: FullscreenManager
     private lateinit var toolbarPositionController: ToolbarPositionController
     private lateinit var dynamicToolbarController: DynamicToolbarController
+    private lateinit var findInPageController: FindInPageController
     private lateinit var awesomeScreenController: AwesomeScreenController
     private lateinit var overflowMenu: BrowserOverflowMenu
     private var overflowMenuJob: Job? = null
@@ -182,6 +184,12 @@ class BrowserActivity :
         override fun onLocationChanged(url: String, hasUserGesture: Boolean) {
             currentScrollY = 0
             dynamicToolbarController.onPageNavigation()
+            if (::findInPageController.isInitialized &&
+                findInPageController.isShowing &&
+                !url.startsWith("data:", ignoreCase = true)
+            ) {
+                findInPageController.dismiss()
+            }
             activeSession?.let {
                 CorsacApplication.from(this@BrowserActivity)
                     .readerModeController
@@ -289,6 +297,12 @@ class BrowserActivity :
             contentContainer = binding.contentContainer,
             geckoView = binding.geckoView,
             positionController = toolbarPositionController,
+        )
+        findInPageController = FindInPageController(
+            binding = binding.findInPage,
+            sessionProvider = { activeSession },
+            toolbarPositionProvider = { toolbarPositionController.position },
+            onVisibilityChanged = { updateToolbarLock() },
         )
         val app = CorsacApplication.from(this)
         downloadManager = CorsacDownloadManager(this, app.database).apply {
@@ -410,6 +424,8 @@ class BrowserActivity :
             pinnedExtensionAction?.takeIf { it.enabled }?.rawAction?.click()
         }
         onCloseChildTabToParent = { closeChildTabToParent() }
+        onCloseFindInPage = { findInPageController.dismiss() }
+        onOpenFindInPage = { openFindInPage() }
         app.extensionManager.actionDelegate.addListener(extensionActionsListener)
         app.extensionManager.actionDelegate.setPopupHandler(extensionPopupHandler)
         binding.browserToolbar.onUrlClicked = {
@@ -517,6 +533,7 @@ class BrowserActivity :
     override fun onStop() {
         isActivityStarted = false
         awesomeScreenController.cancelAnimations()
+        findInPageController.cancelAnimations()
         CorsacMotion.cancelAndReset(binding.homeView)
         crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         activeSession?.setActive(false)
@@ -554,6 +571,9 @@ class BrowserActivity :
         }
         if (awesomeScreenController.isShowing) {
             awesomeScreenController.dismiss(animate = false)
+        }
+        if (findInPageController.isShowing) {
+            findInPageController.dismiss(animate = false)
         }
         (supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) as? TabTrayFragment)
             ?.dismissAllowingStateLoss()
@@ -698,6 +718,8 @@ class BrowserActivity :
         }
         searchSuggestionClient.shutdown()
         awesomeScreenController.cancelAnimations()
+        findInPageController.dismiss(animate = false)
+        findInPageController.cancelAnimations()
         CorsacMotion.cancelAndReset(binding.homeView)
         crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         overflowMenu.dismiss()
@@ -753,7 +775,10 @@ class BrowserActivity :
     }
 
     private fun updateToolbarLock() {
-        dynamicToolbarController.setLockedVisible(isHomeVisible || awesomeScreenController.isShowing)
+        val findShowing = ::findInPageController.isInitialized && findInPageController.isShowing
+        dynamicToolbarController.setLockedVisible(
+            isHomeVisible || awesomeScreenController.isShowing || findShowing,
+        )
     }
 
     private fun refreshTopSites(sites: List<TopSite> = topSitesStore.getAll()) {
@@ -787,6 +812,7 @@ class BrowserActivity :
 
     private fun showHomeForActiveTab(homeUrl: String = HomeView.URL_ABOUT_HOME) {
         val tab = tabManager.tabStore.activeTab() ?: return
+        findInPageController.dismiss(animate = false)
         activeSession?.let { prev ->
             prev.setActive(false)
             detachActiveSession()
@@ -814,6 +840,9 @@ class BrowserActivity :
     }
 
     private fun switchToTab(tab: TabModel) {
+        if (::findInPageController.isInitialized && tab.id != activeTabId) {
+            findInPageController.dismiss(animate = false)
+        }
         if (HomeView.isHomeUrl(tab.url) &&
             tab.serializedState.isNullOrEmpty() &&
             !tabManager.sessionPool.contains(tab.id)
@@ -1433,6 +1462,7 @@ class BrowserActivity :
                     override fun onHistory() = openHistory()
                     override fun onDownloads() = openDownloads()
                     override fun onExtensions() = openExtensions()
+                    override fun onFindInPage() = openFindInPage()
                     override fun onToggleDesktopSite() {
                         val session = activeSession ?: return
                         session.setDesktopMode(!session.state.isDesktopMode)
@@ -1569,6 +1599,14 @@ class BrowserActivity :
         }
     }
 
+    private fun openFindInPage() {
+        if (isHomeVisible || activeSession == null) return
+        if (awesomeScreenController.isShowing) {
+            awesomeScreenController.dismiss(animate = false)
+        }
+        findInPageController.show()
+    }
+
     private fun toggleReaderMode() {
         val session = activeSession ?: return
         CorsacApplication.from(this).readerModeController.toggleReaderMode(session) {
@@ -1633,6 +1671,7 @@ class BrowserActivity :
         if (toolbarPositionController.position != nextPosition) {
             toolbarPositionController.apply(nextPosition)
             dynamicToolbarController.onToolbarPositionChanged()
+            findInPageController.onToolbarPositionChanged()
         }
     }
 
