@@ -124,6 +124,15 @@
     <string name="shortcut_unsupported">Your launcher does not support Home screen shortcuts</string>
     <string name="shortcut_internal_url_blocked">Cannot add a shortcut for this page</string>
     <string name="menu_save_pdf">Save as PDF</string>
+    <string name="pdf_print_dialog_title">Save as PDF or Print</string>
+    <string name="pdf_action_save">Save as PDF</string>
+    <string name="pdf_action_print">Print</string>
+    <string name="pdf_saving">Saving PDF…</string>
+    <string name="pdf_saved">PDF saved</string>
+    <string name="pdf_export_failed">Could not export PDF</string>
+    <string name="pdf_unavailable">Cannot export or print this page</string>
+    <string name="print_preparing">Preparing print preview…</string>
+    <string name="print_failed">Could not prepare page for printing</string>
     <string name="menu_quit">Quit</string>
     <string name="awesome_tab_top_sites">Top Sites</string>
     <string name="awesome_tab_bookmarks">Bookmarks</string>

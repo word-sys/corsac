@@ -132,6 +132,7 @@ open class CorsacSession(
         setPromptActivity(null)
         promptDelegate.filePickerLauncher = null
         session.permissionDelegate = null
+        session.printDelegate = null
     }
 
     open fun loadUrl(url: String) {

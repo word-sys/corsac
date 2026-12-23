@@ -71,6 +71,7 @@ import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import io.github.word_sys.corsac.util.HomeScreenShortcutHelper
+import io.github.word_sys.corsac.util.PrintPdfHelper
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlClassifier
 import java.util.Locale
@@ -159,6 +160,24 @@ class BrowserActivity :
         val callback = pendingFilePickerCallback
         pendingFilePickerCallback = null
         callback?.invoke(result.resultCode, result.data)
+    }
+
+    private val savePdfLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(PrintPdfHelper.PDF_MIME_TYPE),
+    ) { uri ->
+        if (uri == null || isDestroyed) return@registerForActivityResult
+        val session = activeSession ?: return@registerForActivityResult
+        showSnackbar(getString(R.string.pdf_saving))
+        lifecycleScope.launch {
+            val outcome = PrintPdfHelper.exportSessionToUri(
+                context = this@BrowserActivity,
+                session = session.session,
+                targetUri = uri,
+            )
+            if (isDestroyed) return@launch
+            val messageRes = if (outcome.isSuccess) R.string.pdf_saved else R.string.pdf_export_failed
+            showSnackbar(getString(messageRes))
+        }
     }
 
     private val contextMenuCallbacks = object : WebContextMenuDialog.Callbacks {
@@ -954,6 +973,11 @@ class BrowserActivity :
         session.setPromptActivity(this)
         session.promptDelegate.filePickerLauncher = ::launchFilePicker
         session.session.permissionDelegate = permissionDelegate
+        session.session.printDelegate = PrintPdfHelper.createPrintDelegate(
+            activityProvider = { takeUnless { isFinishing || isDestroyed } },
+            titleProvider = { activeSession?.state?.title },
+            urlProvider = { activeSession?.state?.url },
+        )
         if (session.session.historyDelegate == null) {
             session.session.historyDelegate = SessionHistoryDelegate(
                 isPrivate = session.isPrivate,
@@ -1469,6 +1493,7 @@ class BrowserActivity :
                     override fun onToggleReaderMode() = toggleReaderMode()
                     override fun onReaderAppearance() = openReaderAppearanceDialog()
                     override fun onAddToHomeScreen() = addCurrentPageToHomeScreen()
+                    override fun onSaveAsPdf() = handleSaveAsPdfOrPrint()
                     override fun onQuit() = finish()
                 },
                 extensionActions = extActions,
@@ -1660,6 +1685,40 @@ class BrowserActivity :
                 if (!isDestroyed) {
                     showSnackbar(message)
                 }
+            },
+        )
+    }
+
+    private fun handleSaveAsPdfOrPrint() {
+        val session = activeSession
+        val state = currentTabState()
+        if (isHomeVisible || session == null || !PrintPdfHelper.isExportableUrl(state.url)) {
+            showSnackbar(getString(R.string.pdf_unavailable))
+            return
+        }
+        PrintPdfHelper.showPdfOrPrintDialog(
+            activity = this,
+            onSavePdf = {
+                val suggestedName = PrintPdfHelper.suggestPdfFilename(state.title, state.url)
+                try {
+                    savePdfLauncher.launch(suggestedName)
+                } catch (_: ActivityNotFoundException) {
+                    showSnackbar(getString(R.string.pdf_export_failed))
+                }
+            },
+            onPrint = {
+                showSnackbar(getString(R.string.print_preparing))
+                PrintPdfHelper.printSession(
+                    activity = this,
+                    session = session.session,
+                    title = state.title,
+                    url = state.url,
+                    onError = { message ->
+                        if (!isDestroyed) {
+                            showSnackbar(message)
+                        }
+                    },
+                )
             },
         )
     }
