@@ -35,7 +35,7 @@ class GeckoRuntimeManager(context: Context) {
                 .build()
 
             val configFile = ensureRuntimeConfigFile(appContext.filesDir, prefs.sendDoNotTrackEnabled)
-            val settings = GeckoRuntimeSettings.Builder()
+            val builder = GeckoRuntimeSettings.Builder()
                 .configFilePath(configFile.absolutePath)
                 .javaScriptEnabled(true)
                 .extensionsProcessEnabled(true)
@@ -44,10 +44,14 @@ class GeckoRuntimeManager(context: Context) {
                 .allowInsecureConnections(mapHttpsOnlyMode(prefs.httpsOnlyMode))
                 .globalPrivacyControlEnabled(prefs.globalPrivacyControlEnabled)
                 .preferredColorScheme(ThemeController.resolveGeckoColorScheme(appContext))
+                .automaticFontSizeAdjustment(prefs.automaticFontSizing)
                 .consoleOutput(BuildConfig.DEBUG)
-                .remoteDebuggingEnabled(false)
+                .remoteDebuggingEnabled(prefs.remoteDebuggingEnabled)
                 .aboutConfigEnabled(true)
-                .build()
+            if (!prefs.automaticFontSizing) {
+                builder.fontSizeFactor(prefs.fontSizeFactor)
+            }
+            val settings = builder.build()
 
             GeckoRuntime.create(appContext, settings).also {
                 runtimeInstance = it
@@ -69,6 +73,8 @@ class GeckoRuntimeManager(context: Context) {
         cookieBehaviorPrivateMode: Int? = null,
         allowInsecureConnections: Int? = null,
         globalPrivacyControl: Boolean? = null,
+        automaticFontSizeAdjustment: Boolean? = null,
+        fontSizeFactor: Float? = null,
     ) {
         val settings = getOrCreate().settings
         javaScriptEnabled?.let { settings.setJavaScriptEnabled(it) }
@@ -77,6 +83,12 @@ class GeckoRuntimeManager(context: Context) {
         preferredColorScheme?.let { settings.setPreferredColorScheme(it) }
         allowInsecureConnections?.let { settings.setAllowInsecureConnections(it) }
         globalPrivacyControl?.let { settings.setGlobalPrivacyControl(it) }
+        automaticFontSizeAdjustment?.let { settings.setAutomaticFontSizeAdjustment(it) }
+        fontSizeFactor?.let { factor ->
+            if (!settings.getAutomaticFontSizeAdjustment()) {
+                settings.setFontSizeFactor(factor)
+            }
+        }
 
         val blocking = settings.contentBlocking
         contentBlockingAntiTracking?.let { blocking.setAntiTracking(it) }

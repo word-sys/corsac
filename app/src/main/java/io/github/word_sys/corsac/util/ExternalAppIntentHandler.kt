@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.appcompat.app.AlertDialog
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import java.net.URISyntaxException
 import java.util.Locale
 
@@ -120,6 +121,12 @@ object ExternalAppIntentHandler {
                         false
                     }
                 }
+            }
+            if (!CorsacPreferences(activity).allowOpenLinksInApps) {
+                if (parsed.fallbackUrl != null) {
+                    onFallbackUrl(parsed.fallbackUrl)
+                }
+                return true
             }
             val appLabel = resolved.loadLabel(pm)?.toString()?.takeIf { it.isNotBlank() }
                 ?: targetPackage

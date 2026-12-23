@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:title="@string/settings_group_accessibility">
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="pref_automatic_font_sizing"
+            app:summary="@string/pref_automatic_font_sizing_summary"
+            app:title="@string/pref_automatic_font_sizing_title" />
+
+        <SeekBarPreference
+            android:max="200"
+            app:defaultValue="100"
+            app:iconSpaceReserved="false"
+            app:key="pref_font_size_percent"
+            app:min="75"
+            app:seekBarIncrement="5"
+            app:showSeekBarValue="true"
+            app:title="@string/pref_font_size_title"
+            app:updatesContinuously="false" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:title="@string/settings_group_browsing_developer">
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_open_links_entries"
+            app:entryValues="@array/pref_open_links_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_open_links_in_apps"
+            app:title="@string/pref_open_links_in_apps_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="pref_remote_debugging"
+            app:summary="@string/pref_remote_debugging_summary"
+            app:title="@string/pref_remote_debugging_title" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_open_extensions"
+            app:persistent="false"
+            app:summary="@string/pref_open_extensions_summary"
+            app:title="@string/pref_open_extensions_title" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_open_about_config"
+            app:persistent="false"
+            app:summary="@string/pref_open_about_config_summary"
+            app:title="@string/pref_open_about_config_title" />
+
+    </PreferenceCategory>
+
+</androidx.preference.PreferenceScreen>

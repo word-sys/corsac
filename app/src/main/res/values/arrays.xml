@@ -97,4 +97,13 @@
         <item>ask</item>
         <item>block</item>
     </string-array>
+
+    <string-array name="pref_open_links_entries">
+        <item>Ask before opening</item>
+        <item>Never</item>
+    </string-array>
+    <string-array name="pref_open_links_values">
+        <item>ask</item>
+        <item>never</item>
+    </string-array>
 </resources>

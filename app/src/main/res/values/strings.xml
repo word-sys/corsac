@@ -384,4 +384,21 @@
     <string name="clear_data_action_clear">Clear data</string>
     <string name="clear_data_completed">Browsing data cleared</string>
     <string name="clear_data_failed">Could not clear browsing data</string>
+    <string name="settings_group_accessibility">Accessibility</string>
+    <string name="settings_group_browsing_developer">Browsing &amp; developer</string>
+    <string name="pref_automatic_font_sizing_title">Automatic font sizing</string>
+    <string name="pref_automatic_font_sizing_summary">Scale webpage text to match Android system font size</string>
+    <string name="pref_font_size_title">Font size</string>
+    <string name="pref_font_size_value">%1$d%%</string>
+    <string name="pref_font_size_auto_summary">Controlled by system font size</string>
+    <string name="pref_open_links_in_apps_title">Open links in external apps</string>
+    <string name="pref_remote_debugging_title">USB remote debugging</string>
+    <string name="pref_remote_debugging_summary">Allow debugging pages over ADB from desktop DevTools</string>
+    <string name="pref_open_extensions_title">Extensions</string>
+    <string name="pref_open_extensions_summary">Manage installed browser add-ons</string>
+    <string name="pref_open_about_config_title">Engine preferences (about:config)</string>
+    <string name="pref_open_about_config_summary">View and modify low-level engine configuration</string>
+    <string name="about_config_warning_title">Open about:config?</string>
+    <string name="about_config_warning_message">Changing advanced engine preferences can affect browser stability and security. Proceed with caution.</string>
+    <string name="about_config_warning_proceed">Continue</string>
 </resources>

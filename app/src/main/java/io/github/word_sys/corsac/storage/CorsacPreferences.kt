@@ -215,6 +215,42 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putStringSet(KEY_CLEAR_ON_QUIT_CATEGORIES, value.toSet()).apply()
         }
 
+    var automaticFontSizing: Boolean
+        get() = prefs.getBoolean(KEY_AUTOMATIC_FONT_SIZING, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_AUTOMATIC_FONT_SIZING, value).apply()
+        }
+
+    var fontSizePercent: Int
+        get() = prefs.getInt(KEY_FONT_SIZE_PERCENT, DEFAULT_FONT_SIZE_PERCENT)
+            .coerceIn(MIN_FONT_SIZE_PERCENT, MAX_FONT_SIZE_PERCENT)
+        set(value) {
+            val clamped = value.coerceIn(MIN_FONT_SIZE_PERCENT, MAX_FONT_SIZE_PERCENT)
+            prefs.edit().putInt(KEY_FONT_SIZE_PERCENT, clamped).apply()
+        }
+
+    val fontSizeFactor: Float
+        get() = fontSizePercent / 100f
+
+    var openLinksInAppsPolicy: String
+        get() = when (prefs.getString(KEY_OPEN_LINKS_IN_APPS, OPEN_LINKS_ASK)) {
+            OPEN_LINKS_NEVER -> OPEN_LINKS_NEVER
+            else -> OPEN_LINKS_ASK
+        }
+        set(value) {
+            val normalized = if (value == OPEN_LINKS_NEVER) OPEN_LINKS_NEVER else OPEN_LINKS_ASK
+            prefs.edit().putString(KEY_OPEN_LINKS_IN_APPS, normalized).apply()
+        }
+
+    val allowOpenLinksInApps: Boolean
+        get() = openLinksInAppsPolicy != OPEN_LINKS_NEVER
+
+    var remoteDebuggingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_REMOTE_DEBUGGING, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_REMOTE_DEBUGGING, value).apply()
+        }
+
     fun clearOnQuitOptions(): ClearDataOptions = toClearDataOptions(clearOnQuitCategories)
 
     fun getSitePermissionPolicy(type: SitePermissionType): SitePermissionPolicy {
@@ -294,6 +330,15 @@ class CorsacPreferences(context: Context) {
         const val KEY_SEND_DNT = "pref_send_dnt"
         const val KEY_CLEAR_ON_QUIT = "pref_clear_on_quit"
         const val KEY_CLEAR_ON_QUIT_CATEGORIES = "pref_clear_on_quit_categories"
+        const val KEY_AUTOMATIC_FONT_SIZING = "pref_automatic_font_sizing"
+        const val KEY_FONT_SIZE_PERCENT = "pref_font_size_percent"
+        const val KEY_OPEN_LINKS_IN_APPS = "pref_open_links_in_apps"
+        const val KEY_REMOTE_DEBUGGING = "pref_remote_debugging"
+        const val MIN_FONT_SIZE_PERCENT = 75
+        const val MAX_FONT_SIZE_PERCENT = 200
+        const val DEFAULT_FONT_SIZE_PERCENT = 100
+        const val OPEN_LINKS_ASK = "ask"
+        const val OPEN_LINKS_NEVER = "never"
         const val TRACKING_OFF = "off"
         const val TRACKING_STANDARD = "standard"
         const val TRACKING_STRICT = "strict"

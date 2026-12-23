@@ -534,6 +534,7 @@ class BrowserActivity :
         }
         switchToTab(initialTab)
         updateTabCounter(tabManager.tabStore.snapshot())
+        handleSettingsActionExtras(intent)
         applyThemeModeFromIntent(intent)
     }
 
@@ -643,6 +644,7 @@ class BrowserActivity :
                 )
             }
         }
+        handleSettingsActionExtras(intent)
         applyThemeModeFromIntent(intent)
     }
 
@@ -1837,6 +1839,29 @@ class BrowserActivity :
         dynamicToolbarController.isEnabled = enabled
     }
 
+    private fun handleSettingsActionExtras(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra(EXTRA_OPEN_EXTENSIONS, false)) {
+            intent.removeExtra(EXTRA_OPEN_EXTENSIONS)
+            binding.browserRoot.post {
+                if (!isDestroyed) openExtensions()
+            }
+        }
+        val internalUrl = intent.getStringExtra(EXTRA_OPEN_INTERNAL_URL)
+        if (!internalUrl.isNullOrBlank() &&
+            internalUrl.startsWith("about:", ignoreCase = true) &&
+            !internalUrl.equals("about:blank", ignoreCase = true)
+        ) {
+            intent.removeExtra(EXTRA_OPEN_INTERNAL_URL)
+            val active = tabManager.tabStore.activeTab()
+            if (active != null && HomeView.isHomeUrl(active.url)) {
+                loadUrlInActiveTab(internalUrl)
+            } else {
+                tabManager.createTab(url = internalUrl, isPrivate = false, select = true)
+            }
+        }
+    }
+
     private fun applyThemeModeFromIntent(intent: Intent?) {
         val raw = intent?.getStringExtra(EXTRA_THEME_MODE) ?: return
         val mode = AppThemeMode.fromPrefValue(raw) ?: return
@@ -1861,6 +1886,8 @@ class BrowserActivity :
         private const val EXTRA_TOOLBAR_POSITION = "corsac.toolbar_position"
         private const val EXTRA_DYNAMIC_TOOLBAR = "corsac.dynamic_toolbar"
         private const val EXTRA_THEME_MODE = "corsac.theme_mode"
+        const val EXTRA_OPEN_INTERNAL_URL = "corsac.open_internal_url"
+        const val EXTRA_OPEN_EXTENSIONS = "corsac.open_extensions"
         const val EXTRA_OPEN_IN_ACTIVE_TAB = "corsac.open_in_active_tab"
         private val SUPPORTED_SCHEMES = setOf("http", "https", "file", "content")
         private val SUPPORTED_LOCAL_MIME_TYPES = setOf("text/html", "application/xhtml+xml")
