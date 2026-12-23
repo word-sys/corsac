@@ -62,6 +62,9 @@ class SessionPool(
             }
         }
         if (existing != null) {
+            if (existing.state.isDesktopMode != tab.isDesktopMode) {
+                existing.setDesktopMode(tab.isDesktopMode)
+            }
             if (tab.isSuspended) {
                 tabStore.update(tab.id) { it.copy(isSuspended = false) }
             }

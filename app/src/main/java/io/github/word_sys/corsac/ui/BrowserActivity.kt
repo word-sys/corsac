@@ -1463,11 +1463,7 @@ class BrowserActivity :
                     override fun onDownloads() = openDownloads()
                     override fun onExtensions() = openExtensions()
                     override fun onFindInPage() = openFindInPage()
-                    override fun onToggleDesktopSite() {
-                        val session = activeSession ?: return
-                        session.setDesktopMode(!session.state.isDesktopMode)
-                        session.reload()
-                    }
+                    override fun onToggleDesktopSite() = toggleDesktopSiteForActiveTab()
                     override fun onToggleReaderMode() = toggleReaderMode()
                     override fun onReaderAppearance() = openReaderAppearanceDialog()
                     override fun onQuit() = finish()
@@ -1605,6 +1601,18 @@ class BrowserActivity :
             awesomeScreenController.dismiss(animate = false)
         }
         findInPageController.show()
+    }
+
+    private fun toggleDesktopSiteForActiveTab() {
+        val tabId = activeTabId ?: tabManager.tabStore.activeTabId() ?: return
+        val reader = CorsacApplication.from(this).readerModeController
+        val session = activeSession
+        if (session != null && session.tabId == tabId && reader.isReaderActive(tabId)) {
+            tabManager.toggleDesktopMode(tabId, reloadIfWarm = false)
+            reader.exitReaderMode(session)
+        } else {
+            tabManager.toggleDesktopMode(tabId, reloadIfWarm = true)
+        }
     }
 
     private fun toggleReaderMode() {

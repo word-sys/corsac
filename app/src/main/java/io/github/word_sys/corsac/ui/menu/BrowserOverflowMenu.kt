@@ -117,6 +117,7 @@ class BrowserOverflowMenu(private val context: Context) {
         ImageViewCompat.setImageTintList(binding.menuBtnSiteInfo, primaryTint)
 
         binding.menuDesktopSiteCheckbox.isChecked = state.isDesktopMode
+        binding.menuDesktopSiteRow.isSelected = state.isDesktopMode
         val readerEnabled = state.isReaderable || state.isReaderActive
         binding.menuReaderMode.isEnabled = readerEnabled
         binding.menuReaderMode.alpha = if (readerEnabled) 1f else 0.45f

@@ -201,6 +201,39 @@ class TabManager(
         return selected
     }
 
+    fun setDesktopMode(
+        tabId: String,
+        enabled: Boolean,
+        reloadIfWarm: Boolean = true,
+    ): TabModel? {
+        val current = tabStore.getTab(tabId) ?: return null
+        val updated = tabStore.update(tabId) { it.copy(isDesktopMode = enabled) }
+            ?: current.copy(isDesktopMode = enabled)
+        val session = sessionPool.get(tabId)
+        if (session != null) {
+            session.setDesktopMode(enabled)
+            if (reloadIfWarm) {
+                val effectiveUrl = session.state.url.ifBlank { updated.url }.trim()
+                val isWebReloadable = effectiveUrl.isNotEmpty() &&
+                    !effectiveUrl.equals("about:home", ignoreCase = true) &&
+                    !effectiveUrl.equals("about:newtab", ignoreCase = true) &&
+                    !effectiveUrl.equals("about:blank", ignoreCase = true)
+                if (isWebReloadable) {
+                    session.reload(bypassCache = true)
+                }
+            }
+        }
+        if (!updated.isPrivate) {
+            persistAsync()
+        }
+        return updated
+    }
+
+    fun toggleDesktopMode(tabId: String, reloadIfWarm: Boolean = true): TabModel? {
+        val current = tabStore.getTab(tabId) ?: return null
+        return setDesktopMode(tabId, !current.isDesktopMode, reloadIfWarm = reloadIfWarm)
+    }
+
     fun getOrCreateSession(tab: TabModel): CorsacSession {
         if (tab.isPrivate) {
             privateContextUsed = true

@@ -138,7 +138,7 @@ open class CorsacSession(
         session.loadUri(url)
     }
 
-    fun reload(bypassCache: Boolean = false) {
+    open fun reload(bypassCache: Boolean = false) {
         val flags = if (bypassCache) {
             GeckoSession.LOAD_FLAGS_BYPASS_CACHE
         } else {
@@ -159,17 +159,23 @@ open class CorsacSession(
         session.goForward()
     }
 
-    fun setDesktopMode(enabled: Boolean) {
-        session.settings.userAgentMode = if (enabled) {
+    open fun setDesktopMode(enabled: Boolean) {
+        val targetUa = if (enabled) {
             GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
         } else {
             GeckoSessionSettings.USER_AGENT_MODE_MOBILE
         }
-        session.settings.viewportMode = if (enabled) {
+        val targetViewport = if (enabled) {
             GeckoSessionSettings.VIEWPORT_MODE_DESKTOP
         } else {
             GeckoSessionSettings.VIEWPORT_MODE_MOBILE
         }
+        val changed = session.settings.userAgentMode != targetUa ||
+            session.settings.viewportMode != targetViewport ||
+            state.isDesktopMode != enabled
+        if (!changed) return
+        session.settings.userAgentMode = targetUa
+        session.settings.viewportMode = targetViewport
         updateState { it.copy(isDesktopMode = enabled) }
     }
 
