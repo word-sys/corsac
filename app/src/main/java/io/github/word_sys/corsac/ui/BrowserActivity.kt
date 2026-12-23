@@ -70,6 +70,7 @@ import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
+import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlClassifier
 import java.util.Locale
 import kotlinx.coroutines.Job
@@ -1645,16 +1646,8 @@ class BrowserActivity :
     }
 
     private fun shareCurrentUrl() {
-        val url = currentTabState().url
-        if (url.isBlank() || HomeView.isHomeUrl(url)) return
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, url)
-        }
-        try {
-            startActivity(Intent.createChooser(sendIntent, null))
-        } catch (_: ActivityNotFoundException) {
-        }
+        val state = currentTabState()
+        ShareHelper.shareUrl(this, state.title, state.url)
     }
 
     private fun clearSiteDataForHost(host: String) {

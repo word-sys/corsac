@@ -43,6 +43,7 @@ import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.ui.BrowserActivity
 import io.github.word_sys.corsac.ui.WebContextMenuDialog
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
+import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -544,15 +545,7 @@ class CustomTabActivity : AppCompatActivity() {
     }
 
     private fun shareCurrentUrl() {
-        val url = currentUrl()
-        val sendIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, url)
-        }
-        try {
-            startActivity(Intent.createChooser(sendIntent, null))
-        } catch (_: ActivityNotFoundException) {
-        }
+        ShareHelper.shareUrl(this, corsacSession.state.title, currentUrl())
     }
 
     private fun copyToClipboard(text: String) {
