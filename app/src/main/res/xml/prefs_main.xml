@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<androidx.preference.PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <Preference
+        app:iconSpaceReserved="false"
+        app:key="pref_screen_appearance"
+        app:summary="@string/settings_appearance_summary"
+        app:title="@string/settings_appearance_title" />
+
+    <Preference
+        app:iconSpaceReserved="false"
+        app:key="pref_screen_search"
+        app:summary="@string/settings_search_summary"
+        app:title="@string/settings_search_title" />
+
+    <Preference
+        app:iconSpaceReserved="false"
+        app:key="pref_screen_privacy"
+        app:summary="@string/settings_privacy_summary"
+        app:title="@string/settings_privacy_title" />
+
+    <Preference
+        app:iconSpaceReserved="false"
+        app:key="pref_screen_advanced"
+        app:summary="@string/settings_advanced_summary"
+        app:title="@string/settings_advanced_title" />
+
+    <Preference
+        app:iconSpaceReserved="false"
+        app:key="pref_screen_about"
+        app:summary="@string/settings_about_summary"
+        app:title="@string/settings_about_title" />
+
+</androidx.preference.PreferenceScreen>

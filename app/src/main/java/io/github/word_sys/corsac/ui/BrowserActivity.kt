@@ -62,6 +62,7 @@ import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
+import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
 import io.github.word_sys.corsac.ui.theme.AppThemeMode
@@ -1496,6 +1497,7 @@ class BrowserActivity :
                     override fun onReaderAppearance() = openReaderAppearanceDialog()
                     override fun onAddToHomeScreen() = addCurrentPageToHomeScreen()
                     override fun onSaveAsPdf() = handleSaveAsPdfOrPrint()
+                    override fun onSettings() = openSettings()
                     override fun onQuit() = finish()
                 },
                 extensionActions = extActions,
@@ -1516,6 +1518,11 @@ class BrowserActivity :
                 },
             )
         }
+    }
+
+    private fun openSettings() {
+        startActivity(SettingsActivity.createIntent(this))
+        SettingsActivity.applyEnterTransition(this)
     }
 
     override fun onExtensionPopupNewSession(uri: String): GeckoResult<GeckoSession> {

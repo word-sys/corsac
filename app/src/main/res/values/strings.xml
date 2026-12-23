@@ -278,4 +278,16 @@
     <string name="ext_action_failed">Extension action failed</string>
     <string name="ext_picker_unavailable">No file picker available</string>
     <string name="cd_extension_enable">Enable or disable extension</string>
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance_title">Appearance &amp; general</string>
+    <string name="settings_appearance_summary">Homepage, toolbar position, theme, and tabs</string>
+    <string name="settings_search_title">Search</string>
+    <string name="settings_search_summary">Default search engine, suggestions, and custom engines</string>
+    <string name="settings_privacy_title">Privacy &amp; security</string>
+    <string name="settings_privacy_summary">Tracking protection, cookies, HTTPS-Only, and clear data</string>
+    <string name="settings_advanced_title">Advanced</string>
+    <string name="settings_advanced_summary">JavaScript, remote debugging, and engine preferences</string>
+    <string name="settings_about_title">About &amp; license</string>
+    <string name="settings_about_summary">Version, engine details, and open-source licenses</string>
+    <string name="settings_section_unavailable">This settings section is not available yet</string>
 </resources>
