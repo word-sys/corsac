@@ -66,10 +66,11 @@ class SessionHistoryDelegate(
         if (isPrivate || historyList.isEmpty()) return
         val index = historyList.currentIndex
         if (index !in historyList.indices) return
-        val current = historyList[index]
-        val uri = current.uri
-        val title = current.title
-        if (!HistoryRepository.isRecordableUrl(uri) || title.isBlank()) return
+        // GeckoView annotates HistoryItem.getUri()/getTitle() @NonNull but can return null at runtime.
+        val current = runCatching { historyList[index] }.getOrNull() ?: return
+        val uri = runCatching { current.uri }.getOrNull()
+        val title = runCatching { current.title }.getOrNull()
+        if (uri.isNullOrBlank() || title.isNullOrBlank() || !HistoryRepository.isRecordableUrl(uri)) return
         scope.launch {
             runCatching {
                 historyRepository.updateTitle(uri, title)

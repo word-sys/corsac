@@ -27,3 +27,26 @@ uBlock Origin: PASS
 | Persistence across force-stop & APK reinstall | PASS | After `install -r` + `am force-stop io.github.word_sys.corsac` + cold launch to `https://adblock-tester.com/`, uBlock Origin remained installed, enabled, and pinned, re-attached delegates automatically, and displayed live badge `uBlock Origin (44)` on first load. |
 | Memory (main process PSS) | PASS | `192,236 KB` (~`187.7 MB`) TOTAL PSS (`6,480 KB` swap) with uBlock Origin active and dashboard tab open. |
 | Crash / fatal logcat check | PASS | `ZERO_FATAL_SIGNATURES` (`FATAL EXCEPTION` / `AndroidRuntime`). |
+
+---
+
+## Gate 2 — Dark Reader
+
+Dark Reader: PASS
+
+- **Installed Version:** `4.9.138` (`Dark Reader Ltd`), signed XPI installed directly from `https://addons.mozilla.org/en-US/android/addon/darkreader/`.
+- **Date Verified:** `2026-12-23`
+- **Test Page:** `https://example.com/` (baseline light page before Dark Reader install).
+
+| Check | Result | Evidence / Notes |
+| --- | --- | --- |
+| AMO `.xpi` intercept & native install prompt | PASS | `GeckoView:WebExtension:InstallPrompt` rendered sharp `0dp` `Add extension?` dialog for `Dark Reader` `Version 4.9.138 · Dark Reader Ltd` with readable `PermissionLabels` bullets (`Access your data for all websites`, `Access browser tabs`) and `Allow in private browsing` checkbox. |
+| `ExtensionsFragment` & Overflow Menu | PASS | Both `Dark Reader` (`4.9.138`) and `uBlock Origin` (`1.78.0`) listed enabled in `ExtensionsFragment` and Overflow Menu strip. |
+| `ExtensionPopupDialogFragment` popup & expand toggle | PASS | Rendered cleanly inside sharp `0dp` bottom-docked popup header (`Dark Reader`, expand, close) with no clipping on 16:9 Note 4 screen; expand toggle switched cleanly between 72% height and full height. |
+| Brightness & contrast sliders (no sheet dismiss) | PASS | Touch interaction changed **Brightness** `100% -> 72%` and **Contrast** `100% -> 127%` via tap on track; neither swipe nor tap dismissed `ExtensionPopupDialogFragment`. |
+| Dynamic CSS re-theming live | PASS | Navigating to `https://example.com/` automatically turned the light `#FFFFFF` page dark live while keeping uBlock Origin `1.78.0` active and pinned. |
+| Per-site toggle off/on | PASS | Tapping `✓ example.com` toggled to `× example.com` (`Disabled for current website`) and reverted the page behind the popup to light live; tapping again restored `✓ example.com` dark mode live. |
+| Options UI / tab behavior | PASS (manifest note) | Dark Reader `4.9.138` omits `options_page` from its manifest (no `Options` button shown in `ExtensionsFragment`); all theme options (`Brightness`, `Contrast`, `Sepia`, `Grayscale`, `Colors`, `Font & more`, `Reset to defaults`) are accessible inside the expandable popup via `See all options`. In-popup `Help`/`Settings` buttons did not open a separate tab during test; `WebExtension.TabDelegate` new-tab handoff is verified PASS in Gate 1 with uBlock Origin dashboard. |
+| Persistence across force-stop & reinstall | PASS (after fix) | Initial cold restart hit a real crash in `SessionHistoryDelegate.onHistoryStateChange` (`NullPointerException: getTitle(...) must not be null`, because GeckoView annotates `HistoryItem.getUri()`/`getTitle()` `@NonNull` in bytecode yet returns `null` at runtime). Guarded with `runCatching` null-safe reads in `SessionHistoryDelegate.kt`. Re-verified after `install -r` + `am force-stop` + cold launch to `https://example.com/`: zero crash, dark CSS applied automatically on cold start, and reopening Dark Reader popup confirmed **Brightness `72%`** and **Contrast `127%`** persisted. |
+| Memory (RAM delta alongside uBlock Origin) | PASS | Baseline (`uBlock Origin 1.78.0` alone on `https://example.com/`): main process `145,369 KB` TOTAL PSS (`6,484 KB` swap). Dual-extension (`uBlock Origin 1.78.0` + `Dark Reader 4.9.138` on `https://example.com/`): main process `167,503 KB` TOTAL PSS (`0 KB` swap), delta **`+22,134 KB` (`+21.6 MB`)**. Multi-process snapshot (`dumpsys meminfo`): main `166,662 KB` + `:gpu_disable_art_image_` `144,314 KB` + `:tab_disable_art_image_3` `74,645 KB` + `:tab_disable_art_image_18` `35,299 KB` + `:tab_disable_art_image_12` `17,807 KB` = **`438,727 KB` (~`428.4 MB`)** total on 3 GB RAM. |
+| Crash / fatal logcat check | PASS | `ZERO_FATAL_SIGNATURES` (`FATAL EXCEPTION`, `UnsatisfiedLinkError`, `NoClassDefFoundError`, `AndroidRuntime.*io.github.word_sys.corsac`). |
