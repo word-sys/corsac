@@ -374,4 +374,14 @@
     <string name="site_perm_clear_all_title">Clear all site exceptions</string>
     <string name="site_perm_clear_all_message">Remove all saved per-site permission overrides?</string>
     <string name="site_perm_cleared_all">Site exceptions cleared</string>
+    <string name="clear_data_dialog_title">Clear browsing data</string>
+    <string name="clear_data_open_tabs">Open tabs</string>
+    <string name="clear_data_history">Browsing history</string>
+    <string name="clear_data_cookies">Cookies &amp; site data</string>
+    <string name="clear_data_cache">Cached images &amp; files</string>
+    <string name="clear_data_site_permissions">Site permissions</string>
+    <string name="clear_data_downloads">Download list history</string>
+    <string name="clear_data_action_clear">Clear data</string>
+    <string name="clear_data_completed">Browsing data cleared</string>
+    <string name="clear_data_failed">Could not clear browsing data</string>
 </resources>

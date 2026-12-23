@@ -4,7 +4,6 @@ package io.github.word_sys.corsac.ui.settings
 import android.content.Context
 import android.os.Bundle
 import android.view.View
-import android.widget.Toast
 import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
@@ -78,11 +77,14 @@ class PrivacySettingsFragment :
 
         findPreference<Preference>(KEY_CLEAR_BROWSING_DATA)
             ?.setOnPreferenceClickListener {
-                Toast.makeText(
-                    requireContext(),
-                    R.string.settings_section_unavailable,
-                    Toast.LENGTH_SHORT,
-                ).show()
+                if (!parentFragmentManager.isStateSaved &&
+                    parentFragmentManager.findFragmentByTag(ClearDataDialogFragment.TAG) == null
+                ) {
+                    ClearDataDialogFragment().show(
+                        parentFragmentManager,
+                        ClearDataDialogFragment.TAG,
+                    )
+                }
                 true
             }
 
