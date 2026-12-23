@@ -42,6 +42,7 @@ import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.ui.BrowserActivity
 import io.github.word_sys.corsac.ui.WebContextMenuDialog
+import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
@@ -158,6 +159,7 @@ class CustomTabActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeController.applySavedAppTheme(this)
         super.onCreate(savedInstanceState)
         val parsed = parseCustomTabIntent(intent, isNightModeActive())
         if (parsed == null) {

@@ -62,6 +62,7 @@ import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
+import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
 import io.github.word_sys.corsac.ui.theme.AppThemeMode
 import io.github.word_sys.corsac.ui.theme.ThemeManager
@@ -302,6 +303,7 @@ class BrowserActivity :
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        ThemeController.applySavedAppTheme(this)
         super.onCreate(savedInstanceState)
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)

@@ -90,6 +90,8 @@ class CorsacPreferences(context: Context) {
         const val KEY_READER_THEME = "reader_theme"
         const val KEY_READER_FONT = "reader_font"
         const val KEY_READER_FONT_SIZE_PX = "reader_font_size_px"
+        const val KEY_APP_THEME = "pref_app_theme"
+        const val KEY_WEB_COLOR_SCHEME = "pref_web_color_scheme"
         const val MIN_READER_FONT_SIZE_PX = 12
         const val MAX_READER_FONT_SIZE_PX = 28
         const val DEFAULT_READER_FONT_SIZE_PX = 18

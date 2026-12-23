@@ -16,7 +16,7 @@ import io.github.word_sys.corsac.storage.HistoryRepository
 import io.github.word_sys.corsac.storage.SiteDataCleaner
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
 import io.github.word_sys.corsac.tabs.TabManager
-import io.github.word_sys.corsac.ui.theme.ThemeManager
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class CorsacApplication : Application() {
     val preferences: CorsacPreferences by lazy { CorsacPreferences(this) }
@@ -109,7 +109,7 @@ class CorsacApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        ThemeManager.applySavedTheme(this)
+        ThemeController.applySavedAppTheme(this)
         registerComponentCallbacks(memoryPressureManager)
     }
 

@@ -2,10 +2,9 @@
 package io.github.word_sys.corsac.ui.theme
 
 import android.content.Context
-import android.os.Build
-import androidx.appcompat.app.AppCompatDelegate
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
-import org.mozilla.geckoview.GeckoRuntimeSettings
+import io.github.word_sys.corsac.ui.settings.ColorSchemeMode
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 enum class AppThemeMode(val prefValue: String) {
     LIGHT("light"),
@@ -13,55 +12,40 @@ enum class AppThemeMode(val prefValue: String) {
     FOLLOW_SYSTEM("system"),
     ;
 
+    internal fun toColorSchemeMode(): ColorSchemeMode = when (this) {
+        LIGHT -> ColorSchemeMode.LIGHT
+        DARK -> ColorSchemeMode.DARK
+        FOLLOW_SYSTEM -> ColorSchemeMode.FOLLOW_SYSTEM
+    }
+
     companion object {
         fun fromPrefValue(value: String?): AppThemeMode? =
             values().firstOrNull { it.prefValue.equals(value, ignoreCase = true) }
+
+        internal fun fromColorSchemeMode(mode: ColorSchemeMode): AppThemeMode = when (mode) {
+            ColorSchemeMode.LIGHT -> LIGHT
+            ColorSchemeMode.DARK -> DARK
+            ColorSchemeMode.FOLLOW_SYSTEM -> FOLLOW_SYSTEM
+        }
     }
 }
 
 object ThemeManager {
-    private const val PREFS_NAME = "corsac_theme"
-    private const val KEY_THEME_MODE = "theme_mode"
-
     fun defaultMode(): AppThemeMode =
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            AppThemeMode.LIGHT
-        } else {
-            AppThemeMode.FOLLOW_SYSTEM
-        }
+        AppThemeMode.fromColorSchemeMode(ThemeController.defaultAppMode())
 
-    fun getMode(context: Context): AppThemeMode {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        return AppThemeMode.fromPrefValue(prefs.getString(KEY_THEME_MODE, null)) ?: defaultMode()
-    }
+    fun getMode(context: Context): AppThemeMode =
+        AppThemeMode.fromColorSchemeMode(ThemeController.getAppTheme(context))
 
-    fun toGeckoColorScheme(mode: AppThemeMode): Int = when (mode) {
-        AppThemeMode.LIGHT -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
-        AppThemeMode.DARK -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
-        AppThemeMode.FOLLOW_SYSTEM -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
-        } else {
-            GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
-        }
-    }
+    fun toGeckoColorScheme(mode: AppThemeMode): Int =
+        ThemeController.toGeckoColorScheme(mode.toColorSchemeMode())
 
     fun applyNightMode(mode: AppThemeMode) {
-        val nightMode = when (mode) {
-            AppThemeMode.LIGHT -> AppCompatDelegate.MODE_NIGHT_NO
-            AppThemeMode.DARK -> AppCompatDelegate.MODE_NIGHT_YES
-            AppThemeMode.FOLLOW_SYSTEM -> if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                AppCompatDelegate.MODE_NIGHT_NO
-            } else {
-                AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-            }
-        }
-        if (AppCompatDelegate.getDefaultNightMode() != nightMode) {
-            AppCompatDelegate.setDefaultNightMode(nightMode)
-        }
+        ThemeController.applyAppTheme(mode.toColorSchemeMode())
     }
 
     fun applySavedTheme(context: Context) {
-        applyNightMode(getMode(context))
+        ThemeController.applySavedAppTheme(context)
     }
 
     fun setMode(
@@ -69,9 +53,8 @@ object ThemeManager {
         mode: AppThemeMode,
         runtimeManager: GeckoRuntimeManager? = null,
     ) {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit().putString(KEY_THEME_MODE, mode.prefValue).apply()
-        runtimeManager?.updateSettings(preferredColorScheme = toGeckoColorScheme(mode))
-        applyNightMode(mode)
+        val mapped = mode.toColorSchemeMode()
+        ThemeController.setAppTheme(context, mapped)
+        ThemeController.setWebColorScheme(context, mapped, runtimeManager)
     }
 }
