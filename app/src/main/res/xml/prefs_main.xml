@@ -3,6 +3,7 @@
 <androidx.preference.PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
 
     <Preference
+        app:fragment="io.github.word_sys.corsac.ui.settings.AppearanceSettingsFragment"
         app:iconSpaceReserved="false"
         app:key="pref_screen_appearance"
         app:summary="@string/settings_appearance_summary"

@@ -103,13 +103,21 @@ class TabManager(
         tabStore.addListener(privateStateListener)
     }
 
-    fun restoreOrCreateInitialTab(initialUrl: String?, defaultUrl: String): TabModel {
+    fun restoreOrCreateInitialTab(
+        initialUrl: String?,
+        defaultUrl: String,
+        restoreSavedTabs: Boolean = true,
+    ): TabModel {
         if (!restoredFromDisk) {
             restoredFromDisk = true
-            val restored = serializer.load()
-            if (restored.tabs.isNotEmpty()) {
-                tabStore.addAll(restored.tabs, restored.activeTabId)
-                thumbnailManager.pruneOrphans(restored.tabs.mapTo(HashSet(restored.tabs.size)) { it.id })
+            if (restoreSavedTabs) {
+                val restored = serializer.load()
+                if (restored.tabs.isNotEmpty()) {
+                    tabStore.addAll(restored.tabs, restored.activeTabId)
+                    thumbnailManager.pruneOrphans(
+                        restored.tabs.mapTo(HashSet(restored.tabs.size)) { it.id },
+                    )
+                }
             }
         }
         if (!initialUrl.isNullOrBlank()) {

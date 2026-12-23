@@ -129,6 +129,9 @@ class BrowserActivity :
     private var isActivityResumed = false
     private var currentScrollY: Int = 0
     private var allowSwipeToRefresh: Boolean = true
+    private var pullToRefreshPrefEnabled: Boolean = true
+    private var hasIntentToolbarPositionOverride: Boolean = false
+    private var hasIntentDynamicToolbarOverride: Boolean = false
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
     private var pendingDownloadAction: (() -> Unit)? = null
     private var pendingDownloadCancel: (() -> Unit)? = null
@@ -256,12 +259,9 @@ class BrowserActivity :
 
     private val contentListener = object : SessionContentDelegate.Listener {
         override fun onFullScreen(fullScreen: Boolean) {
-            binding.swipeRefresh.isEnabled = !fullScreen && !isHomeVisible
-            if (fullScreen) {
-                binding.swipeRefresh.isRefreshing = false
-            }
             dynamicToolbarController.setFullscreen(fullScreen)
             fullscreenManager.onFullScreenChanged(fullScreen)
+            updateSwipeRefreshEnabled()
         }
 
         override fun onContextMenu(screenX: Int, screenY: Int, element: ContextElement) {
@@ -441,6 +441,7 @@ class BrowserActivity :
                 isPrivateProvider = { app.tabManager.tabStore.activeTab()?.isPrivate == true },
             ),
         )
+        applyAppearancePreferences()
         applyToolbarPositionFromIntent(intent)
         applyDynamicToolbarFromIntent(intent)
         binding.browserToolbar.onTabsClicked = { openTabTray() }
@@ -500,7 +501,11 @@ class BrowserActivity :
         val initialTab = if (savedInstanceState == null) {
             if (intent?.action == PrivateBrowsingNotification.ACTION_CLOSE_PRIVATE_TABS) {
                 tabManager.closePrivateTabsImmediately()
-                tabManager.restoreOrCreateInitialTab(initialUrl = null, defaultUrl = DEFAULT_HOME_URL)
+                tabManager.restoreOrCreateInitialTab(
+                    initialUrl = null,
+                    defaultUrl = configuredHomepageUrl(),
+                    restoreSavedTabs = app.preferences.restoreTabsOnStartup,
+                )
             } else {
                 val initialView = parseExternalIntent(
                     intent = intent,
@@ -509,7 +514,8 @@ class BrowserActivity :
                 )
                 tabManager.restoreOrCreateInitialTab(
                     initialUrl = initialView?.url,
-                    defaultUrl = DEFAULT_HOME_URL,
+                    defaultUrl = configuredHomepageUrl(),
+                    restoreSavedTabs = app.preferences.restoreTabsOnStartup,
                 )
             }
         } else {
@@ -518,7 +524,10 @@ class BrowserActivity :
             if (restored != null) {
                 tabManager.tabStore.selectTab(restored.id) ?: restored
             } else {
-                tabManager.restoreOrCreateInitialTab(initialUrl = null, defaultUrl = DEFAULT_HOME_URL)
+                tabManager.restoreOrCreateInitialTab(
+                    initialUrl = null,
+                    defaultUrl = configuredHomepageUrl(),
+                )
             }
         }
         switchToTab(initialTab)
@@ -570,6 +579,7 @@ class BrowserActivity :
     override fun onResume() {
         super.onResume()
         isActivityResumed = true
+        applyAppearancePreferences()
         CorsacApplication.from(this).extensionManager.attachPromptActivity(this)
         if (activeSession?.state?.isSuspended == true) {
             recoverActiveSession()
@@ -601,12 +611,13 @@ class BrowserActivity :
         }
         (supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) as? TabTrayFragment)
             ?.dismissAllowingStateLoss()
+        applyAppearancePreferences()
         applyToolbarPositionFromIntent(intent)
         applyDynamicToolbarFromIntent(intent)
         if (intent.action == PrivateBrowsingNotification.ACTION_CLOSE_PRIVATE_TABS) {
             tabManager.closePrivateTabsImmediately()
             if (tabManager.tabStore.activeTab() == null) {
-                tabManager.createTab(url = DEFAULT_HOME_URL, isPrivate = false, select = true)
+                tabManager.createTab(url = configuredHomepageUrl(), isPrivate = false, select = true)
             }
             applyThemeModeFromIntent(intent)
             return
@@ -657,7 +668,7 @@ class BrowserActivity :
                         return true
                     }
                     KeyEvent.KEYCODE_T -> {
-                        openUrlInSession(DEFAULT_HOME_URL, isPrivate = false)
+                        openUrlInSession(configuredHomepageUrl(), isPrivate = false)
                         return true
                     }
                     KeyEvent.KEYCODE_W -> {
@@ -692,8 +703,8 @@ class BrowserActivity :
     private fun handleBackNavigation(callback: OnBackPressedCallback) {
         val currentSession = activeSession
         if (currentSession != null && fullscreenManager.onBackPressed(currentSession.session)) {
-            binding.swipeRefresh.isEnabled = !isHomeVisible
             dynamicToolbarController.setFullscreen(false)
+            updateSwipeRefreshEnabled()
             return
         }
         if (onCloseFindInPage?.invoke() == true) {
@@ -771,7 +782,7 @@ class BrowserActivity :
         val targetTab = snapshot.activeTab
         if (targetTab == null) {
             if (supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) == null) {
-                tabManager.createTab(url = DEFAULT_HOME_URL, isPrivate = false, select = true)
+                tabManager.createTab(url = configuredHomepageUrl(), isPrivate = false, select = true)
             }
             return
         }
@@ -826,7 +837,7 @@ class BrowserActivity :
         val current = activeSession
         if (current != null && current.tabId == updatedTab.id) {
             setHomeVisible(false, animate = true)
-            binding.swipeRefresh.isEnabled = !fullscreenManager.isFullscreen
+            updateSwipeRefreshEnabled()
             updateToolbarLock()
             current.loadUrl(url)
         } else {
@@ -904,7 +915,7 @@ class BrowserActivity :
             binding.geckoView.session === current.session
         ) {
             setHomeVisible(false, animate = isHomeVisible)
-            binding.swipeRefresh.isEnabled = !fullscreenManager.isFullscreen
+            updateSwipeRefreshEnabled()
             updateToolbarLock()
             activeTabId = tab.id
             binding.browserToolbar.setPrivateMode(tab.isPrivate)
@@ -922,7 +933,7 @@ class BrowserActivity :
         currentScrollY = 0
         dynamicToolbarController.onPageNavigation(animate = false)
         setHomeVisible(false, animate = isHomeVisible)
-        binding.swipeRefresh.isEnabled = !fullscreenManager.isFullscreen
+        updateSwipeRefreshEnabled()
         updateToolbarLock()
         val nextSession = tabManager.getOrCreateSession(tab)
         activeSession = nextSession
@@ -1027,7 +1038,8 @@ class BrowserActivity :
     }
 
     override fun onNewTab(isPrivate: Boolean) {
-        tabManager.createTab(url = DEFAULT_HOME_URL, isPrivate = isPrivate, select = true)
+        val url = if (isPrivate) DEFAULT_HOME_URL else configuredHomepageUrl()
+        tabManager.createTab(url = url, isPrivate = isPrivate, select = true)
     }
 
     override fun onCloseAllTabs(isPrivate: Boolean) {
@@ -1045,7 +1057,7 @@ class BrowserActivity :
     override fun onTabTrayDismissed() {
         if (isDestroyed) return
         if (tabManager.tabStore.activeTab() == null) {
-            tabManager.createTab(url = DEFAULT_HOME_URL, isPrivate = false, select = true)
+            tabManager.createTab(url = configuredHomepageUrl(), isPrivate = false, select = true)
         }
         tabManager.pendingUndoBatch()?.let { batch ->
             showUndoCloseSnackbar(batch)
@@ -1055,7 +1067,7 @@ class BrowserActivity :
     private fun handleCloseTab(tabId: String, fromTray: Boolean) {
         val batch = tabManager.closeTab(tabId) ?: return
         if (!fromTray && tabManager.tabStore.activeTab() == null) {
-            tabManager.createTab(url = DEFAULT_HOME_URL, isPrivate = false, select = true)
+            tabManager.createTab(url = configuredHomepageUrl(), isPrivate = false, select = true)
         }
         if (fromTray) {
             val tray = supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) as? TabTrayFragment
@@ -1139,7 +1151,11 @@ class BrowserActivity :
             }
         }
         binding.swipeRefresh.setOnChildScrollUpCallback { _, _ ->
-            isHomeVisible || currentScrollY > 0 || !allowSwipeToRefresh || fullscreenManager.isFullscreen
+            !pullToRefreshPrefEnabled ||
+                isHomeVisible ||
+                currentScrollY > 0 ||
+                !allowSwipeToRefresh ||
+                fullscreenManager.isFullscreen
         }
         binding.geckoView.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
@@ -1485,7 +1501,7 @@ class BrowserActivity :
                     override fun onSiteInfo() {
                         binding.browserToolbar.binding.btnSecurity.performClick()
                     }
-                    override fun onNewTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = false)
+                    override fun onNewTab() = openUrlInSession(configuredHomepageUrl(), isPrivate = false)
                     override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
                     override fun onBookmarks() = openBookmarks()
                     override fun onHistory() = openHistory()
@@ -1521,6 +1537,8 @@ class BrowserActivity :
     }
 
     private fun openSettings() {
+        hasIntentToolbarPositionOverride = false
+        hasIntentDynamicToolbarOverride = false
         startActivity(SettingsActivity.createIntent(this))
         SettingsActivity.applyEnterTransition(this)
     }
@@ -1749,6 +1767,38 @@ class BrowserActivity :
         }
     }
 
+    private fun configuredHomepageUrl(): String =
+        CorsacApplication.from(this).preferences.homepageUrl
+
+    private fun updateSwipeRefreshEnabled() {
+        val enabled = pullToRefreshPrefEnabled && !fullscreenManager.isFullscreen && !isHomeVisible
+        binding.swipeRefresh.isEnabled = enabled
+        if (!enabled && binding.swipeRefresh.isRefreshing) {
+            binding.swipeRefresh.isRefreshing = false
+        }
+    }
+
+    private fun applyAppearancePreferences() {
+        val prefs = CorsacApplication.from(this).preferences
+        if (!hasIntentToolbarPositionOverride) {
+            val desiredPosition = if (prefs.isBottomToolbar) {
+                ToolbarPosition.BOTTOM
+            } else {
+                ToolbarPosition.TOP
+            }
+            if (toolbarPositionController.position != desiredPosition) {
+                toolbarPositionController.apply(desiredPosition)
+                dynamicToolbarController.onToolbarPositionChanged()
+                findInPageController.onToolbarPositionChanged()
+            }
+        }
+        if (!hasIntentDynamicToolbarOverride) {
+            dynamicToolbarController.isEnabled = prefs.hideToolbarOnScroll
+        }
+        pullToRefreshPrefEnabled = prefs.pullToRefreshEnabled
+        updateSwipeRefreshEnabled()
+    }
+
     private fun applyToolbarPositionFromIntent(intent: Intent?) {
         val extra = intent?.getStringExtra(EXTRA_TOOLBAR_POSITION)?.lowercase() ?: return
         val nextPosition = when (extra) {
@@ -1756,6 +1806,7 @@ class BrowserActivity :
             "top" -> ToolbarPosition.TOP
             else -> return
         }
+        hasIntentToolbarPositionOverride = true
         if (toolbarPositionController.position != nextPosition) {
             toolbarPositionController.apply(nextPosition)
             dynamicToolbarController.onToolbarPositionChanged()
@@ -1767,6 +1818,7 @@ class BrowserActivity :
         if (intent == null || !intent.hasExtra(EXTRA_DYNAMIC_TOOLBAR)) return
         val enabled = intent.getBooleanExtra(EXTRA_DYNAMIC_TOOLBAR, true)
         intent.removeExtra(EXTRA_DYNAMIC_TOOLBAR)
+        hasIntentDynamicToolbarOverride = true
         dynamicToolbarController.isEnabled = enabled
     }
 
