@@ -40,6 +40,7 @@ import io.github.word_sys.corsac.extensions.CorsacActionDelegate
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.storage.SearchEngineStore
+import io.github.word_sys.corsac.storage.ReaderAppearance
 import io.github.word_sys.corsac.storage.TopSite
 import io.github.word_sys.corsac.storage.TopSitesStore
 import io.github.word_sys.corsac.storage.entity.BookmarkEntity
@@ -58,6 +59,7 @@ import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
+import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
 import io.github.word_sys.corsac.ui.theme.AppThemeMode
 import io.github.word_sys.corsac.ui.theme.ThemeManager
@@ -85,7 +87,8 @@ class BrowserActivity :
     HistoryFragment.Callbacks,
     DownloadsFragment.Callbacks,
     ExtensionsFragment.Callbacks,
-    ExtensionPopupDialogFragment.Callbacks {
+    ExtensionPopupDialogFragment.Callbacks,
+    ReaderAppearanceDialog.Callbacks {
     private lateinit var binding: ActivityBrowserBinding
     private lateinit var tabManager: TabManager
     private var activeSession: CorsacSession? = null
@@ -426,6 +429,11 @@ class BrowserActivity :
             }
         }
         binding.browserToolbar.onReaderClicked = { toggleReaderMode() }
+        binding.browserToolbar.onReaderLongClicked = {
+            if (activeSession?.state?.isReaderActive == true) {
+                openReaderAppearanceDialog()
+            }
+        }
         binding.browserToolbar.onReloadOrStopClicked = {
             val session = activeSession
             if (session == null) {
@@ -1391,6 +1399,7 @@ class BrowserActivity :
                         session.reload()
                     }
                     override fun onToggleReaderMode() = toggleReaderMode()
+                    override fun onReaderAppearance() = openReaderAppearanceDialog()
                     override fun onQuit() = finish()
                 },
                 extensionActions = extActions,
@@ -1533,6 +1542,19 @@ class BrowserActivity :
         val reader = CorsacApplication.from(this).readerModeController
         if (!reader.exitReaderMode(session)) {
             session.reload()
+        }
+    }
+
+    private fun openReaderAppearanceDialog() {
+        if (isDestroyed || isFinishing || supportFragmentManager.isStateSaved) return
+        if (supportFragmentManager.findFragmentByTag(ReaderAppearanceDialog.TAG) != null) return
+        ReaderAppearanceDialog.newInstance()
+            .show(supportFragmentManager, ReaderAppearanceDialog.TAG)
+    }
+
+    override fun onReaderAppearanceChanged(appearance: ReaderAppearance) {
+        activeSession?.let { session ->
+            CorsacApplication.from(this).readerModeController.rerenderActiveReader(session)
         }
     }
 

@@ -103,6 +103,7 @@ class CorsacApplication : Application() {
             warmSessionsProvider = {
                 if (tabManagerInitialized) tabManager.warmSessions() else emptyList()
             },
+            appearanceProvider = { preferences.readerAppearance },
         )
     }
 

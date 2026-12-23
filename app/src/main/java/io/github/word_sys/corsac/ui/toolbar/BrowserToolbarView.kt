@@ -46,6 +46,7 @@ class BrowserToolbarView @JvmOverloads constructor(
     var onUrlClicked: (() -> Unit)? = null
     var onSecurityClicked: (() -> Unit)? = null
     var onReaderClicked: (() -> Unit)? = null
+    var onReaderLongClicked: (() -> Unit)? = null
     var onReloadOrStopClicked: (() -> Unit)? = null
     var onTabsClicked: (() -> Unit)? = null
     var onPinnedExtensionClicked: (() -> Unit)? = null
@@ -68,6 +69,11 @@ class BrowserToolbarView @JvmOverloads constructor(
         binding.urlDisplay.setOnClickListener { onUrlClicked?.invoke() }
         binding.btnSecurity.setOnClickListener { onSecurityClicked?.invoke() }
         binding.btnReader.setOnClickListener { onReaderClicked?.invoke() }
+        binding.btnReader.setOnLongClickListener {
+            val handler = onReaderLongClicked ?: return@setOnLongClickListener false
+            handler()
+            true
+        }
         binding.btnReloadStop.setOnClickListener { onReloadOrStopClicked?.invoke() }
         binding.btnTabs.setOnClickListener { onTabsClicked?.invoke() }
         binding.btnPinnedExtension.setOnClickListener { onPinnedExtensionClicked?.invoke() }

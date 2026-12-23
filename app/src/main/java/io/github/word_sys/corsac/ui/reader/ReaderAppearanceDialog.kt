@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.ui.reader
+
+import android.app.Dialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.annotation.ColorRes
+import androidx.core.content.ContextCompat
+import androidx.core.widget.ImageViewCompat
+import androidx.fragment.app.DialogFragment
+import io.github.word_sys.corsac.CorsacApplication
+import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.databinding.DialogReaderAppearanceBinding
+import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.storage.ReaderAppearance
+import io.github.word_sys.corsac.storage.ReaderFont
+import io.github.word_sys.corsac.storage.ReaderTheme
+
+class ReaderAppearanceDialog : DialogFragment() {
+
+    interface Callbacks {
+        fun onReaderAppearanceChanged(appearance: ReaderAppearance)
+    }
+
+    private var _binding: DialogReaderAppearanceBinding? = null
+    private val binding get() = _binding!!
+    private var callbacks: Callbacks? = null
+
+    override fun onAttach(context: Context) {
+        super.onAttach(context)
+        callbacks = when {
+            parentFragment is Callbacks -> parentFragment as Callbacks
+            context is Callbacks -> context
+            else -> null
+        }
+    }
+
+    override fun onDetach() {
+        callbacks = null
+        super.onDetach()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setStyle(STYLE_NO_TITLE, R.style.ThemeOverlay_Corsac_SharpDialog)
+    }
+
+    override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
+        return super.onCreateDialog(savedInstanceState).apply {
+            window?.apply {
+                setGravity(Gravity.BOTTOM)
+                setBackgroundDrawable(ContextCompat.getDrawable(requireContext(), R.drawable.bg_sharp_dialog))
+                setElevation(0f)
+                setDimAmount(0.35f)
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        dialog?.window?.setLayout(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+    }
+
+    override fun onCreateView(
+        inflater: LayoutInflater,
+        container: ViewGroup?,
+        savedInstanceState: Bundle?,
+    ): View {
+        _binding = DialogReaderAppearanceBinding.inflate(inflater, container, false)
+        return binding.root
+    }
+
+    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
+        super.onViewCreated(view, savedInstanceState)
+        val prefs = CorsacApplication.from(requireContext()).preferences
+        val primaryTint = ColorStateList.valueOf(
+            ContextCompat.getColor(requireContext(), R.color.chrome_text_primary),
+        )
+        ImageViewCompat.setImageTintList(binding.btnReaderAppearanceClose, primaryTint)
+        binding.btnReaderAppearanceClose.setOnClickListener { dismissAllowingStateLoss() }
+
+        binding.btnThemeLight.setOnClickListener { updateTheme(prefs, ReaderTheme.LIGHT) }
+        binding.btnThemeSepia.setOnClickListener { updateTheme(prefs, ReaderTheme.SEPIA) }
+        binding.btnThemeDark.setOnClickListener { updateTheme(prefs, ReaderTheme.DARK) }
+
+        binding.btnFontSans.setOnClickListener { updateFont(prefs, ReaderFont.SANS_SERIF) }
+        binding.btnFontSerif.setOnClickListener { updateFont(prefs, ReaderFont.SERIF) }
+
+        binding.btnFontDecrease.setOnClickListener {
+            updateFontSize(prefs, prefs.readerFontSizePx - CorsacPreferences.READER_FONT_STEP_PX)
+        }
+        binding.btnFontIncrease.setOnClickListener {
+            updateFontSize(prefs, prefs.readerFontSizePx + CorsacPreferences.READER_FONT_STEP_PX)
+        }
+
+        applySelectionState(prefs.readerAppearance)
+    }
+
+    override fun onDestroyView() {
+        _binding = null
+        super.onDestroyView()
+    }
+
+    private fun updateTheme(prefs: CorsacPreferences, theme: ReaderTheme) {
+        prefs.readerTheme = theme
+        val next = prefs.readerAppearance
+        applySelectionState(next)
+        callbacks?.onReaderAppearanceChanged(next)
+    }
+
+    private fun updateFont(prefs: CorsacPreferences, font: ReaderFont) {
+        prefs.readerFont = font
+        val next = prefs.readerAppearance
+        applySelectionState(next)
+        callbacks?.onReaderAppearanceChanged(next)
+    }
+
+    private fun updateFontSize(prefs: CorsacPreferences, sizePx: Int) {
+        val clamped = sizePx.coerceIn(
+            CorsacPreferences.MIN_READER_FONT_SIZE_PX,
+            CorsacPreferences.MAX_READER_FONT_SIZE_PX,
+        )
+        if (clamped == prefs.readerFontSizePx) return
+        prefs.readerFontSizePx = clamped
+        val next = prefs.readerAppearance
+        applySelectionState(next)
+        callbacks?.onReaderAppearanceChanged(next)
+    }
+
+    private fun applySelectionState(appearance: ReaderAppearance) {
+        styleBox(binding.btnThemeLight, R.color.reader_swatch_light_bg, appearance.theme == ReaderTheme.LIGHT)
+        styleBox(binding.btnThemeSepia, R.color.reader_swatch_sepia_bg, appearance.theme == ReaderTheme.SEPIA)
+        styleBox(binding.btnThemeDark, R.color.reader_swatch_dark_bg, appearance.theme == ReaderTheme.DARK)
+
+        styleBox(binding.btnFontSans, R.color.chrome_surface, appearance.font == ReaderFont.SANS_SERIF)
+        styleBox(binding.btnFontSerif, R.color.chrome_surface, appearance.font == ReaderFont.SERIF)
+
+        styleBox(binding.btnFontDecrease, R.color.chrome_surface, selected = false)
+        styleBox(binding.btnFontIncrease, R.color.chrome_surface, selected = false)
+
+        val canDecrease = appearance.fontSizePx > CorsacPreferences.MIN_READER_FONT_SIZE_PX
+        val canIncrease = appearance.fontSizePx < CorsacPreferences.MAX_READER_FONT_SIZE_PX
+        binding.btnFontDecrease.isEnabled = canDecrease
+        binding.btnFontDecrease.alpha = if (canDecrease) 1f else 0.4f
+        binding.btnFontIncrease.isEnabled = canIncrease
+        binding.btnFontIncrease.alpha = if (canIncrease) 1f else 0.4f
+        binding.txtFontSize.text = getString(R.string.reader_font_size_value, appearance.fontSizePx)
+    }
+
+    private fun styleBox(view: View, @ColorRes fillRes: Int, selected: Boolean) {
+        val ctx = requireContext()
+        val fillColor = ContextCompat.getColor(ctx, fillRes)
+        val strokeColor = ContextCompat.getColor(
+            ctx,
+            if (selected) R.color.chrome_accent else R.color.chrome_divider,
+        )
+        val density = resources.displayMetrics.density
+        val strokeWidthPx = (if (selected) 2f * density else 1f * density).toInt().coerceAtLeast(1)
+        view.isSelected = selected
+        view.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = 0f
+            setColor(fillColor)
+            setStroke(strokeWidthPx, strokeColor)
+        }
+    }
+
+    companion object {
+        const val TAG = "reader_appearance_dialog"
+
+        fun newInstance(): ReaderAppearanceDialog = ReaderAppearanceDialog()
+    }
+}

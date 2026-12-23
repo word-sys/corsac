@@ -239,6 +239,21 @@
                 android:textSize="14sp" />
 
             <TextView
+                android:id="@+id/menu_reader_appearance"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_sharp_ripple"
+                android:gravity="center_vertical"
+                android:minHeight="44dp"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:singleLine="true"
+                android:text="@string/menu_reader_appearance"
+                android:textColor="@color/chrome_text_primary"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/menu_add_to_home"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

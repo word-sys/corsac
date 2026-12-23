@@ -17,6 +17,13 @@
     <color name="chrome_contrast_dark">#0C0C0D</color>
     <color name="chrome_contrast_light">#F9F9FA</color>
 
+    <color name="reader_swatch_light_bg">#F9F9FA</color>
+    <color name="reader_swatch_light_text">#0C0C0D</color>
+    <color name="reader_swatch_sepia_bg">#F4ECD8</color>
+    <color name="reader_swatch_sepia_text">#433422</color>
+    <color name="reader_swatch_dark_bg">#2A2A2E</color>
+    <color name="reader_swatch_dark_text">#F9F9FA</color>
+
     <color name="private_chrome_bg">#2B1B3D</color>
     <color name="private_chrome_surface">#3C2754</color>
     <color name="private_chrome_divider">#573B78</color>

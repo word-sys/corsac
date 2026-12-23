@@ -7,6 +7,8 @@ import android.os.Looper
 import androidx.core.content.ContextCompat
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.CorsacSession
+import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.storage.ReaderAppearance
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
@@ -42,6 +44,7 @@ class ReaderModeController(
     private val appContext: Context,
     private val extensionInstaller: ExtensionInstaller,
     private val warmSessionsProvider: () -> List<CorsacSession>,
+    private val appearanceProvider: () -> ReaderAppearance = { ReaderAppearance() },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -65,6 +68,14 @@ class ReaderModeController(
     )
 
     var customCssProvider: (() -> String)? = null
+
+    private val readerCssText: String? by lazy {
+        runCatching {
+            appContext.assets.open(READER_CSS_ASSET_PATH)
+                .bufferedReader(Charsets.UTF_8)
+                .use { it.readText() }
+        }.getOrNull()
+    }
 
     private val backgroundMessageDelegate = object : WebExtension.MessageDelegate {
         override fun onMessage(
@@ -281,6 +292,8 @@ class ReaderModeController(
             article = article,
             palette = readThemePalette(),
             customCss = customCssProvider?.invoke(),
+            appearance = appearanceProvider(),
+            baseStylesheet = readerCssText,
         )
         runOnMain {
             session.session.load(
@@ -394,6 +407,7 @@ class ReaderModeController(
     companion object {
         const val EXTENSION_ID = "corsac-reader@corsac.local"
         const val ASSET_PATH = "extensions/corsac-reader"
+        const val READER_CSS_ASSET_PATH = "extensions/corsac-reader/reader.css"
         const val NATIVE_APP = "corsac-reader"
         const val READER_CSP =
             "default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; " +
@@ -486,6 +500,8 @@ class ReaderModeController(
             article: ReaderArticle,
             palette: ReaderPalette,
             customCss: String? = null,
+            appearance: ReaderAppearance = ReaderAppearance(),
+            baseStylesheet: String? = null,
         ): String {
             val langAttr = if (article.lang.isNotBlank()) {
                 " lang=\"${escapeHtml(article.lang)}\""
@@ -508,7 +524,11 @@ class ReaderModeController(
                 ""
             }
             val sanitizedBody = sanitizeArticleHtml(article.contentHtml)
-            val baseCss = """
+            val clampedFontSize = appearance.fontSizePx.coerceIn(
+                CorsacPreferences.MIN_READER_FONT_SIZE_PX,
+                CorsacPreferences.MAX_READER_FONT_SIZE_PX,
+            )
+            val fallbackCss = """
                 :root {
                     --reader-bg: ${palette.background};
                     --reader-surface: ${palette.surface};
@@ -524,14 +544,14 @@ class ReaderModeController(
                     background: var(--reader-bg);
                     color: var(--reader-text);
                     font-family: sans-serif;
-                    font-size: 17px;
-                    line-height: 1.62;
+                    font-size: var(--reader-font-size, 18px);
+                    line-height: 1.65;
                     -webkit-text-size-adjust: 100%;
                 }
                 .corsac-reader-main {
                     max-width: 720px;
                     margin: 0 auto;
-                    padding: 20px 18px 48px;
+                    padding: 20px 18px 56px;
                 }
                 .corsac-reader-header {
                     border-bottom: 1px solid var(--reader-divider);
@@ -546,14 +566,14 @@ class ReaderModeController(
                 }
                 .corsac-reader-meta {
                     margin: 0;
-                    font-size: 0.88em;
+                    font-size: 0.85em;
                     color: var(--reader-muted);
                 }
                 a { color: var(--reader-accent); text-decoration: underline; }
                 img, video { max-width: 100%; height: auto; display: block; margin: 14px 0; }
                 blockquote {
                     margin: 16px 0;
-                    padding: 8px 14px;
+                    padding: 10px 14px;
                     border-left: 3px solid var(--reader-accent);
                     background: var(--reader-surface);
                 }
@@ -564,10 +584,13 @@ class ReaderModeController(
                 pre { padding: 12px; overflow-x: auto; border: 1px solid var(--reader-divider); }
                 table { width: 100%; border-collapse: collapse; margin: 16px 0; }
                 th, td { border: 1px solid var(--reader-divider); padding: 6px 8px; text-align: left; }
-                hr { border: 0; border-top: 1px solid var(--reader-divider); margin: 20px 0; }
+                hr { border: 0; border-top: 1px solid var(--reader-divider); margin: 22px 0; }
             """.trimIndent()
+            val resolvedCss = baseStylesheet?.takeIf { it.isNotBlank() } ?: fallbackCss
+            val sizeOverrideCss = ":root { --reader-font-size: ${clampedFontSize}px; }"
             val extraCss = customCss?.takeIf { it.isNotBlank() }.orEmpty()
-            return buildString(sanitizedBody.length + baseCss.length + extraCss.length + 512) {
+            val bodyClass = "${appearance.theme.cssClass} ${appearance.font.cssClass}"
+            return buildString(sanitizedBody.length + resolvedCss.length + extraCss.length + 512) {
                 append("<!DOCTYPE html>")
                 append("<html").append(langAttr).append(dirAttr).append(">")
                 append("<head>")
@@ -577,13 +600,14 @@ class ReaderModeController(
                 append(READER_CSP)
                 append("\">")
                 append("<title>").append(titleText).append("</title>")
-                append("<style>").append(baseCss)
+                append("<style>").append(resolvedCss)
+                append('\n').append(sizeOverrideCss)
                 if (extraCss.isNotEmpty()) {
                     append('\n').append(extraCss)
                 }
                 append("</style>")
                 append("</head>")
-                append("<body><main class=\"corsac-reader-main\">")
+                append("<body class=\"").append(bodyClass).append("\"><main class=\"corsac-reader-main\">")
                 append("<header class=\"corsac-reader-header\">")
                 append("<h1 class=\"corsac-reader-title\">").append(titleText).append("</h1>")
                 append(metaHtml)
