@@ -89,6 +89,18 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_PULL_TO_REFRESH, value).apply()
         }
 
+    var searchSuggestionsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SEARCH_SUGGESTIONS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SEARCH_SUGGESTIONS, value).apply()
+        }
+
+    var privateSearchSuggestionsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SEARCH_SUGGESTIONS_PRIVATE, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SEARCH_SUGGESTIONS_PRIVATE, value).apply()
+        }
+
     var readerTheme: ReaderTheme
         get() = ReaderTheme.fromPrefValue(prefs.getString(KEY_READER_THEME, ReaderTheme.LIGHT.prefValue))
         set(value) {
@@ -138,6 +150,8 @@ class CorsacPreferences(context: Context) {
         const val KEY_TOOLBAR_POSITION = "pref_toolbar_position"
         const val KEY_HIDE_TOOLBAR_ON_SCROLL = "pref_hide_toolbar_on_scroll"
         const val KEY_PULL_TO_REFRESH = "pref_pull_to_refresh"
+        const val KEY_SEARCH_SUGGESTIONS = "pref_search_suggestions"
+        const val KEY_SEARCH_SUGGESTIONS_PRIVATE = "pref_search_suggestions_private"
         const val DEFAULT_HOMEPAGE_URL = "about:home"
         const val TOOLBAR_POSITION_TOP = "top"
         const val TOOLBAR_POSITION_BOTTOM = "bottom"

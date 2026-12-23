@@ -10,6 +10,7 @@
         app:title="@string/settings_appearance_title" />
 
     <Preference
+        app:fragment="io.github.word_sys.corsac.ui.settings.SearchSettingsFragment"
         app:iconSpaceReserved="false"
         app:key="pref_screen_search"
         app:summary="@string/settings_search_summary"

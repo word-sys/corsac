@@ -439,6 +439,8 @@ class BrowserActivity :
                 searchEngineProvider = { searchEngineStore.getActiveEngine() },
                 searchSuggestionClient = searchSuggestionClient,
                 isPrivateProvider = { app.tabManager.tabStore.activeTab()?.isPrivate == true },
+                suggestionsEnabledProvider = { app.preferences.searchSuggestionsEnabled },
+                privateSuggestionsEnabledProvider = { app.preferences.privateSearchSuggestionsEnabled },
             ),
         )
         applyAppearancePreferences()

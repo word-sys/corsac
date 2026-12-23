@@ -303,4 +303,31 @@
     <string name="pref_web_color_scheme_title">Website color scheme</string>
     <string name="pref_pull_to_refresh_title">Pull to refresh</string>
     <string name="pref_pull_to_refresh_summary">Swipe down at the top of a page to reload</string>
+    <string name="settings_group_search_engine">Search engine</string>
+    <string name="settings_group_search_suggestions">Search suggestions</string>
+    <string name="pref_default_search_engine_title">Default search engine</string>
+    <string name="pref_add_search_engine_title">Add search engine</string>
+    <string name="pref_add_search_engine_summary" formatted="false">Add a custom search URL using %s for the query</string>
+    <string name="pref_search_suggestions_title">Show search suggestions</string>
+    <string name="pref_search_suggestions_summary">Fetch query suggestions from your default search engine</string>
+    <string name="pref_search_suggestions_private_title">Show in private browsing</string>
+    <string name="pref_search_suggestions_private_summary">Allow search suggestions while browsing in private tabs</string>
+    <string name="pref_custom_engines_title">Custom search engines</string>
+    <string name="pref_custom_engine_tap_to_delete">Tap to remove</string>
+    <string name="custom_engine_dialog_title">Add search engine</string>
+    <string name="custom_engine_name_label">Name</string>
+    <string name="custom_engine_name_hint">e.g. Kagi</string>
+    <string name="custom_engine_url_label" formatted="false">Search URL (use %s for query)</string>
+    <string name="custom_engine_url_hint" formatted="false">https://example.com/search?q=%s</string>
+    <string name="custom_engine_suggest_label" formatted="false">Suggestion URL (optional, use %s)</string>
+    <string name="custom_engine_suggest_hint" formatted="false">https://example.com/suggest?q=%s</string>
+    <string name="custom_engine_action_add">Add</string>
+    <string name="custom_engine_error_name">Enter a search engine name</string>
+    <string name="custom_engine_error_search_url" formatted="false">Enter a valid http(s) URL containing %s</string>
+    <string name="custom_engine_error_suggest_url" formatted="false">Suggestion URL must be a valid http(s) URL containing %s</string>
+    <string name="custom_engine_added">Added %1$s</string>
+    <string name="custom_engine_delete_title">Remove search engine?</string>
+    <string name="custom_engine_delete_message">Remove \"%1$s\" from your search engines?</string>
+    <string name="custom_engine_delete_action">Remove</string>
+    <string name="custom_engine_deleted">Removed %1$s</string>
 </resources>

@@ -64,6 +64,7 @@ class AwesomeScreenController(
         val searchSuggestionClient: SearchSuggestionClient,
         val isPrivateProvider: () -> Boolean,
         val suggestionsEnabledProvider: () -> Boolean = { true },
+        val privateSuggestionsEnabledProvider: () -> Boolean = { false },
         val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
         val mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     )
@@ -252,6 +253,7 @@ class AwesomeScreenController(
             val isPrivate = sources.isPrivateProvider()
             val engine = sources.searchEngineProvider()
             val suggestionsEnabled = sources.suggestionsEnabledProvider()
+            val allowInPrivate = sources.privateSuggestionsEnabledProvider()
             val tabsSnapshot = sources.tabStore.snapshot()
             val openTabsLabel = context.getString(R.string.awesome_section_open_tabs)
             val bookmarksLabel = context.getString(R.string.awesome_tab_bookmarks)
@@ -290,6 +292,7 @@ class AwesomeScreenController(
                             engine = engine,
                             enabled = suggestionsEnabled,
                             isPrivate = isPrivate,
+                            allowInPrivate = allowInPrivate,
                             ioDispatcher = sources.ioDispatcher,
                         )
                     }.getOrDefault(emptyList())
