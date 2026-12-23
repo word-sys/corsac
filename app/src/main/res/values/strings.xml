@@ -86,6 +86,8 @@
     <string name="security_cert_protocol">Protocol: %1$s</string>
     <string name="security_tracking_protection">Tracking protection</string>
     <string name="security_clear_site_data">Clear cookies &amp; site data</string>
+    <string name="security_permissions_header">Site permissions</string>
+    <string name="security_permission_reset_short">Reset</string>
     <string name="security_site_data_cleared">Cleared cookies and site data for %1$s</string>
     <string name="action_close">Close</string>
     <string name="cd_clear_input">Clear address bar</string>

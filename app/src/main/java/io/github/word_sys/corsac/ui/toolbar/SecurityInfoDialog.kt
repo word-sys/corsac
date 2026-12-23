@@ -9,10 +9,20 @@ import android.view.View
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
+import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogSecurityInfoBinding
+import io.github.word_sys.corsac.databinding.ItemSecurityPermissionBinding
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.storage.SitePermissionRepository
+import io.github.word_sys.corsac.storage.SitePermissionType
+import io.github.word_sys.corsac.ui.settings.SitePermissionsSettingsFragment
 import java.util.Locale
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
 
 object SecurityInfoDialog {
@@ -31,10 +41,14 @@ object SecurityInfoDialog {
         trackingProtectionEnabled: Boolean,
         onToggleTrackingProtection: (Boolean) -> Unit,
         onClearSiteData: (String) -> Unit,
-    ) {
-        if (activity.isFinishing || activity.isDestroyed) return
+        permissionRepository: SitePermissionRepository? =
+            (activity.applicationContext as? CorsacApplication)?.sitePermissionRepository,
+        mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    ): AlertDialog? {
+        if (activity.isFinishing || activity.isDestroyed) return null
 
-        val binding = DialogSecurityInfoBinding.inflate(LayoutInflater.from(activity))
+        val inflater = LayoutInflater.from(activity)
+        val binding = DialogSecurityInfoBinding.inflate(inflater)
         val uri = Uri.parse(state.url)
         val scheme = uri.scheme?.lowercase(Locale.ROOT)
         val isLocal = scheme == null || scheme in LOCAL_SCHEMES
@@ -112,7 +126,92 @@ object SecurityInfoDialog {
             onClearSiteData(host)
         }
 
+        val normalizedOrigin = if (hasWebHost && !state.isPrivate && permissionRepository != null) {
+            SitePermissionRepository.normalizeOrigin(state.url)
+        } else {
+            null
+        }
+        if (normalizedOrigin != null && permissionRepository != null) {
+            val job = SupervisorJob()
+            val scope = CoroutineScope(mainDispatcher + job)
+            dialog.setOnDismissListener { job.cancel() }
+
+            suspend fun reloadPermissionsNow() {
+                val overrides = runCatching {
+                    permissionRepository.listForOrigin(normalizedOrigin)
+                }.getOrDefault(emptyList())
+                if (activity.isFinishing || activity.isDestroyed) return
+                binding.securityPermissionsList.removeAllViews()
+                if (overrides.isEmpty()) {
+                    binding.securityPermissionsSection.visibility = View.GONE
+                    return
+                }
+                binding.securityPermissionsSection.visibility = View.VISIBLE
+                overrides.forEach { entity ->
+                    val rowBinding = ItemSecurityPermissionBinding.inflate(
+                        inflater,
+                        binding.securityPermissionsList,
+                        false,
+                    )
+                    val type = SitePermissionType.fromDbKey(entity.permissionType)
+                    rowBinding.securityPermName.text = if (type != null) {
+                        activity.getString(SitePermissionsSettingsFragment.permissionTitleRes(type))
+                    } else {
+                        entity.permissionType
+                    }
+                    val stateColor = ContextCompat.getColor(
+                        activity,
+                        if (entity.allowed) {
+                            R.color.chrome_security_secure
+                        } else {
+                            R.color.chrome_security_insecure
+                        },
+                    )
+                    rowBinding.securityPermState.setText(
+                        if (entity.allowed) {
+                            R.string.site_perm_state_allowed
+                        } else {
+                            R.string.site_perm_state_blocked
+                        },
+                    )
+                    rowBinding.securityPermState.setTextColor(stateColor)
+                    rowBinding.securityPermToggle.setText(
+                        if (entity.allowed) {
+                            R.string.site_perm_action_block
+                        } else {
+                            R.string.site_perm_action_allow
+                        },
+                    )
+                    rowBinding.securityPermToggle.setOnClickListener {
+                        scope.launch {
+                            permissionRepository.setPermission(
+                                normalizedOrigin,
+                                entity.permissionType,
+                                !entity.allowed,
+                            )
+                            reloadPermissionsNow()
+                        }
+                    }
+                    rowBinding.securityPermReset.setOnClickListener {
+                        scope.launch {
+                            permissionRepository.deletePermission(
+                                normalizedOrigin,
+                                entity.permissionType,
+                            )
+                            reloadPermissionsNow()
+                        }
+                    }
+                    binding.securityPermissionsList.addView(rowBinding.root)
+                }
+            }
+
+            scope.launch { reloadPermissionsNow() }
+        } else {
+            binding.securityPermissionsSection.visibility = View.GONE
+        }
+
         dialog.show()
+        return dialog
     }
 
     private fun extractCommonName(dn: String): String {
