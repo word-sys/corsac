@@ -2,6 +2,7 @@
 package io.github.word_sys.corsac.ui.extensions
 
 import android.content.res.ColorStateList
+import android.graphics.Bitmap
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -68,7 +69,13 @@ class ExtensionActionsAdapter(
             oldItem.badgeBackgroundColor == newItem.badgeBackgroundColor &&
             oldItem.badgeTextColor == newItem.badgeTextColor &&
             oldItem.enabled == newItem.enabled &&
-            oldItem.iconBitmap === newItem.iconBitmap
+            bitmapsEqual(oldItem.iconBitmap, newItem.iconBitmap)
+
+        private fun bitmapsEqual(first: Bitmap?, second: Bitmap?): Boolean {
+            if (first === second) return true
+            if (first == null || second == null) return false
+            return first.sameAs(second)
+        }
     }
 
     companion object {
