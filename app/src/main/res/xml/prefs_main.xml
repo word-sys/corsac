@@ -31,6 +31,7 @@
         app:title="@string/settings_advanced_title" />
 
     <Preference
+        app:fragment="io.github.word_sys.corsac.ui.settings.AboutSettingsFragment"
         app:iconSpaceReserved="false"
         app:key="pref_screen_about"
         app:summary="@string/settings_about_summary"

@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<androidx.preference.PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:title="@string/settings_group_about_build">
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_about_version"
+            app:persistent="false"
+            app:selectable="false"
+            app:title="@string/pref_about_version_title" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_about_engine"
+            app:persistent="false"
+            app:selectable="false"
+            app:title="@string/pref_about_engine_title" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_about_abi"
+            app:persistent="false"
+            app:selectable="false"
+            app:title="@string/pref_about_abi_title" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:title="@string/settings_group_about_legal">
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_about_license"
+            app:persistent="false"
+            app:selectable="false"
+            app:summary="@string/pref_about_license_summary"
+            app:title="@string/pref_about_license_title" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_about_source_repo"
+            app:persistent="false"
+            app:summary="@string/pref_about_source_repo_summary"
+            app:title="@string/pref_about_source_repo_title" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_about_gecko_license"
+            app:persistent="false"
+            app:summary="@string/pref_about_gecko_license_summary"
+            app:title="@string/pref_about_gecko_license_title" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_about_third_party"
+            app:persistent="false"
+            app:summary="@string/pref_about_third_party_summary"
+            app:title="@string/pref_about_third_party_title" />
+
+    </PreferenceCategory>
+
+</androidx.preference.PreferenceScreen>

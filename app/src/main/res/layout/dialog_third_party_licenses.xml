@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@color/chrome_surface_elevated">
+
+    <TextView
+        android:id="@+id/third_party_notices_text"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:fontFamily="monospace"
+        android:padding="@dimen/spacing_lg"
+        android:textColor="@color/chrome_text_primary"
+        android:textIsSelectable="true"
+        android:textSize="12sp" />
+</ScrollView>

@@ -5,6 +5,32 @@ plugins {
     alias(libs.plugins.ksp)
 }
 
+fun readUpstreamEnv(): Map<String, String> {
+    val envFile = rootProject.file("upstream.env")
+    if (!envFile.exists()) return emptyMap()
+    return envFile.readLines(Charsets.UTF_8)
+        .map { it.trim() }
+        .filter { it.isNotEmpty() && !it.startsWith("#") && it.contains("=") }
+        .associate { line ->
+            val idx = line.indexOf('=')
+            line.substring(0, idx).trim() to line.substring(idx + 1).trim()
+        }
+}
+
+fun escapeBuildConfigString(value: String): String =
+    value.replace("\\", "\\\\").replace("\"", "\\\"")
+
+val upstreamEnv = readUpstreamEnv()
+val esrCommit = upstreamEnv["ESR_COMMIT"].orEmpty().ifBlank { "unknown" }
+val esrTag = upstreamEnv["ESR_TAG"].orEmpty().ifBlank { "unknown" }
+val targetAbi = upstreamEnv["TARGET_ABI"].orEmpty().ifBlank { "armeabi-v7a" }
+val generatedNoticesDir = layout.buildDirectory.dir("generated/assets/thirdPartyNotices")
+
+val syncThirdPartyNotices = tasks.register<Copy>("syncThirdPartyNotices") {
+    from(rootProject.file("docs/THIRD_PARTY_NOTICES.md"))
+    into(generatedNoticesDir)
+}
+
 android {
     namespace = "io.github.word_sys.corsac"
     compileSdk = 35
@@ -15,6 +41,10 @@ android {
         targetSdk = 34
         versionCode = 1
         versionName = "0.1.0-esr153"
+
+        buildConfigField("String", "ESR_COMMIT", "\"${escapeBuildConfigString(esrCommit)}\"")
+        buildConfigField("String", "ESR_TAG", "\"${escapeBuildConfigString(esrTag)}\"")
+        buildConfigField("String", "TARGET_ABI", "\"${escapeBuildConfigString(targetAbi)}\"")
 
         ndk {
             abiFilters += "armeabi-v7a"
@@ -57,6 +87,20 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    sourceSets.getByName("main").assets.srcDir(generatedNoticesDir)
+}
+
+tasks.named("preBuild") {
+    dependsOn(syncThirdPartyNotices)
+}
+
+tasks.matching {
+    it.name.startsWith("merge") && it.name.endsWith("Assets") ||
+        it.name.startsWith("generate") && it.name.endsWith("Assets") ||
+        it.name.startsWith("package") && it.name.contains("UnitTest")
+}.configureEach {
+    dependsOn(syncThirdPartyNotices)
 }
 
 dependencies {

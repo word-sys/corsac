@@ -401,4 +401,18 @@
     <string name="about_config_warning_title">Open about:config?</string>
     <string name="about_config_warning_message">Changing advanced engine preferences can affect browser stability and security. Proceed with caution.</string>
     <string name="about_config_warning_proceed">Continue</string>
+    <string name="settings_group_about_build">Build information</string>
+    <string name="settings_group_about_legal">License &amp; source</string>
+    <string name="pref_about_version_title">App version</string>
+    <string name="pref_about_engine_title">Engine revision</string>
+    <string name="pref_about_abi_title">Target ABI</string>
+    <string name="pref_about_license_title">License</string>
+    <string name="pref_about_license_summary">MPL-2.0 (Open-source copyleft license)</string>
+    <string name="pref_about_source_repo_title">Source code repository</string>
+    <string name="pref_about_source_repo_summary">https://github.com/word-sys/corsac</string>
+    <string name="pref_about_gecko_license_title">Gecko license (about:license)</string>
+    <string name="pref_about_gecko_license_summary">View engine licensing information in a browser tab</string>
+    <string name="pref_about_third_party_title">Third-party notices</string>
+    <string name="pref_about_third_party_summary">Open-source libraries and component attributions</string>
+    <string name="third_party_notices_unavailable">Third-party notices could not be loaded.</string>
 </resources>
