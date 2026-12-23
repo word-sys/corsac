@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<androidx.preference.PreferenceScreen xmlns:app="http://schemas.android.com/apk/res-auto">
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:key="pref_group_default_permissions"
+        app:title="@string/settings_group_default_permissions">
+
+        <ListPreference
+            app:defaultValue="block"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_notifications"
+            app:title="@string/pref_perm_notifications_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_geolocation"
+            app:title="@string/pref_perm_geolocation_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_perm_hardware_policy_entries"
+            app:entryValues="@array/pref_perm_hardware_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_camera"
+            app:title="@string/pref_perm_camera_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_perm_hardware_policy_entries"
+            app:entryValues="@array/pref_perm_hardware_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_microphone"
+            app:title="@string/pref_perm_microphone_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="block"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_autoplay_audible"
+            app:title="@string/pref_perm_autoplay_audible_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="allow"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_autoplay_inaudible"
+            app:title="@string/pref_perm_autoplay_inaudible_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_persistent_storage"
+            app:title="@string/pref_perm_persistent_storage_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_drm"
+            app:title="@string/pref_perm_drm_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_storage_access"
+            app:title="@string/pref_perm_storage_access_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_local_device"
+            app:title="@string/pref_perm_local_device_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_local_network"
+            app:title="@string/pref_perm_local_network_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="ask"
+            app:entries="@array/pref_perm_policy_entries"
+            app:entryValues="@array/pref_perm_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_perm_xr"
+            app:title="@string/pref_perm_xr_title"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:key="pref_group_saved_permissions"
+        app:title="@string/settings_group_saved_permissions" />
+
+</androidx.preference.PreferenceScreen>

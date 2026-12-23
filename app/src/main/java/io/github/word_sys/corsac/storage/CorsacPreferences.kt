@@ -33,6 +33,47 @@ data class ReaderAppearance(
     val fontSizePx: Int = CorsacPreferences.DEFAULT_READER_FONT_SIZE_PX,
 )
 
+enum class SitePermissionPolicy(val prefValue: String) {
+    ALLOW("allow"),
+    ASK("ask"),
+    BLOCK("block"),
+    ;
+
+    companion object {
+        fun fromPrefValue(
+            value: String?,
+            fallback: SitePermissionPolicy = ASK,
+        ): SitePermissionPolicy =
+            values().firstOrNull { it.prefValue.equals(value, ignoreCase = true) } ?: fallback
+    }
+}
+
+enum class SitePermissionType(
+    val dbKey: String,
+    val prefKey: String,
+    val defaultPolicy: SitePermissionPolicy,
+    val allowSilentGlobalAllow: Boolean,
+) {
+    NOTIFICATIONS("notifications", "pref_perm_notifications", SitePermissionPolicy.BLOCK, true),
+    GEOLOCATION("geolocation", "pref_perm_geolocation", SitePermissionPolicy.ASK, true),
+    CAMERA("camera", "pref_perm_camera", SitePermissionPolicy.ASK, false),
+    MICROPHONE("microphone", "pref_perm_microphone", SitePermissionPolicy.ASK, false),
+    AUTOPLAY_AUDIBLE("autoplay_audible", "pref_perm_autoplay_audible", SitePermissionPolicy.BLOCK, true),
+    AUTOPLAY_INAUDIBLE("autoplay_inaudible", "pref_perm_autoplay_inaudible", SitePermissionPolicy.ALLOW, true),
+    PERSISTENT_STORAGE("persistent_storage", "pref_perm_persistent_storage", SitePermissionPolicy.ASK, true),
+    DRM("drm", "pref_perm_drm", SitePermissionPolicy.ASK, true),
+    STORAGE_ACCESS("storage_access", "pref_perm_storage_access", SitePermissionPolicy.ASK, true),
+    LOCAL_DEVICE("local_device", "pref_perm_local_device", SitePermissionPolicy.ASK, true),
+    LOCAL_NETWORK("local_network", "pref_perm_local_network", SitePermissionPolicy.ASK, true),
+    XR("xr", "pref_perm_xr", SitePermissionPolicy.ASK, true),
+    ;
+
+    companion object {
+        fun fromDbKey(dbKey: String): SitePermissionType? =
+            values().firstOrNull { it.dbKey == dbKey }
+    }
+}
+
 class CorsacPreferences(context: Context) {
     private val prefs = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
 
@@ -175,6 +216,25 @@ class CorsacPreferences(context: Context) {
         }
 
     fun clearOnQuitOptions(): ClearDataOptions = toClearDataOptions(clearOnQuitCategories)
+
+    fun getSitePermissionPolicy(type: SitePermissionType): SitePermissionPolicy {
+        val raw = prefs.getString(type.prefKey, type.defaultPolicy.prefValue)
+        val parsed = SitePermissionPolicy.fromPrefValue(raw, type.defaultPolicy)
+        return if (!type.allowSilentGlobalAllow && parsed == SitePermissionPolicy.ALLOW) {
+            SitePermissionPolicy.ASK
+        } else {
+            parsed
+        }
+    }
+
+    fun setSitePermissionPolicy(type: SitePermissionType, policy: SitePermissionPolicy) {
+        val effective = if (!type.allowSilentGlobalAllow && policy == SitePermissionPolicy.ALLOW) {
+            SitePermissionPolicy.ASK
+        } else {
+            policy
+        }
+        prefs.edit().putString(type.prefKey, effective.prefValue).apply()
+    }
 
     var readerTheme: ReaderTheme
         get() = ReaderTheme.fromPrefValue(prefs.getString(KEY_READER_THEME, ReaderTheme.LIGHT.prefValue))

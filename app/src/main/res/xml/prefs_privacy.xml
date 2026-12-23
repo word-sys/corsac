@@ -53,6 +53,13 @@
             app:summary="@string/pref_dnt_summary"
             app:title="@string/pref_dnt_title" />
 
+        <Preference
+            app:fragment="io.github.word_sys.corsac.ui.settings.SitePermissionsSettingsFragment"
+            app:iconSpaceReserved="false"
+            app:key="pref_screen_site_permissions"
+            app:summary="@string/settings_site_permissions_summary"
+            app:title="@string/settings_site_permissions_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

@@ -77,4 +77,24 @@
         <item>cookies</item>
         <item>cache</item>
     </string-array>
+
+    <string-array name="pref_perm_policy_entries">
+        <item>Ask</item>
+        <item>Block</item>
+        <item>Allow</item>
+    </string-array>
+    <string-array name="pref_perm_policy_values">
+        <item>ask</item>
+        <item>block</item>
+        <item>allow</item>
+    </string-array>
+
+    <string-array name="pref_perm_hardware_policy_entries">
+        <item>Ask</item>
+        <item>Block</item>
+    </string-array>
+    <string-array name="pref_perm_hardware_policy_values">
+        <item>ask</item>
+        <item>block</item>
+    </string-array>
 </resources>
