@@ -70,6 +70,7 @@ import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
+import io.github.word_sys.corsac.util.HomeScreenShortcutHelper
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlClassifier
 import java.util.Locale
@@ -1467,6 +1468,7 @@ class BrowserActivity :
                     override fun onToggleDesktopSite() = toggleDesktopSiteForActiveTab()
                     override fun onToggleReaderMode() = toggleReaderMode()
                     override fun onReaderAppearance() = openReaderAppearanceDialog()
+                    override fun onAddToHomeScreen() = addCurrentPageToHomeScreen()
                     override fun onQuit() = finish()
                 },
                 extensionActions = extActions,
@@ -1643,6 +1645,23 @@ class BrowserActivity :
         activeSession?.let { session ->
             CorsacApplication.from(this).readerModeController.rerenderActiveReader(session)
         }
+    }
+
+    private fun addCurrentPageToHomeScreen() {
+        val state = currentTabState()
+        HomeScreenShortcutHelper.showAddDialog(
+            activity = this,
+            title = state.title,
+            url = state.url,
+            isPrivate = state.isPrivate,
+            faviconCache = CorsacApplication.from(this).faviconCache,
+            scope = lifecycleScope,
+            onFeedback = { message ->
+                if (!isDestroyed) {
+                    showSnackbar(message)
+                }
+            },
+        )
     }
 
     private fun shareCurrentUrl() {
