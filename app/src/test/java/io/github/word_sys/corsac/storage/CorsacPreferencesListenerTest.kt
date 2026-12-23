@@ -1,0 +1,142 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.storage
+
+import android.app.Application
+import android.content.Context
+import androidx.preference.PreferenceManager
+import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import io.github.word_sys.corsac.ui.settings.ColorSchemeMode
+import io.github.word_sys.corsac.ui.settings.ThemeController
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [23], application = Application::class)
+class CorsacPreferencesListenerTest {
+    private lateinit var context: Context
+    private lateinit var prefs: CorsacPreferences
+
+    @Before
+    fun setUp() {
+        context = RuntimeEnvironment.getApplication()
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        prefs = CorsacPreferences(context)
+    }
+
+    @After
+    fun tearDown() {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+    }
+
+    @Test
+    fun registerAndUnregisterControlDelivery() {
+        val seen = mutableListOf<String>()
+        val listener = CorsacPreferences.ChangeListener { seen.add(it) }
+
+        prefs.registerListener(listener)
+        prefs.toolbarPositionValue = CorsacPreferences.TOOLBAR_POSITION_BOTTOM
+        prefs.hideToolbarOnScroll = false
+        assertEquals(
+            listOf(
+                CorsacPreferences.KEY_TOOLBAR_POSITION,
+                CorsacPreferences.KEY_HIDE_TOOLBAR_ON_SCROLL,
+            ),
+            seen,
+        )
+
+        prefs.unregisterListener(listener)
+        prefs.pullToRefreshEnabled = false
+        assertEquals(2, seen.size)
+    }
+
+    @Test
+    fun runtimeManagerDispatchesLiveUpdatesForAllRuntimeKeys() {
+        val manager = GeckoRuntimeManager(context)
+        val updates = mutableListOf<GeckoRuntimeManager.RuntimeSettingUpdate>()
+        manager.onApplyRuntimeUpdate = { updates.add(it) }
+        manager.attachPreferences(prefs)
+
+        prefs.trackingProtectionLevel = CorsacPreferences.TRACKING_STRICT
+        assertEquals(ContentBlocking.EtpLevel.STRICT, updates.last().etpLevel)
+        assertEquals(ContentBlocking.AntiTracking.STRICT, updates.last().contentBlockingAntiTracking)
+
+        prefs.cookiePolicy = CorsacPreferences.COOKIE_BLOCK_ALL
+        assertEquals(ContentBlocking.CookieBehavior.ACCEPT_NONE, updates.last().cookieBehavior)
+        assertEquals(ContentBlocking.CookieBehavior.ACCEPT_NONE, updates.last().cookieBehaviorPrivateMode)
+
+        prefs.httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_ALWAYS
+        assertEquals(GeckoRuntimeSettings.HTTPS_ONLY, updates.last().allowInsecureConnections)
+
+        prefs.globalPrivacyControlEnabled = false
+        assertEquals(false, updates.last().globalPrivacyControl)
+
+        ThemeController.setWebColorScheme(context, ColorSchemeMode.DARK)
+        assertEquals(GeckoRuntimeSettings.COLOR_SCHEME_DARK, updates.last().preferredColorScheme)
+
+        // While automaticFontSizing is true, fontSizePercent must not push fontSizeFactor.
+        val countBeforeAutoFont = updates.size
+        prefs.fontSizePercent = 140
+        assertEquals(countBeforeAutoFont, updates.size)
+
+        prefs.automaticFontSizing = false
+        assertEquals(false, updates.last().automaticFontSizeAdjustment)
+        assertEquals(1.4f, updates.last().fontSizeFactor!!, 0.001f)
+
+        prefs.fontSizePercent = 125
+        assertNull(updates.last().automaticFontSizeAdjustment)
+        assertEquals(1.25f, updates.last().fontSizeFactor!!, 0.001f)
+
+        prefs.remoteDebuggingEnabled = true
+        assertEquals(true, updates.last().remoteDebuggingEnabled)
+
+        manager.detachPreferences()
+        val countAfterDetach = updates.size
+        prefs.remoteDebuggingEnabled = false
+        assertEquals(countAfterDetach, updates.size)
+    }
+
+    @Test
+    fun browserChromeKeysNotifyUiListenerWithoutRuntimeUpdate() {
+        val manager = GeckoRuntimeManager(context)
+        val updates = mutableListOf<GeckoRuntimeManager.RuntimeSettingUpdate>()
+        manager.onApplyRuntimeUpdate = { updates.add(it) }
+        manager.attachPreferences(prefs)
+
+        val chromeKeys = mutableListOf<String>()
+        val uiListener = CorsacPreferences.ChangeListener { key ->
+            if (key in CorsacPreferences.BROWSER_CHROME_KEYS) {
+                chromeKeys.add(key)
+            }
+        }
+        prefs.registerListener(uiListener)
+
+        prefs.toolbarPositionValue = CorsacPreferences.TOOLBAR_POSITION_BOTTOM
+        prefs.hideToolbarOnScroll = false
+        prefs.pullToRefreshEnabled = false
+
+        assertTrue(updates.isEmpty())
+        assertEquals(
+            listOf(
+                CorsacPreferences.KEY_TOOLBAR_POSITION,
+                CorsacPreferences.KEY_HIDE_TOOLBAR_ON_SCROLL,
+                CorsacPreferences.KEY_PULL_TO_REFRESH,
+            ),
+            chromeKeys,
+        )
+        assertFalse(CorsacPreferences.KEY_TOOLBAR_POSITION in CorsacPreferences.RUNTIME_SETTING_KEYS)
+
+        prefs.unregisterListener(uiListener)
+        manager.detachPreferences()
+    }
+}

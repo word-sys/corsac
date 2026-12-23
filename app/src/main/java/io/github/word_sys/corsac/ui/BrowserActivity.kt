@@ -39,6 +39,7 @@ import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.extensions.CorsacActionDelegate
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.SearchEngineStore
 import io.github.word_sys.corsac.storage.ReaderAppearance
 import io.github.word_sys.corsac.storage.TopSite
@@ -156,6 +157,16 @@ class BrowserActivity :
     private val tabStoreListener = TabStore.Listener { snapshot ->
         runOnUiThread {
             handleTabStoreSnapshot(snapshot)
+        }
+    }
+
+    private val preferenceChangeListener = CorsacPreferences.ChangeListener { key ->
+        if (key in CorsacPreferences.BROWSER_CHROME_KEYS) {
+            runOnUiThread {
+                if (!isDestroyed && ::toolbarPositionController.isInitialized) {
+                    applyAppearancePreferences()
+                }
+            }
         }
     }
 
@@ -444,6 +455,7 @@ class BrowserActivity :
             ),
         )
         applyAppearancePreferences()
+        app.preferences.registerListener(preferenceChangeListener)
         applyToolbarPositionFromIntent(intent)
         applyDynamicToolbarFromIntent(intent)
         binding.browserToolbar.onTabsClicked = { openTabTray() }
@@ -746,7 +758,9 @@ class BrowserActivity :
     }
 
     override fun onDestroy() {
-        val extManager = CorsacApplication.from(this).extensionManager
+        val app = CorsacApplication.from(this)
+        app.preferences.unregisterListener(preferenceChangeListener)
+        val extManager = app.extensionManager
         extManager.detachPromptActivity(this)
         extManager.actionDelegate.removeListener(extensionActionsListener)
         extManager.actionDelegate.clearPopupHandler(extensionPopupHandler)

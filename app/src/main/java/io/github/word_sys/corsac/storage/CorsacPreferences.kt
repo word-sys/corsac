@@ -2,7 +2,9 @@
 package io.github.word_sys.corsac.storage
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
+import java.util.concurrent.CopyOnWriteArraySet
 
 enum class ReaderTheme(val prefValue: String, val cssClass: String) {
     LIGHT("light", "theme-light"),
@@ -75,7 +77,42 @@ enum class SitePermissionType(
 }
 
 class CorsacPreferences(context: Context) {
+    fun interface ChangeListener {
+        fun onPreferenceChanged(key: String)
+    }
+
     private val prefs = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
+    private val listeners = CopyOnWriteArraySet<ChangeListener>()
+    private var spListenerRegistered = false
+    private val spListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key != null) {
+            notifyListeners(key)
+        }
+    }
+
+    fun registerListener(listener: ChangeListener) {
+        listeners.add(listener)
+        synchronized(this) {
+            if (!spListenerRegistered) {
+                prefs.registerOnSharedPreferenceChangeListener(spListener)
+                spListenerRegistered = true
+            }
+        }
+    }
+
+    fun unregisterListener(listener: ChangeListener) {
+        listeners.remove(listener)
+        synchronized(this) {
+            if (listeners.isEmpty() && spListenerRegistered) {
+                prefs.unregisterOnSharedPreferenceChangeListener(spListener)
+                spListenerRegistered = false
+            }
+        }
+    }
+
+    private fun notifyListeners(key: String) {
+        listeners.forEach { it.onPreferenceChanged(key) }
+    }
 
     var pinnedExtensionId: String?
         get() = prefs.getString(KEY_PINNED_EXTENSION_ID, null)?.takeIf { it.isNotBlank() }
@@ -334,6 +371,22 @@ class CorsacPreferences(context: Context) {
         const val KEY_FONT_SIZE_PERCENT = "pref_font_size_percent"
         const val KEY_OPEN_LINKS_IN_APPS = "pref_open_links_in_apps"
         const val KEY_REMOTE_DEBUGGING = "pref_remote_debugging"
+        val RUNTIME_SETTING_KEYS: Set<String> = setOf(
+            KEY_TRACKING_PROTECTION,
+            KEY_COOKIE_POLICY,
+            KEY_HTTPS_ONLY_MODE,
+            KEY_GLOBAL_PRIVACY_CONTROL,
+            KEY_SEND_DNT,
+            KEY_WEB_COLOR_SCHEME,
+            KEY_AUTOMATIC_FONT_SIZING,
+            KEY_FONT_SIZE_PERCENT,
+            KEY_REMOTE_DEBUGGING,
+        )
+        val BROWSER_CHROME_KEYS: Set<String> = setOf(
+            KEY_TOOLBAR_POSITION,
+            KEY_HIDE_TOOLBAR_ON_SCROLL,
+            KEY_PULL_TO_REFRESH,
+        )
         const val MIN_FONT_SIZE_PERCENT = 75
         const val MAX_FONT_SIZE_PERCENT = 200
         const val DEFAULT_FONT_SIZE_PERCENT = 100

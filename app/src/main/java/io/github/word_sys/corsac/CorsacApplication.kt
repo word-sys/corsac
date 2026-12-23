@@ -57,6 +57,7 @@ class CorsacApplication : Application() {
 
     val runtimeManager: GeckoRuntimeManager by lazy {
         GeckoRuntimeManager(this).also { manager ->
+            manager.attachPreferences(preferences)
             manager.onRuntimeCreated = { runtime ->
                 extensionManager.ensureInitialized(runtime)
                 readerModeController.ensureInstalled()

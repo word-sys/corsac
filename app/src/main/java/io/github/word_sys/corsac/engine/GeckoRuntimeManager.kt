@@ -11,12 +11,74 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 
 class GeckoRuntimeManager(context: Context) {
+    data class RuntimeSettingUpdate(
+        val remoteDebuggingEnabled: Boolean? = null,
+        val preferredColorScheme: Int? = null,
+        val contentBlockingAntiTracking: Int? = null,
+        val etpLevel: Int? = null,
+        val cookieBehavior: Int? = null,
+        val cookieBehaviorPrivateMode: Int? = null,
+        val allowInsecureConnections: Int? = null,
+        val globalPrivacyControl: Boolean? = null,
+        val automaticFontSizeAdjustment: Boolean? = null,
+        val fontSizeFactor: Float? = null,
+    )
+
     private val appContext = context.applicationContext
+    private var attachedPreferences: CorsacPreferences? = null
+    private var prefListener: CorsacPreferences.ChangeListener? = null
+
+    internal var onApplyRuntimeUpdate: ((RuntimeSettingUpdate) -> Unit)? = null
 
     var onRuntimeCreated: ((GeckoRuntime) -> Unit)? = null
 
     val isInitialized: Boolean
         get() = runtimeInstance != null
+
+    fun attachPreferences(prefs: CorsacPreferences) {
+        detachPreferences()
+        val listener = CorsacPreferences.ChangeListener { key ->
+            handlePreferenceChange(key, prefs)
+        }
+        attachedPreferences = prefs
+        prefListener = listener
+        prefs.registerListener(listener)
+    }
+
+    fun detachPreferences() {
+        val listener = prefListener
+        val prefs = attachedPreferences
+        if (listener != null && prefs != null) {
+            prefs.unregisterListener(listener)
+        }
+        prefListener = null
+        attachedPreferences = null
+    }
+
+    private fun handlePreferenceChange(key: String, prefs: CorsacPreferences) {
+        if (key == CorsacPreferences.KEY_SEND_DNT) {
+            persistDoNotTrackPref(prefs.sendDoNotTrackEnabled)
+            return
+        }
+        val update = computeRuntimeUpdate(key, prefs, appContext) ?: return
+        val override = onApplyRuntimeUpdate
+        if (override != null) {
+            override(update)
+        } else if (isInitialized) {
+            updateSettings(
+                remoteDebuggingEnabled = update.remoteDebuggingEnabled,
+                preferredColorScheme = update.preferredColorScheme,
+                contentBlockingAntiTracking = update.contentBlockingAntiTracking,
+                etpLevel = update.etpLevel,
+                cookieBehavior = update.cookieBehavior,
+                cookieBehaviorPrivateMode = update.cookieBehaviorPrivateMode,
+                allowInsecureConnections = update.allowInsecureConnections,
+                globalPrivacyControl = update.globalPrivacyControl,
+                automaticFontSizeAdjustment = update.automaticFontSizeAdjustment,
+                fontSizeFactor = update.fontSizeFactor,
+            )
+        }
+    }
 
     fun getOrCreate(): GeckoRuntime {
         runtimeInstance?.let { return it }
@@ -161,6 +223,51 @@ class GeckoRuntimeManager(context: Context) {
             CorsacPreferences.HTTPS_ONLY_PRIVATE -> GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE
             CorsacPreferences.HTTPS_ONLY_ALWAYS -> GeckoRuntimeSettings.HTTPS_ONLY
             else -> GeckoRuntimeSettings.ALLOW_ALL
+        }
+
+        fun computeRuntimeUpdate(
+            key: String,
+            prefs: CorsacPreferences,
+            context: Context,
+        ): RuntimeSettingUpdate? = when (key) {
+            CorsacPreferences.KEY_TRACKING_PROTECTION -> {
+                val (etpLevel, antiTracking) = mapTrackingProtection(prefs.trackingProtectionLevel)
+                RuntimeSettingUpdate(
+                    contentBlockingAntiTracking = antiTracking,
+                    etpLevel = etpLevel,
+                )
+            }
+            CorsacPreferences.KEY_COOKIE_POLICY -> {
+                val behavior = mapCookieBehavior(prefs.cookiePolicy)
+                RuntimeSettingUpdate(
+                    cookieBehavior = behavior,
+                    cookieBehaviorPrivateMode = behavior,
+                )
+            }
+            CorsacPreferences.KEY_HTTPS_ONLY_MODE -> RuntimeSettingUpdate(
+                allowInsecureConnections = mapHttpsOnlyMode(prefs.httpsOnlyMode),
+            )
+            CorsacPreferences.KEY_GLOBAL_PRIVACY_CONTROL -> RuntimeSettingUpdate(
+                globalPrivacyControl = prefs.globalPrivacyControlEnabled,
+            )
+            CorsacPreferences.KEY_WEB_COLOR_SCHEME -> RuntimeSettingUpdate(
+                preferredColorScheme = ThemeController.resolveGeckoColorScheme(context),
+            )
+            CorsacPreferences.KEY_AUTOMATIC_FONT_SIZING -> RuntimeSettingUpdate(
+                automaticFontSizeAdjustment = prefs.automaticFontSizing,
+                fontSizeFactor = if (prefs.automaticFontSizing) null else prefs.fontSizeFactor,
+            )
+            CorsacPreferences.KEY_FONT_SIZE_PERCENT -> {
+                if (prefs.automaticFontSizing) {
+                    null
+                } else {
+                    RuntimeSettingUpdate(fontSizeFactor = prefs.fontSizeFactor)
+                }
+            }
+            CorsacPreferences.KEY_REMOTE_DEBUGGING -> RuntimeSettingUpdate(
+                remoteDebuggingEnabled = prefs.remoteDebuggingEnabled,
+            )
+            else -> null
         }
 
         private val lock = Any()
