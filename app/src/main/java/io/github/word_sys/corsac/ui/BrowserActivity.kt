@@ -48,6 +48,7 @@ import io.github.word_sys.corsac.tabs.PrivateBrowsingNotification
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
+import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.ui.awesome.AwesomeAdapter
 import io.github.word_sys.corsac.ui.awesome.AwesomeScreenController
 import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
@@ -313,6 +314,7 @@ class BrowserActivity :
             searchTemplateProvider = { searchEngineStore.getActiveEngine().searchUrlTemplate },
             onNavigate = { url -> loadUrlInActiveTab(url) },
             onVisibilityChanged = { updateToolbarLock() },
+            toolbarPositionProvider = { toolbarPositionController.position },
         )
         topSitesAdapter = TopSitesAdapter(
             onSiteClick = { site ->
@@ -402,6 +404,7 @@ class BrowserActivity :
             ),
         )
         applyToolbarPositionFromIntent(intent)
+        applyDynamicToolbarFromIntent(intent)
         binding.browserToolbar.onTabsClicked = { openTabTray() }
         binding.browserToolbar.onPinnedExtensionClicked = {
             pinnedExtensionAction?.takeIf { it.enabled }?.rawAction?.click()
@@ -513,6 +516,9 @@ class BrowserActivity :
 
     override fun onStop() {
         isActivityStarted = false
+        awesomeScreenController.cancelAnimations()
+        CorsacMotion.cancelAndReset(binding.homeView)
+        crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         activeSession?.setActive(false)
         if (::tabManager.isInitialized) {
             tabManager.persistAsync()
@@ -547,11 +553,12 @@ class BrowserActivity :
             overflowMenu.dismiss()
         }
         if (awesomeScreenController.isShowing) {
-            awesomeScreenController.dismiss()
+            awesomeScreenController.dismiss(animate = false)
         }
         (supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) as? TabTrayFragment)
             ?.dismissAllowingStateLoss()
         applyToolbarPositionFromIntent(intent)
+        applyDynamicToolbarFromIntent(intent)
         if (intent.action == PrivateBrowsingNotification.ACTION_CLOSE_PRIVATE_TABS) {
             tabManager.closePrivateTabsImmediately()
             if (tabManager.tabStore.activeTab() == null) {
@@ -690,6 +697,9 @@ class BrowserActivity :
             tabManager.tabStore.removeListener(tabStoreListener)
         }
         searchSuggestionClient.shutdown()
+        awesomeScreenController.cancelAnimations()
+        CorsacMotion.cancelAndReset(binding.homeView)
+        crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         overflowMenu.dismiss()
         pendingDownloadCancel?.invoke()
         pendingDownloadCancel = null
@@ -766,8 +776,7 @@ class BrowserActivity :
         val updatedTab = tabManager.tabStore.getTab(tab.id) ?: tab.copy(url = url)
         val current = activeSession
         if (current != null && current.tabId == updatedTab.id) {
-            isHomeVisible = false
-            binding.homeView.visibility = View.GONE
+            setHomeVisible(false, animate = true)
             binding.swipeRefresh.isEnabled = !fullscreenManager.isFullscreen
             updateToolbarLock()
             current.loadUrl(url)
@@ -789,11 +798,11 @@ class BrowserActivity :
         hideCrashBanner()
         currentScrollY = 0
         dynamicToolbarController.onPageNavigation()
+        val wasHomeVisible = isHomeVisible
         activeTabId = tab.id
         wasActiveSessionLoading = false
-        isHomeVisible = true
         binding.homeView.render(isPrivate = tab.isPrivate, topSites = topSitesStore.getAll())
-        binding.homeView.visibility = View.VISIBLE
+        setHomeVisible(true, animate = !wasHomeVisible && activeTabId != null)
         binding.swipeRefresh.isEnabled = false
         binding.swipeRefresh.isRefreshing = false
         updateToolbarLock()
@@ -819,12 +828,12 @@ class BrowserActivity :
             CorsacApplication.from(this).extensionManager.setActiveTabSession(null)
             hideCrashBanner()
             currentScrollY = 0
-            dynamicToolbarController.onPageNavigation()
+            dynamicToolbarController.onPageNavigation(animate = false)
+            val hadTab = activeTabId != null
             activeTabId = tab.id
             wasActiveSessionLoading = false
-            isHomeVisible = true
             binding.homeView.render(isPrivate = tab.isPrivate, topSites = topSitesStore.getAll())
-            binding.homeView.visibility = View.VISIBLE
+            setHomeVisible(true, animate = hadTab && !isHomeVisible)
             binding.swipeRefresh.isEnabled = false
             binding.swipeRefresh.isRefreshing = false
             updateToolbarLock()
@@ -841,8 +850,7 @@ class BrowserActivity :
             current.tabId == tab.id &&
             binding.geckoView.session === current.session
         ) {
-            isHomeVisible = false
-            binding.homeView.visibility = View.GONE
+            setHomeVisible(false, animate = isHomeVisible)
             binding.swipeRefresh.isEnabled = !fullscreenManager.isFullscreen
             updateToolbarLock()
             activeTabId = tab.id
@@ -859,9 +867,8 @@ class BrowserActivity :
         }
         hideCrashBanner()
         currentScrollY = 0
-        dynamicToolbarController.onPageNavigation()
-        isHomeVisible = false
-        binding.homeView.visibility = View.GONE
+        dynamicToolbarController.onPageNavigation(animate = false)
+        setHomeVisible(false, animate = isHomeVisible)
         binding.swipeRefresh.isEnabled = !fullscreenManager.isFullscreen
         updateToolbarLock()
         val nextSession = tabManager.getOrCreateSession(tab)
@@ -1130,11 +1137,44 @@ class BrowserActivity :
             }
         }
         banner.crashBannerMessage.setText(messageRes)
-        banner.root.visibility = View.VISIBLE
+        CorsacMotion.showOverlay(
+            view = banner.root,
+            edge = CorsacMotion.EdgeDirection.TOP,
+            travelDp = 12f,
+            durationMs = CorsacMotion.NORMAL_MS,
+        )
     }
 
     private fun hideCrashBanner() {
-        crashBannerBinding?.root?.visibility = View.GONE
+        crashBannerBinding?.root?.let { root ->
+            if (root.visibility == View.VISIBLE) {
+                CorsacMotion.hideOverlay(
+                    view = root,
+                    edge = CorsacMotion.EdgeDirection.TOP,
+                    travelDp = 12f,
+                    durationMs = CorsacMotion.FAST_MS,
+                )
+            }
+        }
+    }
+
+    private fun setHomeVisible(visible: Boolean, animate: Boolean) {
+        isHomeVisible = visible
+        if (visible) {
+            if (animate) {
+                CorsacMotion.fadeIn(binding.homeView, CorsacMotion.NORMAL_MS)
+            } else {
+                CorsacMotion.cancelAndReset(binding.homeView)
+                binding.homeView.visibility = View.VISIBLE
+            }
+        } else {
+            if (animate) {
+                CorsacMotion.fadeOut(binding.homeView, CorsacMotion.FAST_MS)
+            } else {
+                CorsacMotion.cancelAndReset(binding.homeView)
+                binding.homeView.visibility = View.GONE
+            }
+        }
     }
 
     private fun recoverActiveSession() {
@@ -1596,6 +1636,13 @@ class BrowserActivity :
         }
     }
 
+    private fun applyDynamicToolbarFromIntent(intent: Intent?) {
+        if (intent == null || !intent.hasExtra(EXTRA_DYNAMIC_TOOLBAR)) return
+        val enabled = intent.getBooleanExtra(EXTRA_DYNAMIC_TOOLBAR, true)
+        intent.removeExtra(EXTRA_DYNAMIC_TOOLBAR)
+        dynamicToolbarController.isEnabled = enabled
+    }
+
     private fun applyThemeModeFromIntent(intent: Intent?) {
         val raw = intent?.getStringExtra(EXTRA_THEME_MODE) ?: return
         val mode = AppThemeMode.fromPrefValue(raw) ?: return
@@ -1618,6 +1665,7 @@ class BrowserActivity :
         private const val BOOKMARK_SNACKBAR_DURATION_MS = 4_000
         private const val KEY_ACTIVE_TAB_ID = "active_tab_id"
         private const val EXTRA_TOOLBAR_POSITION = "corsac.toolbar_position"
+        private const val EXTRA_DYNAMIC_TOOLBAR = "corsac.dynamic_toolbar"
         private const val EXTRA_THEME_MODE = "corsac.theme_mode"
         const val EXTRA_OPEN_IN_ACTIVE_TAB = "corsac.open_in_active_tab"
         private val SUPPORTED_SCHEMES = setOf("http", "https", "file", "content")

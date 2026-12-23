@@ -85,6 +85,7 @@ class ExtensionPopupDialogFragment : DialogFragment() {
                 setBackgroundDrawable(ContextCompat.getDrawable(requireContext(), R.drawable.bg_sharp_dialog))
                 setElevation(0f)
                 setDimAmount(0.45f)
+                setWindowAnimations(R.style.Animation_Corsac_Sheet)
                 @Suppress("DEPRECATION")
                 setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             }

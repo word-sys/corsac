@@ -25,6 +25,7 @@ import io.github.word_sys.corsac.databinding.DialogTabTrayBinding
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
+import io.github.word_sys.corsac.ui.anim.CorsacMotion
 
 class TabTrayFragment : DialogFragment() {
 
@@ -86,6 +87,7 @@ class TabTrayFragment : DialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return super.onCreateDialog(savedInstanceState).apply {
             window?.setElevation(0f)
+            window?.setWindowAnimations(R.style.Animation_Corsac_Panel)
         }
     }
 
@@ -125,7 +127,7 @@ class TabTrayFragment : DialogFragment() {
 
         binding.tabTrayRecycler.layoutManager = GridLayoutManager(requireContext(), 2)
         binding.tabTrayRecycler.adapter = trayAdapter
-        binding.tabTrayRecycler.itemAnimator = null
+        binding.tabTrayRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()
 
         binding.tabTrayNormalBtn.setOnClickListener { switchPrivacy(false) }
         binding.tabTrayPrivateBtn.setOnClickListener { switchPrivacy(true) }
@@ -157,6 +159,9 @@ class TabTrayFragment : DialogFragment() {
         undoSnackbar = null
         menuPopup?.dismiss()
         menuPopup = null
+        binding.tabTrayRecycler.itemAnimator?.endAnimations()
+        CorsacMotion.cancelAndReset(binding.tabTrayRecycler)
+        CorsacMotion.cancelAndReset(binding.tabTrayEmpty)
         binding.tabTrayRecycler.adapter = null
         adapter = null
         _binding = null
@@ -215,6 +220,8 @@ class TabTrayFragment : DialogFragment() {
         showingPrivate = isPrivate
         applyTheme()
         renderTabs()
+        CorsacMotion.nudgeSwap(binding.tabTrayRecycler, travelDp = 8f, durationMs = CorsacMotion.FAST_MS)
+        CorsacMotion.nudgeSwap(binding.tabTrayEmpty, travelDp = 8f, durationMs = CorsacMotion.FAST_MS)
     }
 
     private fun applyTheme() {
@@ -335,6 +342,7 @@ class TabTrayFragment : DialogFragment() {
         ).apply {
             isOutsideTouchable = true
             elevation = 0f
+            animationStyle = R.style.Animation_Corsac_PopupTop
             setBackgroundDrawable(popupBackground)
             setOnDismissListener { menuPopup = null }
         }

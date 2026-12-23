@@ -69,9 +69,35 @@
         <item name="android:elevation">0dp</item>
     </style>
 
+    <style name="Animation.Corsac.Dialog" parent="android:Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/corsac_dialog_enter</item>
+        <item name="android:windowExitAnimation">@anim/corsac_dialog_exit</item>
+    </style>
+
+    <style name="Animation.Corsac.Panel" parent="android:Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/corsac_panel_enter</item>
+        <item name="android:windowExitAnimation">@anim/corsac_panel_exit</item>
+    </style>
+
+    <style name="Animation.Corsac.Sheet" parent="android:Animation.Dialog">
+        <item name="android:windowEnterAnimation">@anim/corsac_sheet_enter</item>
+        <item name="android:windowExitAnimation">@anim/corsac_sheet_exit</item>
+    </style>
+
+    <style name="Animation.Corsac.PopupTop" parent="android:Animation">
+        <item name="android:windowEnterAnimation">@anim/corsac_popup_top_enter</item>
+        <item name="android:windowExitAnimation">@anim/corsac_popup_top_exit</item>
+    </style>
+
+    <style name="Animation.Corsac.PopupBottom" parent="android:Animation">
+        <item name="android:windowEnterAnimation">@anim/corsac_popup_bottom_enter</item>
+        <item name="android:windowExitAnimation">@anim/corsac_popup_bottom_exit</item>
+    </style>
+
     <style name="ThemeOverlay.Corsac.SharpDialog" parent="ThemeOverlay.AppCompat.Dialog.Alert">
         <item name="android:windowBackground">@drawable/bg_sharp_dialog</item>
         <item name="android:windowElevation">0dp</item>
+        <item name="android:windowAnimationStyle">@style/Animation.Corsac.Dialog</item>
         <item name="android:backgroundDimAmount">0.45</item>
         <item name="android:colorAccent">@color/chrome_accent</item>
         <item name="android:textColorPrimary">@color/chrome_text_primary</item>
@@ -98,6 +124,7 @@
     <style name="ThemeOverlay.Corsac.SharpBottomSheetDialog" parent="ThemeOverlay.MaterialComponents.BottomSheetDialog">
         <item name="bottomSheetStyle">@style/Widget.Corsac.SharpBottomSheet</item>
         <item name="android:windowElevation">0dp</item>
+        <item name="android:windowAnimationStyle">@style/Animation.Corsac.Sheet</item>
     </style>
 
     <style name="Base.Theme.Corsac" parent="Theme.MaterialComponents.DayNight.NoActionBar">

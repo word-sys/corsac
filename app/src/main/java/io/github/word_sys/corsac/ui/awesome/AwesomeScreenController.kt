@@ -25,7 +25,9 @@ import io.github.word_sys.corsac.storage.entity.BookmarkEntity
 import io.github.word_sys.corsac.storage.entity.HistoryEntity
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
+import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.ui.home.HomeView
+import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.util.UrlClassifier
 import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
@@ -44,6 +46,7 @@ class AwesomeScreenController(
     private val onNavigate: (String) -> Unit,
     private val onQueryChanged: (String) -> Unit = {},
     private val onVisibilityChanged: (Boolean) -> Unit = {},
+    private val toolbarPositionProvider: () -> ToolbarPosition = { ToolbarPosition.TOP },
 ) {
     enum class HomePanelTab {
         TOP_SITES,
@@ -73,9 +76,10 @@ class AwesomeScreenController(
     private var liveSources: LiveQuerySources? = null
     private var queryJob: Job? = null
     private var panelLoadJob: Job? = null
+    private var _isShowing = false
 
     val isShowing: Boolean
-        get() = binding.awesomeRoot.visibility == View.VISIBLE
+        get() = _isShowing
 
     val recyclerView: RecyclerView
         get() = binding.awesomeRecycler
@@ -105,8 +109,11 @@ class AwesomeScreenController(
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
                     val text = s?.toString().orEmpty()
-                    binding.awesomeBtnClear.visibility =
-                        if (text.isEmpty()) View.GONE else View.VISIBLE
+                    if (text.isEmpty()) {
+                        CorsacMotion.fadeOut(binding.awesomeBtnClear, CorsacMotion.FAST_MS)
+                    } else {
+                        CorsacMotion.fadeIn(binding.awesomeBtnClear, CorsacMotion.FAST_MS)
+                    }
                     if (!suppressInitialQueryChange) {
                         onQueryChanged(text)
                         if (liveSources != null) {
@@ -163,7 +170,18 @@ class AwesomeScreenController(
         } else {
             currentUrl
         }
-        binding.awesomeRoot.visibility = View.VISIBLE
+        _isShowing = true
+        val edge = if (toolbarPositionProvider() == ToolbarPosition.BOTTOM) {
+            CorsacMotion.EdgeDirection.BOTTOM
+        } else {
+            CorsacMotion.EdgeDirection.TOP
+        }
+        CorsacMotion.showOverlay(
+            view = binding.awesomeRoot,
+            edge = edge,
+            travelDp = 16f,
+            durationMs = CorsacMotion.NORMAL_MS,
+        )
         selectedTab = initialTab ?: HomePanelTab.TOP_SITES
         suppressInitialQueryChange = true
         binding.awesomeUrlInput.setText(displayValue)
@@ -173,6 +191,7 @@ class AwesomeScreenController(
         }
         binding.awesomeBtnClear.visibility =
             if (displayValue.isEmpty()) View.GONE else View.VISIBLE
+        CorsacMotion.cancelAndReset(binding.awesomeBtnClear)
         setShowingTopSites(true)
         updatePasteAndGoChip(currentUrl)
         binding.awesomeUrlInput.requestFocus()
@@ -200,9 +219,18 @@ class AwesomeScreenController(
     }
 
     fun selectPanelTab(tab: HomePanelTab) {
+        val changed = selectedTab != tab
         selectedTab = tab
         if (!showingSuggestions) {
             applyPanelTabUi()
+            if (changed) {
+                val target = if (tab == HomePanelTab.TOP_SITES) {
+                    binding.awesomeTopSites.root
+                } else {
+                    binding.awesomeRecycler
+                }
+                CorsacMotion.nudgeSwap(target, travelDp = 6f, durationMs = CorsacMotion.FAST_MS)
+            }
         }
     }
 
@@ -367,8 +395,9 @@ class AwesomeScreenController(
         }
     }
 
-    fun dismiss() {
-        if (!isShowing) return
+    fun dismiss(animate: Boolean = true) {
+        if (!_isShowing) return
+        _isShowing = false
         queryJob?.cancel()
         queryJob = null
         panelLoadJob?.cancel()
@@ -377,9 +406,32 @@ class AwesomeScreenController(
         hideKeyboard()
         binding.awesomeUrlBox.isActivated = false
         binding.awesomeUrlInput.clearFocus()
-        binding.awesomeRoot.visibility = View.GONE
+        if (animate) {
+            val edge = if (toolbarPositionProvider() == ToolbarPosition.BOTTOM) {
+                CorsacMotion.EdgeDirection.BOTTOM
+            } else {
+                CorsacMotion.EdgeDirection.TOP
+            }
+            CorsacMotion.hideOverlay(
+                view = binding.awesomeRoot,
+                edge = edge,
+                travelDp = 12f,
+                durationMs = CorsacMotion.FAST_MS,
+            )
+        } else {
+            CorsacMotion.cancelAndReset(binding.awesomeRoot)
+            binding.awesomeRoot.visibility = View.GONE
+        }
         onQueryChanged("")
         onVisibilityChanged(false)
+    }
+
+    fun cancelAnimations() {
+        CorsacMotion.cancelAndReset(binding.awesomeRoot)
+        CorsacMotion.cancelAndReset(binding.awesomeBtnClear)
+        CorsacMotion.cancelAndReset(binding.awesomePasteContainer)
+        CorsacMotion.cancelAndReset(binding.awesomeTopSites.root)
+        CorsacMotion.cancelAndReset(binding.awesomeRecycler)
     }
 
     fun setInputText(text: String) {
@@ -408,10 +460,10 @@ class AwesomeScreenController(
         if (!raw.isNullOrEmpty() && raw != currentUrl.trim()) {
             clipboardText = raw
             binding.awesomePasteGoChip.text = context.getString(R.string.awesome_paste_and_go, raw)
-            binding.awesomePasteContainer.visibility = View.VISIBLE
+            CorsacMotion.fadeIn(binding.awesomePasteContainer, CorsacMotion.FAST_MS)
         } else {
             clipboardText = null
-            binding.awesomePasteContainer.visibility = View.GONE
+            CorsacMotion.fadeOut(binding.awesomePasteContainer, CorsacMotion.FAST_MS)
         }
     }
 

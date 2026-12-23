@@ -24,6 +24,7 @@ import io.github.word_sys.corsac.databinding.FragmentExtensionsBinding
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.extensions.ExtensionManager
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.WebExtension
@@ -82,6 +83,7 @@ class ExtensionsFragment : DialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return super.onCreateDialog(savedInstanceState).apply {
             window?.setElevation(0f)
+            window?.setWindowAnimations(R.style.Animation_Corsac_Panel)
         }
     }
 
@@ -123,6 +125,7 @@ class ExtensionsFragment : DialogFragment() {
         adapter = listAdapter
         binding.extensionsRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.extensionsRecycler.adapter = listAdapter
+        binding.extensionsRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()
 
         binding.extensionsBtnClose.setOnClickListener { dismissAllowingStateLoss() }
         binding.extensionsBtnInstallLocal.setOnClickListener { launchLocalXpiPicker() }
@@ -138,6 +141,8 @@ class ExtensionsFragment : DialogFragment() {
 
     override fun onDestroyView() {
         extensionManager.removeListener(extensionsListener)
+        binding.extensionsRecycler.itemAnimator?.endAnimations()
+        CorsacMotion.cancelAndReset(binding.extensionsRecycler)
         adapter = null
         _binding = null
         super.onDestroyView()

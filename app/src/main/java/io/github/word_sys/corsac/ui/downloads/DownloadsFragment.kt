@@ -26,6 +26,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.FragmentDownloadsBinding
 import io.github.word_sys.corsac.storage.dao.DownloadDao
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
+import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -69,6 +70,7 @@ class DownloadsFragment : DialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return super.onCreateDialog(savedInstanceState).apply {
             window?.setElevation(0f)
+            window?.setWindowAnimations(R.style.Animation_Corsac_Panel)
         }
     }
 
@@ -104,6 +106,7 @@ class DownloadsFragment : DialogFragment() {
         adapter = listAdapter
         binding.downloadsRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.downloadsRecycler.adapter = listAdapter
+        binding.downloadsRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()
 
         binding.downloadsBtnClose.setOnClickListener { dismissAllowingStateLoss() }
         binding.downloadsBtnClearCompleted.setOnClickListener { clearCompletedDownloads() }
@@ -125,6 +128,8 @@ class DownloadsFragment : DialogFragment() {
     override fun onDestroyView() {
         observeJob?.cancel()
         observeJob = null
+        binding.downloadsRecycler.itemAnimator?.endAnimations()
+        CorsacMotion.cancelAndReset(binding.downloadsRecycler)
         adapter = null
         _binding = null
         super.onDestroyView()

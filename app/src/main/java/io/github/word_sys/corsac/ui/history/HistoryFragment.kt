@@ -22,6 +22,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.FragmentHistoryBinding
 import io.github.word_sys.corsac.storage.HistoryRepository
 import io.github.word_sys.corsac.storage.entity.HistoryEntity
+import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import java.util.Calendar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -65,6 +66,7 @@ class HistoryFragment : DialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return super.onCreateDialog(savedInstanceState).apply {
             window?.setElevation(0f)
+            window?.setWindowAnimations(R.style.Animation_Corsac_Panel)
         }
     }
 
@@ -110,6 +112,7 @@ class HistoryFragment : DialogFragment() {
         adapter = listAdapter
         binding.historyRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.historyRecycler.adapter = listAdapter
+        binding.historyRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()
 
         binding.historyBtnClose.setOnClickListener { dismissAllowingStateLoss() }
         binding.historyBtnClear.setOnClickListener { showClearHistoryDialog() }
@@ -131,6 +134,8 @@ class HistoryFragment : DialogFragment() {
     override fun onDestroyView() {
         loadJob?.cancel()
         loadJob = null
+        binding.historyRecycler.itemAnimator?.endAnimations()
+        CorsacMotion.cancelAndReset(binding.historyRecycler)
         adapter = null
         _binding = null
         super.onDestroyView()

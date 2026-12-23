@@ -29,6 +29,7 @@ import io.github.word_sys.corsac.databinding.ViewBrowserToolbarBinding
 import io.github.word_sys.corsac.databinding.ViewToolbarProgressBinding
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.extensions.ExtensionActionState
+import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import java.util.Locale
 
 class BrowserToolbarView @JvmOverloads constructor(
@@ -56,6 +57,9 @@ class BrowserToolbarView @JvmOverloads constructor(
     private var isProgressAtTop = false
     private var wasLoading = false
     private var hasPinnedExtensionBitmap = false
+    private var lastIsLoading: Boolean? = null
+    private var lastShowReader: Boolean? = null
+    private var lastTabCount: Int? = null
     private var progressAnimator: ObjectAnimator? = null
     private var primaryTint = ContextCompat.getColor(context, R.color.chrome_text_primary)
     private var secondaryTint = ContextCompat.getColor(context, R.color.chrome_text_secondary)
@@ -109,7 +113,16 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
 
         val showReader = state.isReaderable || state.isReaderActive
-        binding.btnReader.visibility = if (showReader) View.VISIBLE else View.GONE
+        if (lastShowReader == null) {
+            binding.btnReader.visibility = if (showReader) View.VISIBLE else View.GONE
+        } else if (lastShowReader != showReader) {
+            if (showReader) {
+                CorsacMotion.fadeIn(binding.btnReader, CorsacMotion.FAST_MS)
+            } else {
+                CorsacMotion.fadeOut(binding.btnReader, CorsacMotion.FAST_MS)
+            }
+        }
+        lastShowReader = showReader
         binding.btnReader.isSelected = state.isReaderActive
         binding.btnReader.contentDescription = context.getString(
             if (state.isReaderActive) R.string.cd_exit_reader_mode else R.string.cd_reader_mode,
@@ -129,6 +142,10 @@ class BrowserToolbarView @JvmOverloads constructor(
             binding.btnReloadStop.setImageResource(R.drawable.ic_reload)
             binding.btnReloadStop.contentDescription = context.getString(R.string.cd_reload)
         }
+        if (lastIsLoading != null && lastIsLoading != state.isLoading) {
+            CorsacMotion.pulseIcon(binding.btnReloadStop, CorsacMotion.FAST_MS)
+        }
+        lastIsLoading = state.isLoading
         ImageViewCompat.setImageTintList(binding.btnReloadStop, ColorStateList.valueOf(primaryTint))
         updateProgress(state.isLoading, state.progress)
     }
@@ -225,11 +242,19 @@ class BrowserToolbarView @JvmOverloads constructor(
     override fun onDetachedFromWindow() {
         progressAnimator?.cancel()
         progressBinding.toolbarProgress.animate().cancel()
+        CorsacMotion.cancelAndReset(binding.btnReader)
+        CorsacMotion.cancelAndReset(binding.btnReloadStop)
+        CorsacMotion.cancelAndReset(binding.tabCounterText)
         super.onDetachedFromWindow()
     }
 
     fun setTabCount(count: Int) {
-        binding.tabCounterText.text = if (count > 99) "∞" else count.coerceAtLeast(1).toString()
+        val clamped = count.coerceAtLeast(1)
+        binding.tabCounterText.text = if (clamped > 99) "∞" else clamped.toString()
+        if (lastTabCount != null && lastTabCount != clamped) {
+            CorsacMotion.nudgeSwap(binding.tabCounterText, travelDp = 4f, durationMs = CorsacMotion.FAST_MS)
+        }
+        lastTabCount = clamped
     }
 
     fun setPinnedExtensionAction(action: ExtensionActionState?) {

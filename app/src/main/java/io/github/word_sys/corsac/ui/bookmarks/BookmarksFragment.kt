@@ -32,6 +32,7 @@ import io.github.word_sys.corsac.databinding.FragmentBookmarksBinding
 import io.github.word_sys.corsac.storage.BookmarkHtmlCodec
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.entity.BookmarkEntity
+import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -105,6 +106,7 @@ class BookmarksFragment : DialogFragment() {
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         return super.onCreateDialog(savedInstanceState).apply {
             window?.setElevation(0f)
+            window?.setWindowAnimations(R.style.Animation_Corsac_Panel)
             setOnKeyListener { _, keyCode, event ->
                 if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
                     if (menuPopup?.isShowing == true) {
@@ -166,6 +168,7 @@ class BookmarksFragment : DialogFragment() {
         adapter = listAdapter
         binding.bookmarksRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.bookmarksRecycler.adapter = listAdapter
+        binding.bookmarksRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()
 
         binding.bookmarksBtnClose.setOnClickListener { dismissAllowingStateLoss() }
         binding.bookmarksBtnNewFolder.setOnClickListener { showCreateFolderDialog() }
@@ -198,6 +201,8 @@ class BookmarksFragment : DialogFragment() {
         loadJob = null
         menuPopup?.dismiss()
         menuPopup = null
+        binding.bookmarksRecycler.itemAnimator?.endAnimations()
+        CorsacMotion.cancelAndReset(binding.bookmarksRecycler)
         adapter = null
         _binding = null
         super.onDestroyView()
@@ -211,6 +216,7 @@ class BookmarksFragment : DialogFragment() {
             } else {
                 reload()
             }
+            CorsacMotion.nudgeSwap(binding.bookmarksRecycler, travelDp = 8f, durationMs = CorsacMotion.FAST_MS)
         } else {
             val url = item.url ?: return
             callbacks?.onOpenBookmark(url)
@@ -225,6 +231,9 @@ class BookmarksFragment : DialogFragment() {
                 ?.takeIf { it != BookmarkEntity.ROOT_PARENT_ID }
                 ?: BookmarkEntity.ROOT_FOLDER_ID
             reload()
+            _binding?.bookmarksRecycler?.let {
+                CorsacMotion.nudgeSwap(it, travelDp = 8f, durationMs = CorsacMotion.FAST_MS)
+            }
         }
     }
 
@@ -375,6 +384,7 @@ class BookmarksFragment : DialogFragment() {
         ).apply {
             isOutsideTouchable = true
             elevation = 0f
+            animationStyle = R.style.Animation_Corsac_PopupTop
             setBackgroundDrawable(ContextCompat.getDrawable(ctx, R.drawable.bg_sharp_popup))
             setOnDismissListener { menuPopup = null }
         }

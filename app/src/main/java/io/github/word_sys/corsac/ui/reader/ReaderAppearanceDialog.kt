@@ -58,6 +58,7 @@ class ReaderAppearanceDialog : DialogFragment() {
                 setBackgroundDrawable(ContextCompat.getDrawable(requireContext(), R.drawable.bg_sharp_dialog))
                 setElevation(0f)
                 setDimAmount(0.35f)
+                setWindowAnimations(R.style.Animation_Corsac_Sheet)
             }
         }
     }

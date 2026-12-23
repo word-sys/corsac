@@ -190,6 +190,11 @@ class BrowserOverflowMenu(private val context: Context) {
         ).apply {
             isOutsideTouchable = true
             elevation = 0f
+            animationStyle = if (toolbarPosition == ToolbarPosition.TOP) {
+                R.style.Animation_Corsac_PopupTop
+            } else {
+                R.style.Animation_Corsac_PopupBottom
+            }
             setBackgroundDrawable(popupBackground)
             setOnDismissListener { popupWindow = null }
         }
