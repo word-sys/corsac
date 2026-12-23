@@ -1,0 +1,28 @@
+{
+  "manifest_version": 2,
+  "name": "Corsac Reader",
+  "version": "1.0.0",
+  "description": "Built-in Reader Mode article extractor for Corsac.",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "corsac-reader@corsac.local"
+    }
+  },
+  "permissions": [
+    "geckoViewAddons",
+    "nativeMessaging",
+    "nativeMessagingFromContent",
+    "tabs"
+  ],
+  "background": {
+    "scripts": ["background.js"]
+  },
+  "content_scripts": [
+    {
+      "matches": ["http://*/*", "https://*/*"],
+      "js": ["Readability-readerable.js", "Readability.js", "content.js"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}

@@ -12,7 +12,7 @@ while IFS= read -r -d '' file; do
   [[ -f "$file" ]] || continue
 
   case "$file" in
-    Readability.js|*/Readability.js)
+    Readability.js|*/Readability.js|Readability-readerable.js|*/Readability-readerable.js)
       continue
       ;;
     *.kt|*.java|*.sh|*.kts|*.js)

@@ -9,7 +9,7 @@
 | AndroidX Libraries (`appcompat`, `core-ktx`, `recyclerview`, `constraintlayout`, `coordinatorlayout`, `swiperefreshlayout`, `preference-ktx`, `room-runtime`, `room-ktx`, `lifecycle-runtime-ktx`) | `Apache-2.0` | https://developer.android.com/jetpack/androidx | Pure XML Views and persistence support libraries. |
 | Material Components for Android | `Apache-2.0` | https://github.com/material-components/material-components-android | XML View components only (no Compose). |
 | Kotlin Standard Library (`kotlin-stdlib`) | `Apache-2.0` | https://github.com/JetBrains/kotlin | Language runtime library. |
-| Mozilla `Readability.js` (Reserved — Phase 10) | `Apache-2.0` | https://github.com/mozilla/readability | Pinned commit/version to be recorded in Step 137 when bundled inside `app/src/main/assets/extensions/corsac-reader/`. |
+| Mozilla `Readability.js` & `Readability-readerable.js` (`v0.6.0`, `2025-03-03`) | `Apache-2.0` | https://github.com/mozilla/readability | Release tag `0.6.0` (synced with Gecko `esr153` `toolkit/components/reader/moz.yaml`), bundled verbatim inside `app/src/main/assets/extensions/corsac-reader/`. |
 
 ## MPL-2.0 Source-Offer Policy
 
