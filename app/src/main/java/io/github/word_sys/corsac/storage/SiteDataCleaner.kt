@@ -75,6 +75,7 @@ class SiteDataCleaner(
                 tabManager.commitPendingUndo()
                 tabManager.closePrivateTabsImmediately()
             }
+            tabManager.clearSessionFiles()
         } else if (options.closedTabs) {
             withContext(mainDispatcher) {
                 tabManager.commitPendingUndo()

@@ -57,6 +57,9 @@ class BrowserOverflowMenu(private val context: Context) {
     val isShowing: Boolean
         get() = popupWindow?.isShowing == true
 
+    internal val popupContentView: View?
+        get() = popupWindow?.contentView
+
     fun show(
         anchor: View,
         toolbarPosition: ToolbarPosition,

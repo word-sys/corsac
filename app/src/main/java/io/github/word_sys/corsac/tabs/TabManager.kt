@@ -9,6 +9,7 @@ import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.TabState
 import java.util.UUID
 import java.util.concurrent.Executors
+import kotlinx.coroutines.CompletableDeferred
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoView
 
@@ -446,6 +447,20 @@ class TabManager(
     fun persistNow() {
         val snapshot = tabStore.snapshot()
         serializer.save(snapshot.tabs, snapshot.activeTabId)
+    }
+
+    suspend fun clearSessionFiles() {
+        val done = CompletableDeferred<Unit>()
+        runIo {
+            try {
+                serializer.clearAll()
+                thumbnailManager.pruneOrphans(emptySet())
+                done.complete(Unit)
+            } catch (t: Throwable) {
+                done.completeExceptionally(t)
+            }
+        }
+        done.await()
     }
 
     private fun enrichFromWarmSession(tab: TabModel): TabModel {

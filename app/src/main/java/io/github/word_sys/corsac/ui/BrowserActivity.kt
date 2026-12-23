@@ -39,6 +39,7 @@ import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.extensions.CorsacActionDelegate
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
+import io.github.word_sys.corsac.storage.ClearDataOptions
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.SearchEngineStore
 import io.github.word_sys.corsac.storage.ReaderAppearance
@@ -128,6 +129,7 @@ class BrowserActivity :
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var isActivityStarted = false
     private var isActivityResumed = false
+    private var isQuitting = false
     private var currentScrollY: Int = 0
     private var allowSwipeToRefresh: Boolean = true
     private var pullToRefreshPrefEnabled: Boolean = true
@@ -585,7 +587,7 @@ class BrowserActivity :
         CorsacMotion.cancelAndReset(binding.homeView)
         crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         activeSession?.setActive(false)
-        if (::tabManager.isInitialized) {
+        if (!isQuitting && ::tabManager.isInitialized) {
             tabManager.persistAsync()
         }
         super.onStop()
@@ -603,11 +605,13 @@ class BrowserActivity :
 
     override fun onPause() {
         isActivityResumed = false
-        activeSession?.let { session ->
-            tabManager.captureThumbnail(session.tabId, binding.geckoView)
-        }
-        if (::tabManager.isInitialized) {
-            tabManager.persistAsync()
+        if (!isQuitting) {
+            activeSession?.let { session ->
+                tabManager.captureThumbnail(session.tabId, binding.geckoView)
+            }
+            if (::tabManager.isInitialized) {
+                tabManager.persistAsync()
+            }
         }
         super.onPause()
     }
@@ -787,7 +791,7 @@ class BrowserActivity :
         detachActiveSession()
         permissionDelegate.detach()
         binding.geckoView.releaseSession()
-        if (isFinishing && ::tabManager.isInitialized) {
+        if (isFinishing && !isQuitting && ::tabManager.isInitialized) {
             tabManager.persistAsync()
         }
         crashBannerBinding = null
@@ -795,7 +799,7 @@ class BrowserActivity :
     }
 
     private fun handleTabStoreSnapshot(snapshot: TabStore.Snapshot) {
-        if (isDestroyed) return
+        if (isDestroyed || isQuitting) return
         updateTabCounter(snapshot)
         val targetTab = snapshot.activeTab
         if (targetTab == null) {
@@ -1562,15 +1566,23 @@ class BrowserActivity :
     }
 
     private fun quitBrowser() {
+        if (isQuitting) return
+        isQuitting = true
         val app = CorsacApplication.from(this)
         if (!app.preferences.clearDataOnQuitEnabled) {
-            finish()
+            tabManager.closePrivateTabsImmediately()
+            finishAndRemoveTask()
             return
         }
         val options = app.preferences.clearOnQuitOptions()
         lifecycleScope.launch {
-            runCatching { app.siteDataCleaner.clearAll(options) }
-            finishAndRemoveTask()
+            executeClearDataOnQuit(
+                options = options,
+                closePrivateTabs = { tabManager.closePrivateTabsImmediately() },
+                clearAll = { app.siteDataCleaner.clearAll(it) },
+                clearSessionFiles = { tabManager.clearSessionFiles() },
+                finishAndRemoveTask = { finishAndRemoveTask() },
+            )
         }
     }
 
@@ -1911,6 +1923,21 @@ class BrowserActivity :
             RegexOption.IGNORE_CASE,
         )
         private val WHITESPACE_RUN_REGEX = Regex("\\s+")
+
+        internal suspend fun executeClearDataOnQuit(
+            options: ClearDataOptions,
+            closePrivateTabs: () -> Unit,
+            clearAll: suspend (ClearDataOptions) -> Unit,
+            clearSessionFiles: suspend () -> Unit,
+            finishAndRemoveTask: () -> Unit,
+        ) {
+            closePrivateTabs()
+            runCatching { clearAll(options) }
+            if (options.openTabs) {
+                runCatching { clearSessionFiles() }
+            }
+            finishAndRemoveTask()
+        }
 
         internal fun parseExternalIntent(
             intent: Intent?,
