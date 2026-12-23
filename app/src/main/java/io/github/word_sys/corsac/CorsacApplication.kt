@@ -14,6 +14,7 @@ import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.FaviconCache
 import io.github.word_sys.corsac.storage.HistoryRepository
 import io.github.word_sys.corsac.storage.SiteDataCleaner
+import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.ui.settings.ThemeController
@@ -26,6 +27,9 @@ class CorsacApplication : Application() {
     }
     val historyRepository: HistoryRepository by lazy {
         HistoryRepository(database.historyDao())
+    }
+    val sitePermissionRepository: SitePermissionRepository by lazy {
+        SitePermissionRepository(database.sitePermissionDao())
     }
     val faviconCache: FaviconCache by lazy {
         FaviconCache(
@@ -113,20 +117,11 @@ class CorsacApplication : Application() {
         registerComponentCallbacks(memoryPressureManager)
     }
 
-    private fun clearSitePermissionsInDb(host: String?) {
-        val db = database.openHelper.writableDatabase
+    private suspend fun clearSitePermissionsInDb(host: String?) {
         if (host == null) {
-            db.execSQL("DELETE FROM site_permissions")
+            sitePermissionRepository.clearAll()
         } else {
-            val escaped = host
-                .replace("\\", "\\\\")
-                .replace("%", "\\%")
-                .replace("_", "\\_")
-            db.execSQL(
-                "DELETE FROM site_permissions WHERE origin = ? OR origin LIKE ? ESCAPE '\\' " +
-                    "OR origin LIKE ? ESCAPE '\\'",
-                arrayOf<Any>(host, "%://$escaped", "%://$escaped:%"),
-            )
+            sitePermissionRepository.deleteForHost(host)
         }
     }
 
