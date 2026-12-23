@@ -178,6 +178,11 @@ class BrowserActivity :
         override fun onLocationChanged(url: String, hasUserGesture: Boolean) {
             currentScrollY = 0
             dynamicToolbarController.onPageNavigation()
+            activeSession?.let {
+                CorsacApplication.from(this@BrowserActivity)
+                    .readerModeController
+                    .onSessionNavigated(it, url)
+            }
         }
 
         override fun onNewSession(openerTabId: String, uri: String): GeckoResult<GeckoSession> {
@@ -420,6 +425,7 @@ class BrowserActivity :
                 )
             }
         }
+        binding.browserToolbar.onReaderClicked = { toggleReaderMode() }
         binding.browserToolbar.onReloadOrStopClicked = {
             val session = activeSession
             if (session == null) {
@@ -427,7 +433,7 @@ class BrowserActivity :
             } else if (session.state.isLoading) {
                 session.stop()
             } else {
-                session.reload()
+                reloadOrExitReader(session)
             }
         }
         onBackPressedDispatcher.addCallback(
@@ -644,6 +650,11 @@ class BrowserActivity :
         }
         if (supportFragmentManager.backStackEntryCount > 0) {
             supportFragmentManager.popBackStack()
+            return
+        }
+        if (currentSession != null &&
+            CorsacApplication.from(this).readerModeController.exitReaderMode(currentSession)
+        ) {
             return
         }
         if (currentSession != null && currentSession.state.canGoBack) {
@@ -1049,7 +1060,7 @@ class BrowserActivity :
         binding.swipeRefresh.setOnRefreshListener {
             val session = activeSession
             if (session != null) {
-                session.reload()
+                reloadOrExitReader(session)
             } else {
                 binding.swipeRefresh.isRefreshing = false
             }
@@ -1361,7 +1372,7 @@ class BrowserActivity :
                     }
                     override fun onReloadOrStop() {
                         val session = activeSession ?: return
-                        if (session.state.isLoading) session.stop() else session.reload()
+                        if (session.state.isLoading) session.stop() else reloadOrExitReader(session)
                     }
                     override fun onToggleBookmark() = toggleBookmarkForCurrentTab()
                     override fun onShare() = shareCurrentUrl()
@@ -1379,6 +1390,7 @@ class BrowserActivity :
                         session.setDesktopMode(!session.state.isDesktopMode)
                         session.reload()
                     }
+                    override fun onToggleReaderMode() = toggleReaderMode()
                     override fun onQuit() = finish()
                 },
                 extensionActions = extActions,
@@ -1505,6 +1517,22 @@ class BrowserActivity :
                     }
                 },
             )
+        }
+    }
+
+    private fun toggleReaderMode() {
+        val session = activeSession ?: return
+        CorsacApplication.from(this).readerModeController.toggleReaderMode(session) {
+            if (!isDestroyed) {
+                showSnackbar(getString(R.string.reader_mode_unavailable))
+            }
+        }
+    }
+
+    private fun reloadOrExitReader(session: CorsacSession) {
+        val reader = CorsacApplication.from(this).readerModeController
+        if (!reader.exitReaderMode(session)) {
+            session.reload()
         }
     }
 

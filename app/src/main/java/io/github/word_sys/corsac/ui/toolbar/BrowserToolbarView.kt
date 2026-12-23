@@ -104,6 +104,10 @@ class BrowserToolbarView @JvmOverloads constructor(
 
         val showReader = state.isReaderable || state.isReaderActive
         binding.btnReader.visibility = if (showReader) View.VISIBLE else View.GONE
+        binding.btnReader.isSelected = state.isReaderActive
+        binding.btnReader.contentDescription = context.getString(
+            if (state.isReaderActive) R.string.cd_exit_reader_mode else R.string.cd_reader_mode,
+        )
         val readerTint = if (state.isReaderActive) {
             val accentRes = if (isPrivateMode) R.color.private_accent else R.color.chrome_accent
             ContextCompat.getColor(context, accentRes)

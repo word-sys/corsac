@@ -107,6 +107,14 @@ open class CorsacSession(
         session.webExtensionController.setActionDelegate(extension, delegate)
     }
 
+    fun setExtensionMessageDelegate(
+        extension: WebExtension,
+        delegate: WebExtension.MessageDelegate?,
+        nativeApp: String,
+    ) {
+        session.webExtensionController.setMessageDelegate(extension, delegate, nativeApp)
+    }
+
     fun setExtensionTabActive(
         controller: WebExtensionController?,
         active: Boolean,

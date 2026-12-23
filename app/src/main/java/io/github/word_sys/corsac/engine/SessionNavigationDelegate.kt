@@ -31,7 +31,10 @@ class SessionNavigationDelegate(
         hasUserGesture: Boolean,
     ) {
         if (!url.isNullOrEmpty() && !url.startsWith(ERROR_PAGE_URI)) {
-            updateState { it.copy(url = url) }
+            val isDataUri = url.startsWith("data:", ignoreCase = true)
+            updateState { state ->
+                if (isDataUri && state.isReaderActive) state else state.copy(url = url)
+            }
             listenerProvider()?.onLocationChanged(url, hasUserGesture)
         }
     }

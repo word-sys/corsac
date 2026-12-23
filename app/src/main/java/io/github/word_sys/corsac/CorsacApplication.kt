@@ -7,6 +7,7 @@ import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.extensions.CorsacExtensionTabDelegate
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.extensions.ExtensionManager
+import io.github.word_sys.corsac.extensions.ReaderModeController
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.CorsacPreferences
@@ -54,6 +55,7 @@ class CorsacApplication : Application() {
         GeckoRuntimeManager(this).also { manager ->
             manager.onRuntimeCreated = { runtime ->
                 extensionManager.ensureInitialized(runtime)
+                readerModeController.ensureInstalled()
             }
         }
     }
@@ -68,8 +70,14 @@ class CorsacApplication : Application() {
             memoryPressureManager.serializerProvider = { manager.serializer }
             memoryPressureManager.onTrimThumbnailsToHalf = { manager.thumbnailManager.trimToHalf() }
             memoryPressureManager.onClearThumbnails = { manager.thumbnailManager.clearMemoryCache() }
-            manager.onSessionCreated = { session -> extensionManager.bindSessionDelegates(session) }
-            manager.onSessionClosing = { session -> extensionManager.onSessionClosing(session) }
+            manager.onSessionCreated = { session ->
+                extensionManager.bindSessionDelegates(session)
+                readerModeController.bindSession(session)
+            }
+            manager.onSessionClosing = { session ->
+                extensionManager.onSessionClosing(session)
+                readerModeController.onSessionClosing(session)
+            }
         }
     }
     val extensionManager: ExtensionManager by lazy {
@@ -87,6 +95,15 @@ class CorsacApplication : Application() {
     }
     val extensionInstaller: ExtensionInstaller by lazy {
         ExtensionInstaller(extensionManager)
+    }
+    val readerModeController: ReaderModeController by lazy {
+        ReaderModeController(
+            appContext = this,
+            extensionInstaller = extensionInstaller,
+            warmSessionsProvider = {
+                if (tabManagerInitialized) tabManager.warmSessions() else emptyList()
+            },
+        )
     }
 
     override fun onCreate() {
