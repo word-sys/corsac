@@ -20,4 +20,61 @@
         <item>dark</item>
         <item>system</item>
     </string-array>
+
+    <string-array name="pref_tracking_protection_entries">
+        <item>Off</item>
+        <item>Standard</item>
+        <item>Strict</item>
+    </string-array>
+    <string-array name="pref_tracking_protection_values">
+        <item>off</item>
+        <item>standard</item>
+        <item>strict</item>
+    </string-array>
+
+    <string-array name="pref_cookie_policy_entries">
+        <item>Accept all</item>
+        <item>Block cross-site trackers</item>
+        <item>Block all third-party</item>
+        <item>Block all</item>
+    </string-array>
+    <string-array name="pref_cookie_policy_values">
+        <item>accept_all</item>
+        <item>isolate_trackers</item>
+        <item>block_third_party</item>
+        <item>block_all</item>
+    </string-array>
+
+    <string-array name="pref_https_only_entries">
+        <item>Off</item>
+        <item>Private tabs only</item>
+        <item>Always</item>
+    </string-array>
+    <string-array name="pref_https_only_values">
+        <item>off</item>
+        <item>private_only</item>
+        <item>always</item>
+    </string-array>
+
+    <string-array name="pref_clear_on_quit_entries">
+        <item>Open tabs</item>
+        <item>Browsing history</item>
+        <item>Cookies &amp; site data</item>
+        <item>Cached images &amp; files</item>
+        <item>Site permissions</item>
+        <item>Download list history</item>
+    </string-array>
+    <string-array name="pref_clear_on_quit_values">
+        <item>open_tabs</item>
+        <item>browsing_history</item>
+        <item>cookies</item>
+        <item>cache</item>
+        <item>site_permissions</item>
+        <item>downloads</item>
+    </string-array>
+    <string-array name="pref_clear_on_quit_defaults">
+        <item>browsing_history</item>
+        <item>cookies</item>
+        <item>cache</item>
+    </string-array>
 </resources>

@@ -101,6 +101,81 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_SEARCH_SUGGESTIONS_PRIVATE, value).apply()
         }
 
+    var trackingProtectionLevel: String
+        get() = when (prefs.getString(KEY_TRACKING_PROTECTION, TRACKING_STANDARD)) {
+            TRACKING_OFF -> TRACKING_OFF
+            TRACKING_STRICT -> TRACKING_STRICT
+            else -> TRACKING_STANDARD
+        }
+        set(value) {
+            val normalized = when (value) {
+                TRACKING_OFF -> TRACKING_OFF
+                TRACKING_STRICT -> TRACKING_STRICT
+                else -> TRACKING_STANDARD
+            }
+            prefs.edit().putString(KEY_TRACKING_PROTECTION, normalized).apply()
+        }
+
+    var cookiePolicy: String
+        get() = when (prefs.getString(KEY_COOKIE_POLICY, COOKIE_ISOLATE_TRACKERS)) {
+            COOKIE_ACCEPT_ALL -> COOKIE_ACCEPT_ALL
+            COOKIE_BLOCK_THIRD_PARTY -> COOKIE_BLOCK_THIRD_PARTY
+            COOKIE_BLOCK_ALL -> COOKIE_BLOCK_ALL
+            else -> COOKIE_ISOLATE_TRACKERS
+        }
+        set(value) {
+            val normalized = when (value) {
+                COOKIE_ACCEPT_ALL -> COOKIE_ACCEPT_ALL
+                COOKIE_BLOCK_THIRD_PARTY -> COOKIE_BLOCK_THIRD_PARTY
+                COOKIE_BLOCK_ALL -> COOKIE_BLOCK_ALL
+                else -> COOKIE_ISOLATE_TRACKERS
+            }
+            prefs.edit().putString(KEY_COOKIE_POLICY, normalized).apply()
+        }
+
+    var httpsOnlyMode: String
+        get() = when (prefs.getString(KEY_HTTPS_ONLY_MODE, HTTPS_ONLY_OFF)) {
+            HTTPS_ONLY_PRIVATE -> HTTPS_ONLY_PRIVATE
+            HTTPS_ONLY_ALWAYS -> HTTPS_ONLY_ALWAYS
+            else -> HTTPS_ONLY_OFF
+        }
+        set(value) {
+            val normalized = when (value) {
+                HTTPS_ONLY_PRIVATE -> HTTPS_ONLY_PRIVATE
+                HTTPS_ONLY_ALWAYS -> HTTPS_ONLY_ALWAYS
+                else -> HTTPS_ONLY_OFF
+            }
+            prefs.edit().putString(KEY_HTTPS_ONLY_MODE, normalized).apply()
+        }
+
+    var globalPrivacyControlEnabled: Boolean
+        get() = prefs.getBoolean(KEY_GLOBAL_PRIVACY_CONTROL, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_GLOBAL_PRIVACY_CONTROL, value).apply()
+        }
+
+    var sendDoNotTrackEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SEND_DNT, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SEND_DNT, value).apply()
+        }
+
+    var clearDataOnQuitEnabled: Boolean
+        get() = prefs.getBoolean(KEY_CLEAR_ON_QUIT, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_CLEAR_ON_QUIT, value).apply()
+        }
+
+    var clearOnQuitCategories: Set<String>
+        get() = prefs.getStringSet(KEY_CLEAR_ON_QUIT_CATEGORIES, DEFAULT_CLEAR_ON_QUIT_CATEGORIES)
+            ?.toSet()
+            ?: DEFAULT_CLEAR_ON_QUIT_CATEGORIES
+        set(value) {
+            prefs.edit().putStringSet(KEY_CLEAR_ON_QUIT_CATEGORIES, value.toSet()).apply()
+        }
+
+    fun clearOnQuitOptions(): ClearDataOptions = toClearDataOptions(clearOnQuitCategories)
+
     var readerTheme: ReaderTheme
         get() = ReaderTheme.fromPrefValue(prefs.getString(KEY_READER_THEME, ReaderTheme.LIGHT.prefValue))
         set(value) {
@@ -152,6 +227,53 @@ class CorsacPreferences(context: Context) {
         const val KEY_PULL_TO_REFRESH = "pref_pull_to_refresh"
         const val KEY_SEARCH_SUGGESTIONS = "pref_search_suggestions"
         const val KEY_SEARCH_SUGGESTIONS_PRIVATE = "pref_search_suggestions_private"
+        const val KEY_TRACKING_PROTECTION = "pref_tracking_protection"
+        const val KEY_COOKIE_POLICY = "pref_cookie_policy"
+        const val KEY_HTTPS_ONLY_MODE = "pref_https_only_mode"
+        const val KEY_GLOBAL_PRIVACY_CONTROL = "pref_global_privacy_control"
+        const val KEY_SEND_DNT = "pref_send_dnt"
+        const val KEY_CLEAR_ON_QUIT = "pref_clear_on_quit"
+        const val KEY_CLEAR_ON_QUIT_CATEGORIES = "pref_clear_on_quit_categories"
+        const val TRACKING_OFF = "off"
+        const val TRACKING_STANDARD = "standard"
+        const val TRACKING_STRICT = "strict"
+        const val COOKIE_ACCEPT_ALL = "accept_all"
+        const val COOKIE_ISOLATE_TRACKERS = "isolate_trackers"
+        const val COOKIE_BLOCK_THIRD_PARTY = "block_third_party"
+        const val COOKIE_BLOCK_ALL = "block_all"
+        const val HTTPS_ONLY_OFF = "off"
+        const val HTTPS_ONLY_PRIVATE = "private_only"
+        const val HTTPS_ONLY_ALWAYS = "always"
+        const val CLEAR_CAT_OPEN_TABS = "open_tabs"
+        const val CLEAR_CAT_HISTORY = "browsing_history"
+        const val CLEAR_CAT_COOKIES = "cookies"
+        const val CLEAR_CAT_CACHE = "cache"
+        const val CLEAR_CAT_SITE_PERMISSIONS = "site_permissions"
+        const val CLEAR_CAT_DOWNLOADS = "downloads"
+        val DEFAULT_CLEAR_ON_QUIT_CATEGORIES: Set<String> = setOf(
+            CLEAR_CAT_HISTORY,
+            CLEAR_CAT_COOKIES,
+            CLEAR_CAT_CACHE,
+        )
+
+        fun toClearDataOptions(categories: Set<String>): ClearDataOptions {
+            val clearTabs = CLEAR_CAT_OPEN_TABS in categories
+            val clearCookies = CLEAR_CAT_COOKIES in categories
+            val clearCache = CLEAR_CAT_CACHE in categories
+            return ClearDataOptions(
+                openTabs = clearTabs,
+                closedTabs = clearTabs,
+                browsingHistory = CLEAR_CAT_HISTORY in categories,
+                cookies = clearCookies,
+                domStorages = clearCookies,
+                authSessions = clearCookies,
+                cache = clearCache,
+                imageCache = clearCache,
+                siteSettings = CLEAR_CAT_SITE_PERMISSIONS in categories,
+                downloads = CLEAR_CAT_DOWNLOADS in categories,
+                favicons = clearCache,
+            )
+        }
         const val DEFAULT_HOMEPAGE_URL = "about:home"
         const val TOOLBAR_POSITION_TOP = "top"
         const val TOOLBAR_POSITION_BOTTOM = "bottom"

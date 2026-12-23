@@ -1488,7 +1488,7 @@ class BrowserActivity :
                     isDesktopMode = state.isDesktopMode,
                     isReaderable = state.isReaderable,
                     isReaderActive = state.isReaderActive,
-                    showQuit = false,
+                    showQuit = app.preferences.clearDataOnQuitEnabled,
                 ),
                 callbacks = object : BrowserOverflowMenu.Callbacks {
                     override fun onForward() {
@@ -1516,7 +1516,7 @@ class BrowserActivity :
                     override fun onAddToHomeScreen() = addCurrentPageToHomeScreen()
                     override fun onSaveAsPdf() = handleSaveAsPdfOrPrint()
                     override fun onSettings() = openSettings()
-                    override fun onQuit() = finish()
+                    override fun onQuit() = quitBrowser()
                 },
                 extensionActions = extActions,
                 onExtensionActionClick = { action ->
@@ -1543,6 +1543,19 @@ class BrowserActivity :
         hasIntentDynamicToolbarOverride = false
         startActivity(SettingsActivity.createIntent(this))
         SettingsActivity.applyEnterTransition(this)
+    }
+
+    private fun quitBrowser() {
+        val app = CorsacApplication.from(this)
+        if (!app.preferences.clearDataOnQuitEnabled) {
+            finish()
+            return
+        }
+        val options = app.preferences.clearOnQuitOptions()
+        lifecycleScope.launch {
+            runCatching { app.siteDataCleaner.clearAll(options) }
+            finishAndRemoveTask()
+        }
     }
 
     override fun onExtensionPopupNewSession(uri: String): GeckoResult<GeckoSession> {

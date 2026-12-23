@@ -330,4 +330,20 @@
     <string name="custom_engine_delete_message">Remove \"%1$s\" from your search engines?</string>
     <string name="custom_engine_delete_action">Remove</string>
     <string name="custom_engine_deleted">Removed %1$s</string>
+    <string name="settings_group_tracking_cookies">Tracking &amp; cookies</string>
+    <string name="settings_group_security_signals">Security &amp; privacy signals</string>
+    <string name="settings_group_browsing_data">Browsing data</string>
+    <string name="pref_tracking_protection_title">Tracking protection</string>
+    <string name="pref_cookie_policy_title">Cookie policy</string>
+    <string name="pref_https_only_title">HTTPS-Only mode</string>
+    <string name="pref_gpc_title">Global Privacy Control</string>
+    <string name="pref_gpc_summary">Tell websites not to sell or share your personal data</string>
+    <string name="pref_dnt_title">Send Do Not Track</string>
+    <string name="pref_dnt_summary">Request that websites do not track you</string>
+    <string name="pref_clear_browsing_data_title">Clear browsing data</string>
+    <string name="pref_clear_browsing_data_summary">Delete tabs, history, cookies, cache, and site data</string>
+    <string name="pref_clear_on_quit_title">Clear data on quit</string>
+    <string name="pref_clear_on_quit_summary">Automatically delete selected data when quitting Corsac</string>
+    <string name="pref_clear_on_quit_categories_title">Data to clear on quit</string>
+    <string name="pref_clear_on_quit_none">None selected</string>
 </resources>
