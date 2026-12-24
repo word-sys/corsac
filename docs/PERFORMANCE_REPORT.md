@@ -168,3 +168,39 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 ### Result
 
 `Leak Stress Test: PASS`
+
+## Step 166 — Cold-Start Critical-Path Optimization
+
+- **Date (UTC):** `2026-12-24`
+- **Reference Device:** Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`, serial `4100fe9fe4b813f3`)
+- **Benchmark Tool:** `scripts/bench-cold-start.sh` (`5` runs per scenario, `am force-stop` + `sleep 2` + `am start -W`)
+- **APK Variant:** `app/build/outputs/apk/releaseDebuggable/app-releaseDebuggable.apk`
+
+### Changes Applied
+
+- `CorsacApplication.kt`: deferred `IncomingFileHandler.cleanupStaleFiles`, Room database warmup (`database.openHelper.readableDatabase`), `faviconCache.sweepDiskCache()`, and `tabManager.pruneOrphanThumbnails()` behind a one-shot `Looper.myQueue().addIdleHandler` running on `appIoScope`.
+- `FaviconCache.kt`: added `suspend fun sweepDiskCache()` exposing `enforceDiskBudget()` off the main thread.
+- `TabManager.kt`: removed synchronous `thumbnailManager.pruneOrphans(...)` from `restoreOrCreateInitialTab(...)` and added `pruneOrphanThumbnails()`.
+- `BrowserActivity.kt`:
+  - Made `downloadManager` and `overflowMenu` lazy so Room and popup inflation stay off `onCreate()`.
+  - Deferred `TopSitesAdapter` / `AwesomeAdapter` / `connectLiveQueries(...)` setup into `ensureAwesomeScreenWired()` (triggered on first user access or via post-frame `IdleHandler`).
+  - Kept `about:home` drawing immediately on frame 1 with zero Gecko process spawn.
+  - For restored web tabs on cold start, painted toolbar metadata immediately on frame 1 and deferred `switchToTab(...)` (Gecko session spawn) behind a one-shot `Looper.myQueue().addIdleHandler` guarded by `pendingInitialWebTabId`.
+
+### Before vs. After Results (`bench-cold-start.sh`, 5 runs)
+
+| Scenario & Metric | Before (Baseline) | After (Step 166) | Delta |
+| :--- | ---: | ---: | ---: |
+| **`about:home` `TotalTime` (ms)** | `min=598 median=610 max=647` | **`min=513 median=522 max=546`** | **`-88 ms` (`-14.4%`)** |
+| **`about:home` `WaitTime` (ms)** | `min=605 median=620 max=658` | **`min=521 median=532 max=557`** | **`-88 ms` (`-14.2%`)** |
+| `about:home` processes after Run 5 | `1` (`VSZ 1,665,524 KB`, `RSS 126,000 KB`) | **`1` (`VSZ 1,189,984 KB`, `RSS 90,700 KB`)** | **`-475.5 MB VSZ`, `-35.3 MB RSS` (`0` Gecko procs)** |
+| **Restored `example.com` `TotalTime` (ms)** | `min=594 median=605 max=13186*` | **`min=582 median=583 max=11869*`** | **`-22 ms` (`-3.6%`)** |
+| **Restored `example.com` `WaitTime` (ms)** | `min=604 median=611 max=619` | **`min=590 median=591 max=614`** | **`-20 ms` (`-3.3%`)** |
+| Restored `example.com` procs after settle | `4` (`parent`, `:gpu`, `2× :tab`) | `4` (`parent`, `:gpu`, `2× :tab`) | — |
+| Logcat fatal / `SIGSEGV` / `SIGILL` | — | `0` (`ZERO_FATAL_HITS`) | — |
+
+*\*Run 1 `TotalTime` (`13186` before, `11869` after) reflects Android 6.0.1's `ActivityManager` idle-window counter artifact after prior `am start`; matching `ThisTime` values were `602 ms` (before) and `599 ms` (after).*
+
+**Individual runs (After):**
+- `about:home`: `546 / 518 / 513 / 526 / 522 ms` (`TotalTime`), `557 / 526 / 521 / 533 / 532 ms` (`WaitTime`)
+- Restored `https://example.com`: `11869* / 604 / 582 / 583 / 583 ms` (`TotalTime`), `606 / 614 / 590 / 591 / 591 ms` (`WaitTime`)

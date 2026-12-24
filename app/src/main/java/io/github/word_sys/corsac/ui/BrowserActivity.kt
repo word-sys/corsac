@@ -11,6 +11,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.os.Looper
 import android.provider.Browser
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -110,13 +111,25 @@ class BrowserActivity :
     private var wasActiveSessionLoading: Boolean = false
     private var undoSnackbar: Snackbar? = null
     private lateinit var permissionDelegate: SessionPermissionDelegate
-    private lateinit var downloadManager: CorsacDownloadManager
+    private val downloadManager: CorsacDownloadManager by lazy {
+        CorsacDownloadManager(this, CorsacApplication.from(this).database).apply {
+            onXpiResponse = { response ->
+                runCatching { response.body?.close() }
+                installExtensionFromUrl(response.uri)
+                true
+            }
+        }
+    }
     private lateinit var fullscreenManager: FullscreenManager
     private lateinit var toolbarPositionController: ToolbarPositionController
     private lateinit var dynamicToolbarController: DynamicToolbarController
     private lateinit var findInPageController: FindInPageController
     private lateinit var awesomeScreenController: AwesomeScreenController
-    private lateinit var overflowMenu: BrowserOverflowMenu
+    private var overflowMenuInitialized = false
+    private val overflowMenu: BrowserOverflowMenu by lazy {
+        overflowMenuInitialized = true
+        BrowserOverflowMenu(this)
+    }
     private var overflowMenuJob: Job? = null
     private var pinnedExtensionAction: ExtensionActionState? = null
     private val extensionActionsListener = CorsacActionDelegate.Listener { _, actions ->
@@ -128,6 +141,8 @@ class BrowserActivity :
     private lateinit var topSitesStore: TopSitesStore
     private lateinit var topSitesAdapter: TopSitesAdapter
     private lateinit var awesomeAdapter: AwesomeAdapter
+    private var awesomeScreenWired = false
+    private var pendingInitialWebTabId: String? = null
     private lateinit var searchEngineStore: SearchEngineStore
     private lateinit var searchSuggestionClient: SearchSuggestionClient
     private var crashBannerBinding: ViewCrashBannerBinding? = null
@@ -404,13 +419,6 @@ class BrowserActivity :
             onVisibilityChanged = { updateToolbarLock() },
         )
         val app = CorsacApplication.from(this)
-        downloadManager = CorsacDownloadManager(this, app.database).apply {
-            onXpiResponse = { response ->
-                runCatching { response.body?.close() }
-                installExtensionFromUrl(response.uri)
-                true
-            }
-        }
         binding.browserToolbar.post {
             if (!isDestroyed) {
                 dynamicToolbarController.onToolbarPositionChanged()
@@ -429,28 +437,6 @@ class BrowserActivity :
             onVisibilityChanged = { updateToolbarLock() },
             toolbarPositionProvider = { toolbarPositionController.position },
         )
-        topSitesAdapter = TopSitesAdapter(
-            onSiteClick = { site ->
-                awesomeScreenController.dismiss()
-                loadUrlInActiveTab(site.url)
-            },
-            onSiteLongClick = { site ->
-                TopSitesAdapter.showItemActionsDialog(
-                    activity = this,
-                    site = site,
-                    onTogglePin = { toggled ->
-                        refreshTopSites(topSitesStore.togglePin(toggled.id))
-                    },
-                    onRemove = { removed ->
-                        refreshTopSites(topSitesStore.remove(removed.id))
-                    },
-                )
-            },
-        )
-        awesomeScreenController.topSitesBinding.topSitesRecycler.apply {
-            layoutManager = TopSitesAdapter.createListLayoutManager(this@BrowserActivity)
-            adapter = topSitesAdapter
-        }
         binding.homeView.callbacks = object : HomeView.Callbacks {
             override fun onOpenUrl(url: String) {
                 loadUrlInActiveTab(url)
@@ -470,10 +456,12 @@ class BrowserActivity :
             }
 
             override fun onOpenBookmarks() {
+                ensureAwesomeScreenWired()
                 awesomeScreenController.show("", AwesomeScreenController.HomePanelTab.BOOKMARKS)
             }
 
             override fun onOpenHistory() {
+                ensureAwesomeScreenWired()
                 awesomeScreenController.show("", AwesomeScreenController.HomePanelTab.HISTORY)
             }
 
@@ -485,39 +473,6 @@ class BrowserActivity :
                 openExtensions()
             }
         }
-        refreshTopSites(topSitesStore.getAll())
-
-        awesomeAdapter = AwesomeAdapter(
-            onNavigateUrl = { url ->
-                awesomeScreenController.dismiss()
-                loadUrlInActiveTab(url)
-            },
-            onSwitchToTab = { tabId ->
-                awesomeScreenController.dismiss()
-                tabManager.selectTab(tabId)
-            },
-            onSearchQuery = { query ->
-                val searchUrl = searchEngineStore.getActiveEngine().buildSearchUrl(query)
-                awesomeScreenController.dismiss()
-                loadUrlInActiveTab(searchUrl)
-            },
-            onInsertSuggestion = { query -> awesomeScreenController.setInputText(query) },
-        )
-        awesomeScreenController.recyclerView.adapter = awesomeAdapter
-        awesomeScreenController.connectLiveQueries(
-            AwesomeScreenController.LiveQuerySources(
-                scope = lifecycleScope,
-                adapter = awesomeAdapter,
-                tabStore = app.tabManager.tabStore,
-                bookmarkRepository = app.bookmarkRepository,
-                historyRepository = app.historyRepository,
-                searchEngineProvider = { searchEngineStore.getActiveEngine() },
-                searchSuggestionClient = searchSuggestionClient,
-                isPrivateProvider = { app.tabManager.tabStore.activeTab()?.isPrivate == true },
-                suggestionsEnabledProvider = { app.preferences.searchSuggestionsEnabled },
-                privateSuggestionsEnabledProvider = { app.preferences.privateSearchSuggestionsEnabled },
-            ),
-        )
         applyAppearancePreferences()
         app.preferences.registerListener(preferenceChangeListener)
         applyToolbarPositionFromIntent(intent)
@@ -532,9 +487,9 @@ class BrowserActivity :
         app.extensionManager.actionDelegate.addListener(extensionActionsListener)
         app.extensionManager.actionDelegate.setPopupHandler(extensionPopupHandler)
         binding.browserToolbar.onUrlClicked = {
+            ensureAwesomeScreenWired()
             awesomeScreenController.show(currentTabState().url)
         }
-        overflowMenu = BrowserOverflowMenu(this)
         binding.browserToolbar.onMenuClicked = { showOverflowMenu() }
         binding.browserToolbar.onSecurityClicked = {
             activeSession?.let { session ->
@@ -621,7 +576,43 @@ class BrowserActivity :
                 )
             }
         }
-        switchToTab(initialTab)
+        val isInitialHome = HomeView.isHomeUrl(initialTab.url) &&
+            initialTab.serializedState.isNullOrEmpty() &&
+            !tabManager.sessionPool.contains(initialTab.id)
+        if (savedInstanceState == null && pendingColdFileIntent == null && !isInitialHome) {
+            activeTabId = initialTab.id
+            setHomeVisible(false, animate = false)
+            binding.browserToolbar.setPrivateMode(initialTab.isPrivate)
+            applySystemBarPrivacyTint(initialTab.isPrivate)
+            binding.browserToolbar.render(
+                TabState(
+                    tabId = initialTab.id,
+                    url = initialTab.url,
+                    title = initialTab.title,
+                    isPrivate = initialTab.isPrivate,
+                ),
+            )
+            pendingInitialWebTabId = initialTab.id
+            Looper.myQueue().addIdleHandler {
+                if (!isDestroyed && !isQuitting && pendingInitialWebTabId == initialTab.id) {
+                    pendingInitialWebTabId = null
+                    val target = tabManager.tabStore.getTab(initialTab.id)
+                        ?: tabManager.tabStore.activeTab()
+                    if (target != null) {
+                        switchToTab(target)
+                    }
+                }
+                false
+            }
+        } else {
+            switchToTab(initialTab)
+        }
+        Looper.myQueue().addIdleHandler {
+            if (!isDestroyed && !isQuitting) {
+                ensureAwesomeScreenWired()
+            }
+            false
+        }
         updateTabCounter(tabManager.tabStore.snapshot())
         if (pendingColdFileIntent != null) {
             handleIncomingFileIntent(pendingColdFileIntent)
@@ -697,7 +688,8 @@ class BrowserActivity :
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (overflowMenu.isShowing) {
+        pendingInitialWebTabId = null
+        if (overflowMenuInitialized && overflowMenu.isShowing) {
             overflowMenu.dismiss()
         }
         if (awesomeScreenController.isShowing) {
@@ -768,6 +760,7 @@ class BrowserActivity :
             if (event.isCtrlPressed) {
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_L -> {
+                        ensureAwesomeScreenWired()
                         awesomeScreenController.show(currentTabState().url)
                         return true
                     }
@@ -818,7 +811,7 @@ class BrowserActivity :
             awesomeScreenController.dismiss()
             return
         }
-        if (overflowMenu.isShowing) {
+        if (overflowMenuInitialized && overflowMenu.isShowing) {
             overflowMenu.dismiss()
             return
         }
@@ -863,7 +856,9 @@ class BrowserActivity :
         findInPageController.cancelAnimations()
         CorsacMotion.cancelAndReset(binding.homeView)
         crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
-        overflowMenu.dismiss()
+        if (overflowMenuInitialized) {
+            overflowMenu.dismiss()
+        }
         pendingDownloadCancel?.invoke()
         pendingDownloadCancel = null
         pendingDownloadAction = null
@@ -924,12 +919,75 @@ class BrowserActivity :
         )
     }
 
+    private fun ensureAwesomeScreenWired() {
+        if (awesomeScreenWired || isDestroyed) return
+        awesomeScreenWired = true
+        val app = CorsacApplication.from(this)
+        topSitesAdapter = TopSitesAdapter(
+            onSiteClick = { site ->
+                awesomeScreenController.dismiss()
+                loadUrlInActiveTab(site.url)
+            },
+            onSiteLongClick = { site ->
+                TopSitesAdapter.showItemActionsDialog(
+                    activity = this,
+                    site = site,
+                    onTogglePin = { toggled ->
+                        refreshTopSites(topSitesStore.togglePin(toggled.id))
+                    },
+                    onRemove = { removed ->
+                        refreshTopSites(topSitesStore.remove(removed.id))
+                    },
+                )
+            },
+        )
+        awesomeScreenController.topSitesBinding.topSitesRecycler.apply {
+            layoutManager = TopSitesAdapter.createListLayoutManager(this@BrowserActivity)
+            adapter = topSitesAdapter
+        }
+        topSitesAdapter.submitList(topSitesStore.getAll())
+        awesomeAdapter = AwesomeAdapter(
+            onNavigateUrl = { url ->
+                awesomeScreenController.dismiss()
+                loadUrlInActiveTab(url)
+            },
+            onSwitchToTab = { tabId ->
+                awesomeScreenController.dismiss()
+                tabManager.selectTab(tabId)
+            },
+            onSearchQuery = { query ->
+                val searchUrl = searchEngineStore.getActiveEngine().buildSearchUrl(query)
+                awesomeScreenController.dismiss()
+                loadUrlInActiveTab(searchUrl)
+            },
+            onInsertSuggestion = { query -> awesomeScreenController.setInputText(query) },
+        )
+        awesomeScreenController.recyclerView.adapter = awesomeAdapter
+        awesomeScreenController.connectLiveQueries(
+            AwesomeScreenController.LiveQuerySources(
+                scope = lifecycleScope,
+                adapter = awesomeAdapter,
+                tabStore = app.tabManager.tabStore,
+                bookmarkRepository = app.bookmarkRepository,
+                historyRepository = app.historyRepository,
+                searchEngineProvider = { searchEngineStore.getActiveEngine() },
+                searchSuggestionClient = searchSuggestionClient,
+                isPrivateProvider = { app.tabManager.tabStore.activeTab()?.isPrivate == true },
+                suggestionsEnabledProvider = { app.preferences.searchSuggestionsEnabled },
+                privateSuggestionsEnabledProvider = { app.preferences.privateSearchSuggestionsEnabled },
+            ),
+        )
+    }
+
     private fun refreshTopSites(sites: List<TopSite> = topSitesStore.getAll()) {
-        topSitesAdapter.submitList(sites)
+        if (::topSitesAdapter.isInitialized) {
+            topSitesAdapter.submitList(sites)
+        }
         binding.homeView.submitTopSites(sites)
     }
 
     private fun loadUrlInActiveTab(url: String) {
+        pendingInitialWebTabId = null
         if (HomeView.isHomeUrl(url)) {
             showHomeForActiveTab(url)
             return
@@ -954,6 +1012,7 @@ class BrowserActivity :
     }
 
     private fun showHomeForActiveTab(homeUrl: String = HomeView.URL_ABOUT_HOME) {
+        pendingInitialWebTabId = null
         val tab = tabManager.tabStore.activeTab() ?: return
         findInPageController.dismiss(animate = false)
         activeSession?.let { prev ->
@@ -983,6 +1042,7 @@ class BrowserActivity :
     }
 
     private fun switchToTab(tab: TabModel) {
+        pendingInitialWebTabId = null
         if (::findInPageController.isInitialized && tab.id != activeTabId) {
             findInPageController.dismiss(animate = false)
         }

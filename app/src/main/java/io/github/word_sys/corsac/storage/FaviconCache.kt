@@ -259,6 +259,12 @@ class FaviconCache(
         }
     }
 
+    suspend fun sweepDiskCache() {
+        withContext(ioDispatcher) {
+            enforceDiskBudget()
+        }
+    }
+
     private fun enforceDiskBudget() {
         if (!diskDir.exists()) return
         val files = diskDir.listFiles()?.toMutableList() ?: return

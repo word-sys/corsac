@@ -115,9 +115,6 @@ class TabManager(
                 val restored = serializer.load()
                 if (restored.tabs.isNotEmpty()) {
                     tabStore.addAll(restored.tabs, restored.activeTabId)
-                    thumbnailManager.pruneOrphans(
-                        restored.tabs.mapTo(HashSet(restored.tabs.size)) { it.id },
-                    )
                 }
             }
         }
@@ -126,6 +123,12 @@ class TabManager(
         }
         tabStore.activeTab()?.let { return it }
         return createTab(url = defaultUrl, isPrivate = false, select = true)
+    }
+
+    fun pruneOrphanThumbnails() {
+        val tabs = tabStore.snapshot().tabs
+        if (tabs.isEmpty()) return
+        thumbnailManager.pruneOrphans(tabs.mapTo(HashSet(tabs.size)) { it.id })
     }
 
     fun createTab(

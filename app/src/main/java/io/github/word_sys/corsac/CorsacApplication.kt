@@ -3,7 +3,10 @@ package io.github.word_sys.corsac
 
 import android.app.Application
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import java.util.concurrent.atomic.AtomicBoolean
 import io.github.word_sys.corsac.extensions.CorsacExtensionTabDelegate
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.extensions.ExtensionManager
@@ -60,6 +63,7 @@ class CorsacApplication : Application() {
     }
     @Volatile
     private var tabManagerInitialized = false
+    private val deferredStartupScheduled = AtomicBoolean(false)
 
     val runtimeManager: GeckoRuntimeManager by lazy {
         GeckoRuntimeManager(this).also { manager ->
@@ -126,8 +130,30 @@ class CorsacApplication : Application() {
         super.onCreate()
         ThemeController.applySavedAppTheme(this)
         registerComponentCallbacks(memoryPressureManager)
-        appIoScope.launch {
-            IncomingFileHandler.cleanupStaleFiles(cacheDir)
+        scheduleDeferredStartupWork()
+    }
+
+    private fun scheduleDeferredStartupWork() {
+        if (!deferredStartupScheduled.compareAndSet(false, true)) return
+        val registerIdle = {
+            Looper.myQueue().addIdleHandler {
+                appIoScope.launch {
+                    runCatching { IncomingFileHandler.cleanupStaleFiles(cacheDir) }
+                    runCatching { database.openHelper.readableDatabase }
+                    runCatching { faviconCache.sweepDiskCache() }
+                    runCatching {
+                        if (tabManagerInitialized) {
+                            tabManager.pruneOrphanThumbnails()
+                        }
+                    }
+                }
+                false
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            registerIdle()
+        } else {
+            Handler(Looper.getMainLooper()).post(registerIdle)
         }
     }
 
