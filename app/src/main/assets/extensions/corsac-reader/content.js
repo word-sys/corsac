@@ -2,7 +2,7 @@
 (function () {
   "use strict";
 
-  const NATIVE_APP = "corsac-reader";
+  const NATIVE_APP = "corsacReader";
   let lastUrl = null;
   let lastReaderable = null;
   let nativePort = null;

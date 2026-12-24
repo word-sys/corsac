@@ -408,7 +408,7 @@ class ReaderModeController(
         const val EXTENSION_ID = "corsac-reader@corsac.local"
         const val ASSET_PATH = "extensions/corsac-reader"
         const val READER_CSS_ASSET_PATH = "extensions/corsac-reader/reader.css"
-        const val NATIVE_APP = "corsac-reader"
+        const val NATIVE_APP = "corsacReader"
         const val READER_CSP =
             "default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; " +
                 "font-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; " +

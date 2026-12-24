@@ -355,3 +355,38 @@ Phase 8 (`Step 102`) is now unlocked.
 
 Phase 9 (`Step 118`) is now unlocked.
 
+---
+
+## Phase 10: Polish, Reader Mode, Find in Page & Settings (Step 156)
+
+**Date (UTC):** `2026-12-24T07:19Z`
+**Device:** Samsung Galaxy Note 4 `SM-N910C` (`trelte`, Android `6.0.1` / API `23`, `armeabi-v7a`, ADB `4100fe9fe4b813f3`)
+**APK:** `app/build/outputs/apk/debug/app-debug.apk` (`150,783,270` bytes, SHA-256 `70e02291f06a5a570f9f5613f7f388d7a7d8cfb656ac33b18cce326df5a9bfaa`)
+
+### Issue Found & Fixed During Bring-Up
+
+- **Reader Mode `nativeMessaging` App Name Schema Bug:** On initial verification, `btn_reader` never appeared and `menu_reader_mode` remained disabled on `en.wikipedia.org/wiki/Corsac_fox`, `en.wikipedia.org/wiki/Fennec_fox`, and `paulgraham.com/avg.html`. Root cause: GeckoView's WebExtension schema (`toolkit/components/extensions/schemas/runtime.json`) enforces `^\w+(\.\w+)*$` on `browser.runtime.connectNative` / `sendNativeMessage`, rejecting `"corsac-reader"` due to the hyphen (silently caught by `try/catch`). Renamed `NATIVE_APP` from `"corsac-reader"` to `"corsacReader"` in `ReaderModeController.kt`, `assets/extensions/corsac-reader/content.js`, and `assets/extensions/corsac-reader/background.js`, bumped `manifest.json` from `1.0.0` to `1.0.1` so AddonManager upgrades cached built-in installs, and added `readerNativeAppMatchesGeckoSchema` in `ExtensionLogicTest.kt`.
+- **`about:config` Infinite Spinner (`kBaselineSystemCSP`):** Opening `about:config` showed only its loading spinner because upstream Gecko `esr153` attaches `kBaselineSystemCSP` (`script-src chrome: resource: moz-src:`) when `security.chrome_baseline_csp.enabled` is `true`, blocking inline `onload`/`onclick`/`oninput` handlers in `mobile/shared/chrome/geckoview/config.xhtml` (`IsExemptedFromBaselineSystemCSP` missed Android `about:config`). Added `security.chrome_baseline_csp.enabled: false` to `GeckoRuntimeManager.buildRuntimeConfigYaml` (same setting Thunderbird uses in `StaticPrefList.yaml`) and added `runtimeConfigYamlDisablesBaselineChromeCspAndWebAuthn` in `CorsacPreferencesListenerTest.kt`. *(Optional future `patches/0014` candidate: exempt Android `about:config` directly in `IsExemptedFromBaselineSystemCSP` on the next `esr153` engine rebuild.)*
+
+### Verified Results
+
+| Check | Status | Details |
+| --- | --- | --- |
+| Local Audits & Tests (Post-Fix) | `PASS` | `audit-xml-api23: OK`, `check-repo-hygiene: OK`, `check-license-headers: OK (149 files checked)`, `./gradlew :app:assembleDebug :app:testDebugUnitTest` (`BUILD SUCCESSFUL`). |
+| Reader Mode Extraction & Appearance | `PASS` | Cold launch `https://en.wikipedia.org/wiki/Corsac_fox` (`ThisTime: 631 ms`). `btn_reader` appeared cleanly; toggling extracted the article cleanly. Opened `ReaderAppearanceDialog` (`menu_reader_appearance`): verified Light, Sepia, and Dark themes visually (`screencap`), toggled `Serif` (`selected="true"`), zoomed font `18 px` → `22 px` via `A+`, restored `Light` / `Sans-serif` / `18 px`, and exited cleanly back to `en.wikipedia.org/wiki/Corsac_fox`. *(Minor polish note: URL bar displays `data:text/html;charset...` with warning triangle while in Reader Mode.)* |
+| Find in Page | `PASS` | On `en.wikipedia.org/wiki/Corsac_fox`, searching `"fox"` stepped Next `2/53` and Prev `1/53` (and on `Fennec_fox`, `2/99` ↔ `1/99` with active/passive highlights verified visually). Closed cleanly. |
+| Request Desktop Site | `PASS` | Toggled `Desktop site` ON; desktop Wikipedia layout with infobox & sidebar verified visually and `menu_desktop_site_checkbox` confirmed `checked="true"`. Toggled back OFF. |
+| Share Chooser | `PASS` | Overflow `Share` action launched `android/com.android.internal.app.ChooserActivity`; dismissed cleanly with Back. |
+| Add to Home Screen | `PASS` | Opened sharp `dialog_add_shortcut` with Wikipedia favicon preview, editable title (`Corsac fox - Wikipedia`), and URL preview; tapping `Add` delivered `com.android.launcher.action.INSTALL_SHORTCUT` to `com.sec.android.app.launcher`. |
+| Save as PDF to Downloads | `PASS` | Overflow `Save as PDF` → chooser → Android 6 SAF `DocumentsUI` (`Download` folder) wrote `Corsac_fox_-_Wikipedia.pdf` (`2,766,401` bytes, verified `%PDF-1.7` header via `dd`). Test PDF removed afterward. |
+| Settings: App Dark Mode vs Web Color Scheme | `PASS` | `SettingsActivity` rendered all 5 categories (`Appearance & general`, `Search`, `Privacy & security`, `Advanced`, `About & license`). Switching `App theme` to `Dark` updated native chrome to `#2A2A2E` / `#E8923A` with sharp `0dp` switches while `Website color scheme` stayed `Light` independently (restored `Light` afterward). |
+| Live Tracking Protection & Site Permissions | `PASS` | In `Privacy & security`, `Tracking protection` switched live `Strict` → `Standard` → `Strict` with zero crash/restart. `Site permissions` confirmed default policies: `Notifications=Block`, `Location=Ask`, `Camera=Ask`, `Microphone=Ask`, `Autoplay (with sound)=Block`, `Autoplay (muted)=Allow`, `Persistent storage=Ask`. |
+| `about:config` | `PASS` | In `Advanced`, `Engine preferences (about:config)` opened warning dialog (`Open about:config?`); tapping `Continue` opened `about:config` cleanly in a Corsac browser tab (`Font size` slider also confirmed disabled while `Automatic font sizing` is `ON`). After the `security.chrome_baseline_csp.enabled: false` fix, verified full pref list rendered (`accessibility.AOM.enabled`, `accessibility.accesskeycausesactivation`, etc.), `Toggle` / `Reset` buttons worked live, filtering `"aboutConfig"` returned `general.aboutConfig.enable` = `true`, and logcat showed `ZERO_CSP_ERRORS` and `ZERO_FATAL_SIGNATURES`. |
+| `about:license` & Third-Party Notices | `PASS` | `About & license` showed `0.1.0-esr153 (1)`, `Gecko esr153 (ddb95fa1bb)`, `armeabi-v7a`, `MPL-2.0`, and repository URL. `Third-party notices` dialog rendered bundled notices (including Readability `v0.6.0` and `MPL-2.0` source-offer policy); `Gecko license (about:license)` opened cleanly in a Corsac browser tab (verified visually). |
+| Clear Data on Quit | `PASS` | Verified `files/sessions/` held `tabs.json` (`2,009` bytes) + 5 `state_*.json` files. Enabled `Clear data on quit` with `Open tabs` checked; overflow `Quit` appeared and tapping it finished `BrowserActivity` (`mLastPausedActivity ... t8 f`), returned focus to Launcher, cleared all 5 `state_*.json` files and shrank `tabs.json` to `23` bytes; relaunch opened fresh `about:home` (`tab_counter_text=1`, `ThisTime: 168 ms`). Restored `pref_clear_on_quit=false` afterward. |
+| Crash / Linker / Fatal Audit | `PASS` | `ZERO_FATAL_SIGNATURES` (`0` `FATAL EXCEPTION`, `0` `Fatal signal`, `0` `SIGSEGV`, `0` `SIGILL`, `0` `UnsatisfiedLinkError`, `0` `NoSuchMethodError`, `0` `NoClassDefFoundError`, `0` `FileUriExposedException`, `0` `ANR in io.github.word_sys.corsac`). |
+
+**Phase 10 Note 4 Verification: PASS**
+
+Phase 11 (`Step 157`) is now unlocked.
+

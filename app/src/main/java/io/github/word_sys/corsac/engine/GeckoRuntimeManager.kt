@@ -191,8 +191,11 @@ class GeckoRuntimeManager(context: Context) {
     companion object {
         private const val RUNTIME_CONFIG_FILENAME = "corsac-geckoview-config.yaml"
 
-        private fun buildRuntimeConfigYaml(sendDoNotTrack: Boolean): String =
+        // Gecko esr153 attaches kBaselineSystemCSP to Android about:config (config.xhtml),
+        // blocking its inline onload/onclick handlers unless baseline CSP is disabled.
+        internal fun buildRuntimeConfigYaml(sendDoNotTrack: Boolean): String =
             "prefs:\n" +
+                "  security.chrome_baseline_csp.enabled: false\n" +
                 "  security.webauth.webauthn: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +

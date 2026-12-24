@@ -218,4 +218,9 @@ class ExtensionLogicTest {
         assertFalse(SessionNavigationDelegate.isAboutAddonsUri("   "))
         assertFalse(SessionNavigationDelegate.isAboutAddonsUri(null))
     }
+
+    @Test
+    fun readerNativeAppMatchesGeckoSchema() {
+        assertTrue(ReaderModeController.NATIVE_APP.matches(Regex("^\\w+(\\.\\w+)*$")))
+    }
 }
