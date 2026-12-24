@@ -60,7 +60,19 @@ class ExternalIntentTest {
         val dataIntent = Intent(Intent.ACTION_VIEW, Uri.parse("data:text/html,<h1>Hi</h1>"))
         val missingHost = Intent(Intent.ACTION_VIEW, Uri.parse("https:///only-path"))
         val newlineUrl = Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/\r\nbad"))
-        val nonHtmlFile = Intent(Intent.ACTION_VIEW).setDataAndType(
+        val apkFile = Intent(Intent.ACTION_VIEW).setDataAndType(
+            Uri.parse("file:///sdcard/Download/app.apk"),
+            "application/vnd.android.package-archive",
+        )
+        val zipFile = Intent(Intent.ACTION_VIEW).setDataAndType(
+            Uri.parse("file:///sdcard/Download/archive.zip"),
+            "application/zip",
+        )
+        val octetFile = Intent(Intent.ACTION_VIEW).setDataAndType(
+            Uri.parse("file:///sdcard/Download/blob.bin"),
+            "application/octet-stream",
+        )
+        val pngFile = Intent(Intent.ACTION_VIEW).setDataAndType(
             Uri.parse("file:///sdcard/Download/photo.png"),
             "image/png",
         )
@@ -73,7 +85,10 @@ class ExternalIntentTest {
         assertNull(BrowserActivity.parseExternalViewIntent(dataIntent, activeTab = null))
         assertNull(BrowserActivity.parseExternalViewIntent(missingHost, activeTab = null))
         assertNull(BrowserActivity.parseExternalViewIntent(newlineUrl, activeTab = null))
-        assertNull(BrowserActivity.parseExternalViewIntent(nonHtmlFile, activeTab = null))
+        assertNull(BrowserActivity.parseExternalViewIntent(apkFile, activeTab = null))
+        assertNull(BrowserActivity.parseExternalViewIntent(zipFile, activeTab = null))
+        assertNull(BrowserActivity.parseExternalViewIntent(octetFile, activeTab = null))
+        assertNotNull(BrowserActivity.parseExternalViewIntent(pngFile, activeTab = null))
         assertNull(BrowserActivity.parseExternalViewIntent(historyIntent, activeTab = null))
     }
 

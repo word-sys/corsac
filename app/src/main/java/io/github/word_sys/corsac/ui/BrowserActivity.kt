@@ -21,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
@@ -62,6 +63,7 @@ import io.github.word_sys.corsac.ui.find.FindInPageController
 import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
+import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
@@ -78,6 +80,7 @@ import io.github.word_sys.corsac.util.HomeScreenShortcutHelper
 import io.github.word_sys.corsac.util.PrintPdfHelper
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlClassifier
+import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -138,6 +141,8 @@ class BrowserActivity :
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
     private var pendingDownloadAction: (() -> Unit)? = null
     private var pendingDownloadCancel: (() -> Unit)? = null
+    private var pendingFileReadAction: (() -> Unit)? = null
+    private var pendingFileReadCancel: (() -> Unit)? = null
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
@@ -150,6 +155,20 @@ class BrowserActivity :
         } else {
             cancel?.invoke()
             showSnackbar(getString(R.string.download_permission_denied))
+        }
+    }
+    private val readStoragePermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        val action = pendingFileReadAction
+        val cancel = pendingFileReadCancel
+        pendingFileReadAction = null
+        pendingFileReadCancel = null
+        if (granted) {
+            action?.invoke()
+        } else {
+            cancel?.invoke()
+            showSnackbar(getString(R.string.file_open_permission_denied))
         }
     }
     private var onCloseFindInPage: (() -> Boolean)? = null
@@ -287,6 +306,48 @@ class BrowserActivity :
         }
 
         override fun onExternalResponse(response: WebResponse) {
+            val contentType = response.headers.entries
+                .firstOrNull { it.key.equals("content-type", ignoreCase = true) }
+                ?.value
+            val contentDisposition = response.headers.entries
+                .firstOrNull { it.key.equals("content-disposition", ignoreCase = true) }
+                ?.value
+            val isAttachment = contentDisposition
+                ?.contains("attachment", ignoreCase = true) == true
+            val isInlinePdf = IncomingFileHandler.normalizeMimeType(contentType) == "application/pdf" &&
+                !isAttachment &&
+                response.body != null
+            if (isInlinePdf) {
+                val targetTabId = activeTabId ?: tabManager.tabStore.activeTabId()
+                val rawName = Uri.parse(response.uri).lastPathSegment ?: "document.pdf"
+                lifecycleScope.launch {
+                    val result = IncomingFileHandler.stageStream(
+                        context = this@BrowserActivity,
+                        input = response.body!!,
+                        rawFilename = rawName,
+                        mimeType = "application/pdf",
+                    )
+                    if (isDestroyed) return@launch
+                    when (result) {
+                        is IncomingFileHandler.OpenFileResult.Ready -> {
+                            hideCrashBanner()
+                            currentScrollY = 0
+                            dynamicToolbarController.onPageNavigation()
+                            if (targetTabId != null && targetTabId == activeTabId) {
+                                loadUrlInActiveTab(result.fileUri)
+                            } else {
+                                tabManager.createTab(
+                                    url = result.fileUri,
+                                    isPrivate = activeSession?.state?.isPrivate == true,
+                                    select = true,
+                                )
+                            }
+                        }
+                        else -> showFileOpenError(result)
+                    }
+                }
+                return
+            }
             runWithStoragePermission(
                 onCancel = { runCatching { response.body?.close() } },
             ) {
@@ -514,9 +575,22 @@ class BrowserActivity :
         )
         tabManager = app.tabManager
         tabManager.tabStore.addListener(tabStoreListener)
+        val pendingColdFileIntent = if (savedInstanceState == null &&
+            IncomingFileHandler.isFileOrContentViewIntent(intent)
+        ) {
+            intent
+        } else {
+            null
+        }
         val initialTab = if (savedInstanceState == null) {
             if (intent?.action == PrivateBrowsingNotification.ACTION_CLOSE_PRIVATE_TABS) {
                 tabManager.closePrivateTabsImmediately()
+                tabManager.restoreOrCreateInitialTab(
+                    initialUrl = null,
+                    defaultUrl = configuredHomepageUrl(),
+                    restoreSavedTabs = app.preferences.restoreTabsOnStartup,
+                )
+            } else if (pendingColdFileIntent != null) {
                 tabManager.restoreOrCreateInitialTab(
                     initialUrl = null,
                     defaultUrl = configuredHomepageUrl(),
@@ -548,6 +622,9 @@ class BrowserActivity :
         }
         switchToTab(initialTab)
         updateTabCounter(tabManager.tabStore.snapshot())
+        if (pendingColdFileIntent != null) {
+            handleIncomingFileIntent(pendingColdFileIntent)
+        }
         handleSettingsActionExtras(intent)
         applyThemeModeFromIntent(intent)
     }
@@ -638,6 +715,12 @@ class BrowserActivity :
             if (tabManager.tabStore.activeTab() == null) {
                 tabManager.createTab(url = configuredHomepageUrl(), isPrivate = false, select = true)
             }
+            applyThemeModeFromIntent(intent)
+            return
+        }
+        if (IncomingFileHandler.isFileOrContentViewIntent(intent)) {
+            handleIncomingFileIntent(intent)
+            handleSettingsActionExtras(intent)
             applyThemeModeFromIntent(intent)
             return
         }
@@ -1351,6 +1434,18 @@ class BrowserActivity :
         updatePinnedExtensionUi(actions)
     }
 
+    override fun onOpenDownloadInBrowser(uri: String, filename: String, mimeType: String?) {
+        val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return
+        handleIncomingUri(
+            uri = parsed,
+            mimeType = mimeType ?: IncomingFileHandler.mimeForExtension(
+                IncomingFileHandler.extractExtension(filename),
+            ),
+            allowInternalStaged = false,
+            openInNewTab = true,
+        )
+    }
+
     override fun onRetryDownload(url: String) {
         runWithStoragePermission {
             val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
@@ -1508,6 +1603,7 @@ class BrowserActivity :
                     isDesktopMode = state.isDesktopMode,
                     isReaderable = state.isReaderable,
                     isReaderActive = state.isReaderActive,
+                    canOpenExternalApp = canOpenUrlExternally(state.url),
                     showQuit = app.preferences.clearDataOnQuitEnabled,
                 ),
                 callbacks = object : BrowserOverflowMenu.Callbacks {
@@ -1535,6 +1631,7 @@ class BrowserActivity :
                     override fun onReaderAppearance() = openReaderAppearanceDialog()
                     override fun onAddToHomeScreen() = addCurrentPageToHomeScreen()
                     override fun onSaveAsPdf() = handleSaveAsPdfOrPrint()
+                    override fun onOpenInExternalApp() = openCurrentDocumentInExternalApp()
                     override fun onSettings() = openSettings()
                     override fun onQuit() = quitBrowser()
                 },
@@ -1793,6 +1890,121 @@ class BrowserActivity :
         )
     }
 
+    private fun handleIncomingFileIntent(intent: Intent) {
+        val uri = intent.data ?: return
+        handleIncomingUri(
+            uri = uri,
+            mimeType = intent.type,
+            allowInternalStaged = false,
+            openInNewTab = true,
+        )
+    }
+
+    private fun handleIncomingUri(
+        uri: Uri,
+        mimeType: String?,
+        allowInternalStaged: Boolean,
+        openInNewTab: Boolean,
+    ) {
+        lifecycleScope.launch {
+            val result = IncomingFileHandler.resolveIncomingUri(
+                context = this@BrowserActivity,
+                uri = uri,
+                intentMimeType = mimeType,
+                allowInternalStaged = allowInternalStaged,
+            )
+            if (isDestroyed) return@launch
+            when (result) {
+                is IncomingFileHandler.OpenFileResult.Ready -> {
+                    hideCrashBanner()
+                    currentScrollY = 0
+                    dynamicToolbarController.onPageNavigation()
+                    val activeTab = tabManager.tabStore.activeTab()
+                    if (!openInNewTab || (activeTab != null && !activeTab.isPrivate && HomeView.isHomeUrl(activeTab.url))) {
+                        loadUrlInActiveTab(result.fileUri)
+                    } else {
+                        tabManager.createTab(
+                            url = result.fileUri,
+                            isPrivate = false,
+                            parentTabId = null,
+                            select = true,
+                        )
+                    }
+                }
+                is IncomingFileHandler.OpenFileResult.NeedsReadPermission -> {
+                    pendingFileReadCancel?.invoke()
+                    pendingFileReadAction = {
+                        handleIncomingUri(uri, mimeType, allowInternalStaged, openInNewTab)
+                    }
+                    pendingFileReadCancel = null
+                    readStoragePermissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+                }
+                else -> showFileOpenError(result)
+            }
+        }
+    }
+
+    private fun showFileOpenError(result: IncomingFileHandler.OpenFileResult) {
+        val msgRes = when (result) {
+            is IncomingFileHandler.OpenFileResult.BlockedPrivateStorage -> R.string.file_open_blocked
+            is IncomingFileHandler.OpenFileResult.UnsupportedType -> R.string.file_open_unsupported
+            is IncomingFileHandler.OpenFileResult.FileNotFound -> R.string.file_open_not_found
+            is IncomingFileHandler.OpenFileResult.TooLarge -> R.string.file_open_too_large
+            else -> R.string.file_open_failed
+        }
+        showSnackbar(getString(msgRes))
+    }
+
+    private fun canOpenUrlExternally(url: String): Boolean {
+        val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return false
+        if (scheme == "file") return true
+        return (scheme == "http" || scheme == "https") &&
+            IncomingFileHandler.extractExtension(parsed.path) == "pdf"
+    }
+
+    private fun openCurrentDocumentInExternalApp() {
+        val url = currentTabState().url
+        val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return
+        val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return
+        val intent = when (scheme) {
+            "file" -> {
+                val path = parsed.path ?: return
+                val file = File(path)
+                if (!file.isFile) {
+                    showSnackbar(getString(R.string.file_open_not_found))
+                    return
+                }
+                val contentUri = runCatching {
+                    FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
+                }.getOrNull()
+                if (contentUri == null) {
+                    showSnackbar(getString(R.string.file_open_failed))
+                    return
+                }
+                val mime = IncomingFileHandler.mimeForExtension(
+                    IncomingFileHandler.extractExtension(file.name),
+                ) ?: "*/*"
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(contentUri, mime)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            }
+            "http", "https" -> Intent(Intent.ACTION_VIEW, parsed).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            else -> return
+        }
+        try {
+            startActivity(Intent.createChooser(intent, getString(R.string.menu_open_external_app)))
+        } catch (_: ActivityNotFoundException) {
+            showSnackbar(getString(R.string.download_no_app_to_open))
+        } catch (_: SecurityException) {
+            showSnackbar(getString(R.string.file_open_failed))
+        }
+    }
+
     private fun shareCurrentUrl() {
         val state = currentTabState()
         ShareHelper.shareUrl(this, state.title, state.url)
@@ -1916,7 +2128,7 @@ class BrowserActivity :
         const val EXTRA_OPEN_EXTENSIONS = "corsac.open_extensions"
         const val EXTRA_OPEN_IN_ACTIVE_TAB = "corsac.open_in_active_tab"
         private val SUPPORTED_SCHEMES = setOf("http", "https", "file", "content")
-        private val SUPPORTED_LOCAL_MIME_TYPES = setOf("text/html", "application/xhtml+xml")
+        private val SUPPORTED_LOCAL_MIME_TYPES = IncomingFileHandler.SUPPORTED_MIME_TYPES
         private val SUPPORTED_TEXT_MIME_TYPES = setOf("text/plain", "text/*")
         private val EMBEDDED_HTTP_URL_REGEX = Regex(
             "https?://[^\\s<>\"'`]+",

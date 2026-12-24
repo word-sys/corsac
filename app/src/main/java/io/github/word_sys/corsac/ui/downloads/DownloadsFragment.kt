@@ -27,6 +27,7 @@ import io.github.word_sys.corsac.databinding.FragmentDownloadsBinding
 import io.github.word_sys.corsac.storage.dao.DownloadDao
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
+import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +38,7 @@ class DownloadsFragment : DialogFragment() {
 
     interface Callbacks {
         fun onRetryDownload(url: String)
+        fun onOpenDownloadInBrowser(uri: String, filename: String, mimeType: String?) {}
     }
 
     private var _binding: FragmentDownloadsBinding? = null
@@ -152,7 +154,12 @@ class DownloadsFragment : DialogFragment() {
     private fun showItemActionsDialog(entity: DownloadEntity) {
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (entity.status == DownloadEntity.STATUS_COMPLETED && !entity.contentUri.isNullOrBlank()) {
-            actions.add(getString(R.string.downloads_action_open) to { openDownload(entity) })
+            if (IncomingFileHandler.isSupportedFile(entity.mimeType, entity.filename) && callbacks != null) {
+                actions.add(getString(R.string.downloads_action_open_in_corsac) to { openDownloadInCorsac(entity) })
+                actions.add(getString(R.string.downloads_action_open_external) to { openDownloadExternal(entity) })
+            } else {
+                actions.add(getString(R.string.downloads_action_open) to { openDownloadExternal(entity) })
+            }
             actions.add(getString(R.string.downloads_action_share) to { shareDownload(entity) })
         }
         if (entity.status == DownloadEntity.STATUS_FAILED ||
@@ -172,6 +179,26 @@ class DownloadsFragment : DialogFragment() {
     }
 
     private fun openDownload(entity: DownloadEntity) {
+        if (IncomingFileHandler.isSupportedFile(entity.mimeType, entity.filename) && callbacks != null) {
+            openDownloadInCorsac(entity)
+        } else {
+            openDownloadExternal(entity)
+        }
+    }
+
+    private fun openDownloadInCorsac(entity: DownloadEntity) {
+        val ctx = requireContext()
+        val uri = resolveShareableUri(ctx, entity.contentUri)
+        if (uri == null) {
+            Toast.makeText(ctx, R.string.downloads_file_missing, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val cb = callbacks
+        dismissAllowingStateLoss()
+        cb?.onOpenDownloadInBrowser(uri.toString(), entity.filename, entity.mimeType)
+    }
+
+    private fun openDownloadExternal(entity: DownloadEntity) {
         val ctx = requireContext()
         val uri = resolveShareableUri(ctx, entity.contentUri)
         if (uri == null) {

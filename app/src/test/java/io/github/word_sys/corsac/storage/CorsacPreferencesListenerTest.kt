@@ -144,6 +144,7 @@ class CorsacPreferencesListenerTest {
     fun runtimeConfigYamlDisablesBaselineChromeCspAndWebAuthn() {
         val yamlDntOn = GeckoRuntimeManager.buildRuntimeConfigYaml(sendDoNotTrack = true)
         assertTrue(yamlDntOn.contains("  security.chrome_baseline_csp.enabled: false\n"))
+        assertTrue(yamlDntOn.contains("  pdfjs.disabled: false\n"))
         assertTrue(yamlDntOn.contains("  security.webauth.webauthn: false\n"))
         assertTrue(yamlDntOn.contains("  security.webauth.webauthn_enable_android_fido2: false\n"))
         assertTrue(yamlDntOn.contains("  security.webauth.webauthn_enable_android_fido2.residentkey: false\n"))

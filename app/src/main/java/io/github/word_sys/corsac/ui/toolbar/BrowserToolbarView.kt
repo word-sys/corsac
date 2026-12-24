@@ -28,6 +28,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewBrowserToolbarBinding
 import io.github.word_sys.corsac.databinding.ViewToolbarProgressBinding
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import java.util.Locale
@@ -103,6 +104,11 @@ class BrowserToolbarView @JvmOverloads constructor(
                 binding.btnSecurity.setImageResource(R.drawable.ic_lock)
                 val color = ContextCompat.getColor(context, R.color.chrome_security_secure)
                 ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(color))
+            }
+            scheme == "file" -> {
+                binding.btnSecurity.visibility = View.VISIBLE
+                binding.btnSecurity.setImageResource(R.drawable.ic_file_generic)
+                ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(secondaryTint))
             }
             else -> {
                 binding.btnSecurity.visibility = View.VISIBLE
@@ -368,6 +374,9 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
         val uri = Uri.parse(trimmed)
         val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        if (scheme == "file") {
+            return IncomingFileHandler.friendlyDisplayName(context.cacheDir, trimmed) ?: trimmed
+        }
         if (scheme != "http" && scheme != "https") {
             return trimmed
         }

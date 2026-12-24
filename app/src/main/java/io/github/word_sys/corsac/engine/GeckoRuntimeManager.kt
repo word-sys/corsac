@@ -196,6 +196,7 @@ class GeckoRuntimeManager(context: Context) {
         internal fun buildRuntimeConfigYaml(sendDoNotTrack: Boolean): String =
             "prefs:\n" +
                 "  security.chrome_baseline_csp.enabled: false\n" +
+                "  pdfjs.disabled: false\n" +
                 "  security.webauth.webauthn: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +

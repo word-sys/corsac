@@ -16,6 +16,7 @@ import io.github.word_sys.corsac.databinding.ItemSecurityPermissionBinding
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
+import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.settings.SitePermissionsSettingsFragment
 import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
@@ -51,15 +52,26 @@ object SecurityInfoDialog {
         val binding = DialogSecurityInfoBinding.inflate(inflater)
         val uri = Uri.parse(state.url)
         val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        val isFile = scheme == "file"
         val isLocal = scheme == null || scheme in LOCAL_SCHEMES
         val info = state.securityInfo
-        val host = info?.host?.takeIf { it.isNotBlank() }
-            ?: uri.host?.takeIf { it.isNotBlank() }
-            ?: state.url
+        val host = when {
+            isFile -> IncomingFileHandler.friendlyDisplayName(activity.cacheDir, state.url)
+                ?: uri.lastPathSegment
+                ?: state.url
+            else -> info?.host?.takeIf { it.isNotBlank() }
+                ?: uri.host?.takeIf { it.isNotBlank() }
+                ?: state.url
+        }
 
         binding.securityHost.text = host
 
         val (iconRes, colorRes, statusRes) = when {
+            isFile -> Triple(
+                R.drawable.ic_file_generic,
+                R.color.chrome_text_secondary,
+                R.string.security_status_local_file,
+            )
             isLocal -> Triple(
                 R.drawable.ic_lock,
                 R.color.chrome_text_secondary,

@@ -17,9 +17,15 @@ import io.github.word_sys.corsac.storage.SiteDataCleaner
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
 import io.github.word_sys.corsac.tabs.TabManager
+import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class CorsacApplication : Application() {
+    private val appIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val preferences: CorsacPreferences by lazy { CorsacPreferences(this) }
     val database: CorsacDatabase by lazy { CorsacDatabase.getInstance(this) }
     val bookmarkRepository: BookmarkRepository by lazy {
@@ -80,8 +86,12 @@ class CorsacApplication : Application() {
                 readerModeController.bindSession(session)
             }
             manager.onSessionClosing = { session ->
+                val closingUrl = session.state.url
                 extensionManager.onSessionClosing(session)
                 readerModeController.onSessionClosing(session)
+                appIoScope.launch {
+                    IncomingFileHandler.cleanupStagedFileForUrl(cacheDir, closingUrl)
+                }
             }
         }
     }
@@ -116,6 +126,9 @@ class CorsacApplication : Application() {
         super.onCreate()
         ThemeController.applySavedAppTheme(this)
         registerComponentCallbacks(memoryPressureManager)
+        appIoScope.launch {
+            IncomingFileHandler.cleanupStaleFiles(cacheDir)
+        }
     }
 
     private suspend fun clearSitePermissionsInDb(host: String?) {

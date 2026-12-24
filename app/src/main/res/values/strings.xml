@@ -81,6 +81,7 @@
     <string name="security_status_https">Secure HTTPS</string>
     <string name="security_status_http">Insecure HTTP</string>
     <string name="security_status_local">Local page</string>
+    <string name="security_status_local_file">Local file</string>
     <string name="security_cert_subject">Issued to: %1$s</string>
     <string name="security_cert_issuer">Issued by: %1$s</string>
     <string name="security_cert_protocol">Protocol: %1$s</string>
@@ -227,6 +228,8 @@
     <string name="downloads_status_failed">Failed</string>
     <string name="downloads_status_cancelled">Cancelled</string>
     <string name="downloads_action_open">Open</string>
+    <string name="downloads_action_open_in_corsac">Open in Corsac</string>
+    <string name="downloads_action_open_external">Open in external app</string>
     <string name="downloads_action_share">Share</string>
     <string name="downloads_action_retry">Retry</string>
     <string name="downloads_action_delete">Delete</string>
@@ -236,6 +239,13 @@
     <string name="downloads_in_progress">Download in progress</string>
     <string name="downloads_file_missing">Downloaded file is no longer available</string>
     <string name="cd_download_options">Download options</string>
+    <string name="menu_open_external_app">Open in external app</string>
+    <string name="file_open_blocked">Cannot open private app storage files</string>
+    <string name="file_open_unsupported">This file type cannot be opened in Corsac</string>
+    <string name="file_open_not_found">File could not be found or read</string>
+    <string name="file_open_too_large">File is too large to open in Corsac</string>
+    <string name="file_open_failed">Could not open this file</string>
+    <string name="file_open_permission_denied">Storage permission is required to open local files</string>
     <string name="ext_prompt_install_title">Add extension?</string>
     <string name="ext_prompt_update_title">Update extension?</string>
     <string name="ext_prompt_optional_title">Allow additional permissions?</string>

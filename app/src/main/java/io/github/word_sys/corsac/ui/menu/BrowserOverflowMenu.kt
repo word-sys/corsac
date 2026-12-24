@@ -27,6 +27,7 @@ class BrowserOverflowMenu(private val context: Context) {
         val isDesktopMode: Boolean,
         val isReaderable: Boolean,
         val isReaderActive: Boolean,
+        val canOpenExternalApp: Boolean = false,
         val showQuit: Boolean = false,
     )
 
@@ -48,6 +49,7 @@ class BrowserOverflowMenu(private val context: Context) {
         fun onReaderAppearance() {}
         fun onAddToHomeScreen() {}
         fun onSaveAsPdf() {}
+        fun onOpenInExternalApp() {}
         fun onSettings() {}
         fun onQuit() {}
     }
@@ -125,6 +127,7 @@ class BrowserOverflowMenu(private val context: Context) {
         binding.menuReaderMode.isEnabled = readerEnabled
         binding.menuReaderMode.alpha = if (readerEnabled) 1f else 0.45f
         binding.menuReaderAppearance.visibility = if (state.isReaderActive) View.VISIBLE else View.GONE
+        binding.menuOpenExternalApp.visibility = if (state.canOpenExternalApp) View.VISIBLE else View.GONE
         binding.menuQuit.visibility = if (state.showQuit) View.VISIBLE else View.GONE
 
         if (extensionActions.isNotEmpty()) {
@@ -172,6 +175,7 @@ class BrowserOverflowMenu(private val context: Context) {
         bindAction(binding.menuReaderAppearance, callbacks::onReaderAppearance)
         bindAction(binding.menuAddToHome, callbacks::onAddToHomeScreen)
         bindAction(binding.menuSavePdf, callbacks::onSaveAsPdf)
+        bindAction(binding.menuOpenExternalApp, callbacks::onOpenInExternalApp)
         bindAction(binding.menuSettings, callbacks::onSettings)
         bindAction(binding.menuQuit, callbacks::onQuit)
 
