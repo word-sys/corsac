@@ -50,6 +50,8 @@ android {
             abiFilters += "armeabi-v7a"
         }
 
+        resourceConfigurations += listOf("en")
+
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -80,6 +82,23 @@ android {
     androidResources {
         // Keep GeckoView omni.ja uncompressed so the engine can mmap it directly.
         noCompress += "ja"
+    }
+
+    packaging {
+        resources {
+            excludes += listOf(
+                "META-INF/*.kotlin_module",
+                "META-INF/LICENSE*",
+                "META-INF/NOTICE*",
+                "META-INF/**/LICENSE*",
+                "META-INF/**/NOTICE*",
+                "DebugProbesKt.bin",
+            )
+        }
+        jniLibs {
+            // Saves 64.96 MiB installed /data/app flash on API 23 by mmap'ing .so directly from base.apk (see docs/PERFORMANCE_REPORT.md Step 161).
+            useLegacyPackaging = false
+        }
     }
 
     compileOptions {

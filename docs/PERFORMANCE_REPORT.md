@@ -34,3 +34,48 @@
 ### Result
 
 `R8 releaseDebuggable Note 4 Verification: PASS`
+
+## Step 161 — APK Packaging & Locale/Native-Lib Footprint Optimization
+
+- **Date (UTC):** `2026-12-24`
+- **Reference Device:** Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`, serial `4100fe9fe4b813f3`)
+- **Packaging Changes (`app/build.gradle.kts`):**
+  - `resourceConfigurations += listOf("en")`
+  - Excluded redundant packaging entries via `packaging.resources.excludes`: `META-INF/*.kotlin_module`, `META-INF/LICENSE*`, `META-INF/NOTICE*`, `META-INF/**/LICENSE*`, `META-INF/**/NOTICE*`, `DebugProbesKt.bin` (keeping `META-INF/services/**` intact for `kotlinx-coroutines-android`).
+  - Explicitly set `packaging.jniLibs.useLegacyPackaging = false`.
+
+### Before vs. After APK Size (`releaseDebuggable`, `useLegacyPackaging = false`)
+
+| Metric | Before (Step 160) | After (Step 161) | Delta |
+| :--- | ---: | ---: | ---: |
+| Total APK | `146,980,716 B` (`140.17 MiB`) | `146,335,892 B` (`139.56 MiB`) | `-644,824 B` (`-0.61 MiB`) |
+| `resources.arsc` | `1,298,112 B` | `658,176 B` | `-639,936 B` (`-49.3%`) |
+| `other` (compressed) | `1,414,160 B` (`1.35 MiB`) | `769,658 B` (`0.73 MiB`) | `-644,502 B` (`-0.61 MiB`) |
+| `lib/` (compressed) | `129,472,480 B` (`123.47 MiB`) | `129,472,480 B` (`123.47 MiB`) | `0 B` |
+| `classes*.dex` (compressed) | `3,418,060 B` (`3.26 MiB`) | `3,418,060 B` (`3.26 MiB`) | `0 B` |
+| `res/` (compressed) | `450,469 B` (`0.43 MiB`) | `450,469 B` (`0.43 MiB`) | `0 B` |
+| `assets/` (compressed) | `11,984,757 B` (`11.43 MiB`) | `11,984,757 B` (`11.43 MiB`) | `0 B` |
+
+Verified `EXCLUDED_REMAINING: []` and both `META-INF/services/kotlinx.coroutines.*` entries preserved.
+
+### `jniLibs.useLegacyPackaging` Benchmark on Galaxy Note 4 (API 23)
+
+| Metric | `useLegacyPackaging = false` | `useLegacyPackaging = true` | Delta (`false` vs `true`) |
+| :--- | ---: | ---: | ---: |
+| APK size (download) | `146,887,610 B` (`140.08 MiB`) | `85,515,076 B` (`81.55 MiB`) | `+61,372,534 B` (`+58.53 MiB`) |
+| `base.apk` on `/data/app` | `143,452 KB` (`140.09 MiB`) | `83,512 KB` (`81.55 MiB`) | `+59,940 KB` (`+58.54 MiB`) |
+| `lib/` extracted on `/data/app` | `8 KB` (`0.01 MiB`) | `126,464 KB` (`123.50 MiB`) | `-126,456 KB` (`-123.49 MiB`) |
+| Installed `/data/app` flash (excl. `oat`) | **`143,464 KB` (`140.10 MiB`)** | `209,980 KB` (`205.06 MiB`) | **`-66,516 KB` (`-64.96 MiB` / `-31.7%`)** |
+| `adb install -r` total wall time | `28.55 s` (push `20.51 s`, pkg `~8.04 s`) | `25.63 s` (push `12.80 s`, pkg `~12.83 s`) | `+2.92 s` (`~4.8 s` faster pkg install) |
+| Cold start `ThisTime` (3x) | `623 / 603 / 601 ms` (median `603 ms`) | `602 / 609 / 594 ms` (median `602 ms`) | `+1 ms` (tie) |
+| Cold start `WaitTime` (3x) | `634 / 611 / 609 ms` (median `611 ms`) | `615 / 616 / 601 ms` (median `615 ms`) | `-4 ms` (tie) |
+| Logcat fatal / `UnsatisfiedLinkError` | `0` (`ZERO_FATAL_HITS`) | `0` (`ZERO_FATAL_HITS`) | — |
+
+### Chosen Setting & Rationale
+
+**Chosen:** `jniLibs.useLegacyPackaging = false`.
+
+- On Android 6.0.1 (API 23), keeping `.so` libraries uncompressed inside `base.apk` lets the OS mmap them directly instead of duplicating `123.50 MiB` into `/data/app/.../lib/arm`, saving **`64.96 MiB`** of permanent on-device flash storage (`140.10 MiB` vs `205.06 MiB`).
+- Cold starts are tied (`603 ms` vs `602 ms` `ThisTime`; `611 ms` vs `615 ms` `WaitTime`), and package-manager install time is `~4.8 s` faster because extraction is skipped.
+- **Trade-off note:** Download/APK transfer size is `58.53 MiB` larger (`139.56 MiB` final vs `81.55 MiB` compressed). If smaller GitHub Release downloads are later preferred over installed flash footprint, flipping `useLegacyPackaging = true` is a single-line change.
+- *(Note: The intermediate `useLegacyPackaging = false` build measured `146,887,610 B`; after final rebuild with the comment line it packaged at `146,335,892 B` — `lib/`, `classes*.dex`, `res/`, `assets/`, and `other` entry totals remained identical, with the remaining difference in zip alignment/padding.)*
