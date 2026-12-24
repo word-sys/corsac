@@ -179,6 +179,18 @@ class SessionPool(
         }
     }
 
+    fun updateMaxWarmSessions(
+        newCap: Int,
+        protectedTabId: String? = tabStore.activeTabId(),
+    ): List<String> {
+        maxWarmSessions = newCap.coerceAtLeast(1)
+        return evictToCapacity(
+            targetCapacity = maxWarmSessions,
+            protectedTabId = protectedTabId,
+            alsoProtectTabId = null,
+        )
+    }
+
     private fun evictToCapacity(
         targetCapacity: Int,
         protectedTabId: String?,
@@ -220,19 +232,45 @@ class SessionPool(
     companion object {
         const val DEFAULT_LOW_RAM_MAX_SESSIONS = 3
         const val DEFAULT_HIGH_RAM_MAX_SESSIONS = 5
+        const val MIN_CALIBRATED_WARM_SESSIONS = 2
         // 3.2 GiB catches 3 GB devices such as Galaxy Note 4 (~2.76 GiB reported totalMem).
         const val LOW_RAM_THRESHOLD_BYTES = 3_435_973_836L
 
-        fun defaultMaxWarmSessions(context: Context): Int {
+        fun computeMaxWarmSessions(
+            totalMemBytes: Long,
+            isLowRamDevice: Boolean,
+            activeExtensionCount: Int = 0,
+        ): Int {
+            val extCount = activeExtensionCount.coerceAtLeast(0)
+            val isLowRam = isLowRamDevice || totalMemBytes <= LOW_RAM_THRESHOLD_BYTES
+            return if (isLowRam) {
+                if (extCount >= 1) MIN_CALIBRATED_WARM_SESSIONS else DEFAULT_LOW_RAM_MAX_SESSIONS
+            } else {
+                when {
+                    extCount >= 4 -> 3
+                    extCount >= 2 -> 4
+                    else -> DEFAULT_HIGH_RAM_MAX_SESSIONS
+                }.coerceAtLeast(MIN_CALIBRATED_WARM_SESSIONS)
+            }
+        }
+
+        fun defaultMaxWarmSessions(
+            context: Context,
+            activeExtensionCount: Int = 0,
+        ): Int {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                ?: return DEFAULT_LOW_RAM_MAX_SESSIONS
+                ?: return computeMaxWarmSessions(
+                    totalMemBytes = 0L,
+                    isLowRamDevice = true,
+                    activeExtensionCount = activeExtensionCount,
+                )
             val memInfo = ActivityManager.MemoryInfo()
             am.getMemoryInfo(memInfo)
-            return if (am.isLowRamDevice || memInfo.totalMem <= LOW_RAM_THRESHOLD_BYTES) {
-                DEFAULT_LOW_RAM_MAX_SESSIONS
-            } else {
-                DEFAULT_HIGH_RAM_MAX_SESSIONS
-            }
+            return computeMaxWarmSessions(
+                totalMemBytes = memInfo.totalMem,
+                isLowRamDevice = am.isLowRamDevice,
+                activeExtensionCount = activeExtensionCount,
+            )
         }
     }
 }

@@ -204,3 +204,34 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 **Individual runs (After):**
 - `about:home`: `546 / 518 / 513 / 526 / 522 ms` (`TotalTime`), `557 / 526 / 521 / 533 / 532 ms` (`WaitTime`)
 - Restored `https://example.com`: `11869* / 604 / 582 / 583 / 583 ms` (`TotalTime`), `606 / 614 / 590 / 591 / 591 ms` (`WaitTime`)
+
+## Step 168 — `SessionPool` Warm-Session Cap Calibration
+
+- **Date (UTC):** `2026-12-24`
+- **Reference Device:** Samsung Galaxy Note 4 (`SM-N910C`, `totalMem ≈ 2.76 GiB`, Android `6.0.1` / API `23`, `armeabi-v7a`, serial `4100fe9fe4b813f3`)
+- **Benchmark Tool:** `scripts/bench-memory.sh` (summed `TOTAL PSS` and `RSS` across parent + `:gpu` + `:tab*` + `:utility` processes)
+- **Active Extensions:** `uBlock Origin` `1.78.0` + `Dark Reader` `4.9.138` *(configured homepage on device loaded a live web tab across both passes)*
+
+### Note 4 Measurements: `cap = 3` vs. `cap = 2`
+
+| Scenario | `cap = 3` Procs | `cap = 3` Total PSS | `cap = 3` Total RSS | `cap = 2` Procs | `cap = 2` Total PSS | `cap = 2` Total RSS | PSS Delta (`2` vs `3`) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `idle-home` *(saved homepage)* | `4` | `338,654 KB` (`330.72 MiB`) | `573,936 KB` (`560.48 MiB`) | `4` | `321,405 KB` (`313.87 MiB`) | `454,440 KB` (`443.79 MiB`) | `-17,249 KB` (`-16.85 MiB`) |
+| `1-tab` | `4` | `394,079 KB` (`384.84 MiB`) | `770,268 KB` (`752.21 MiB`) | `4` | `402,618 KB` (`393.18 MiB`) | `756,668 KB` (`738.93 MiB`) | `+8,539 KB` (`+8.34 MiB`) |
+| `5-tabs` | `5` | `465,653 KB` (`454.74 MiB`) | `852,700 KB` (`832.71 MiB`) | `5` | **`401,163 KB` (`391.76 MiB`)** | `621,388 KB` (`606.82 MiB`) | **`-64,490 KB` (`-62.98 MiB` / `-13.8%`)** |
+| `10-tabs` | `5` | `427,480 KB` (`417.46 MiB`) | `646,572 KB` (`631.42 MiB`) | `5` | **`397,722 KB` (`388.40 MiB`)** | `609,780 KB` (`595.49 MiB`) | **`-29,758 KB` (`-29.06 MiB` / `-7.0%`)** |
+| `with-extensions` | `5` | `417,762 KB` (`407.97 MiB`) | `635,164 KB` (`620.28 MiB`) | `5` | `415,609 KB` (`405.87 MiB`) | `710,696 KB` (`694.04 MiB`) | `-2,153 KB` (`-2.10 MiB`) |
+
+- **`lmkd` / OOM / crash hits:** `0` (`ZERO_HITS`) on both `cap = 3` and `cap = 2`.
+- **Max `VSZ` across all 10 runs:** `1,745,904 KB` (`1,704.98 MiB`, safely below 32-bit VA limits).
+
+### Final Dynamic Cap Formula (`SessionPool.computeMaxWarmSessions`)
+
+- **Low RAM (`isLowRamDevice || totalMemBytes <= 3_435_973_836L` [3.2 GiB]):**
+  - `0` active user extensions → **`3`** warm sessions (`DEFAULT_LOW_RAM_MAX_SESSIONS`)
+  - `>= 1` active user extensions → **`2`** warm sessions (`MIN_CALIBRATED_WARM_SESSIONS`), saving up to **`62.98 MiB`** PSS on `5-tabs` and **`29.06 MiB`** PSS on `10-tabs` alongside the `~80 MiB` extension `:tab` process.
+- **High RAM (`totalMemBytes > 3.2 GiB && !isLowRamDevice`):**
+  - `0–1` active user extensions → **`5`** (`DEFAULT_HIGH_RAM_MAX_SESSIONS`)
+  - `2–3` active user extensions → **`4`**
+  - `4+` active user extensions → **`3`** (floor `2`)
+- Wired live in `CorsacApplication` via `extensionManager.addListener { ... }` calling `sessionPool.updateMaxWarmSessions(...)` using enabled non-built-in extension count (`!it.isBuiltIn && it.metaData.enabled`). No eager `GeckoRuntime` spawn is introduced on `about:home`.

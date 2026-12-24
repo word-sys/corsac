@@ -19,6 +19,7 @@ import io.github.word_sys.corsac.storage.HistoryRepository
 import io.github.word_sys.corsac.storage.SiteDataCleaner
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
+import io.github.word_sys.corsac.tabs.SessionPool
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.settings.ThemeController
@@ -97,6 +98,13 @@ class CorsacApplication : Application() {
                     IncomingFileHandler.cleanupStagedFileForUrl(cacheDir, closingUrl)
                 }
             }
+            extensionManager.addListener(
+                ExtensionManager.Listener { list ->
+                    val activeUserExtensions = list.count { !it.isBuiltIn && it.metaData.enabled }
+                    val calibratedCap = SessionPool.defaultMaxWarmSessions(this, activeUserExtensions)
+                    manager.sessionPool.updateMaxWarmSessions(calibratedCap)
+                },
+            )
         }
     }
     val extensionManager: ExtensionManager by lazy {

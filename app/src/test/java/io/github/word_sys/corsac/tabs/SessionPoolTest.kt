@@ -292,4 +292,51 @@ class SessionPoolTest {
         assertEquals(1, openerCalls)
         assertTrue(replaced.isOpen)
     }
+
+    @Test
+    fun computeMaxWarmSessionsScalesByMemoryAndExtensionCount() {
+        val note4Bytes = 2_965_512_192L
+        assertEquals(3, SessionPool.computeMaxWarmSessions(note4Bytes, isLowRamDevice = false, activeExtensionCount = 0))
+        assertEquals(2, SessionPool.computeMaxWarmSessions(note4Bytes, isLowRamDevice = false, activeExtensionCount = 1))
+        assertEquals(2, SessionPool.computeMaxWarmSessions(note4Bytes, isLowRamDevice = false, activeExtensionCount = 2))
+        assertEquals(2, SessionPool.computeMaxWarmSessions(note4Bytes, isLowRamDevice = false, activeExtensionCount = 5))
+        assertEquals(3, SessionPool.computeMaxWarmSessions(note4Bytes, isLowRamDevice = false, activeExtensionCount = -2))
+
+        val sixGib = 6L * 1024L * 1024L * 1024L
+        assertEquals(3, SessionPool.computeMaxWarmSessions(sixGib, isLowRamDevice = true, activeExtensionCount = 0))
+        assertEquals(2, SessionPool.computeMaxWarmSessions(sixGib, isLowRamDevice = true, activeExtensionCount = 1))
+
+        val eightGib = 8L * 1024L * 1024L * 1024L
+        assertEquals(5, SessionPool.computeMaxWarmSessions(eightGib, isLowRamDevice = false, activeExtensionCount = 0))
+        assertEquals(5, SessionPool.computeMaxWarmSessions(eightGib, isLowRamDevice = false, activeExtensionCount = 1))
+        assertEquals(4, SessionPool.computeMaxWarmSessions(eightGib, isLowRamDevice = false, activeExtensionCount = 2))
+        assertEquals(3, SessionPool.computeMaxWarmSessions(eightGib, isLowRamDevice = false, activeExtensionCount = 4))
+    }
+
+    @Test
+    fun updateMaxWarmSessionsEvictsLruWhileProtectingActiveTab() {
+        val store = TabStore()
+        val created = mutableMapOf<String, FakeCorsacSession>()
+        val pool = SessionPool(
+            tabStore = store,
+            maxWarmSessions = 3,
+            sessionFactory = { tab -> FakeCorsacSession(tab).also { created[tab.id] = it } },
+            sessionOpener = { session, _ -> (session as FakeCorsacSession).simulateOpen() },
+        )
+
+        val t1 = store.add(TabModel(id = "t1", url = "https://a.example"), select = false)
+        val t2 = store.add(TabModel(id = "t2", url = "https://b.example"), select = false)
+        val t3 = store.add(TabModel(id = "t3", url = "https://c.example"), select = true)
+        pool.acquire(t1, runtime = null, activeTabId = "t3")
+        pool.acquire(t2, runtime = null, activeTabId = "t3")
+        pool.acquire(t3, runtime = null, activeTabId = "t3")
+
+        val evicted = pool.updateMaxWarmSessions(2, protectedTabId = "t3")
+        assertEquals(listOf("t1"), evicted)
+        assertEquals(2, pool.maxWarmSessions)
+        assertEquals(listOf("t2", "t3"), pool.warmTabIds())
+        assertTrue(store.getTab("t1")!!.isSuspended)
+        assertEquals(1, created["t1"]!!.closedCount)
+        assertEquals(0, created["t3"]!!.closedCount)
+    }
 }
