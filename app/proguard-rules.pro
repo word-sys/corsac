@@ -109,3 +109,50 @@
     public static **[] values();
     public static ** valueOf(java.lang.String);
 }
+
+# Intentionally omitted optional Play Services FIDO2 / Tasks classes referenced by
+# GeckoView WebAuthnTokenManager (WebAuthn/FIDO2 disabled in runtime YAML for zero-GMS).
+-dontwarn com.google.android.gms.fido.Fido
+-dontwarn com.google.android.gms.fido.common.Transport
+-dontwarn com.google.android.gms.fido.fido2.Fido2ApiClient
+-dontwarn com.google.android.gms.fido.fido2.api.common.Algorithm
+-dontwarn com.google.android.gms.fido.fido2.api.common.Attachment
+-dontwarn com.google.android.gms.fido.fido2.api.common.AttestationConveyancePreference
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticationExtensions$Builder
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticationExtensions
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticationExtensionsClientOutputs
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticationExtensionsCredPropsOutputs
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticatorAssertionResponse
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticatorAttestationResponse
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticatorErrorResponse
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticatorResponse
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticatorSelectionCriteria$Builder
+-dontwarn com.google.android.gms.fido.fido2.api.common.AuthenticatorSelectionCriteria
+-dontwarn com.google.android.gms.fido.fido2.api.common.BrowserPublicKeyCredentialCreationOptions$Builder
+-dontwarn com.google.android.gms.fido.fido2.api.common.BrowserPublicKeyCredentialCreationOptions
+-dontwarn com.google.android.gms.fido.fido2.api.common.BrowserPublicKeyCredentialRequestOptions$Builder
+-dontwarn com.google.android.gms.fido.fido2.api.common.BrowserPublicKeyCredentialRequestOptions
+-dontwarn com.google.android.gms.fido.fido2.api.common.EC2Algorithm
+-dontwarn com.google.android.gms.fido.fido2.api.common.ErrorCode
+-dontwarn com.google.android.gms.fido.fido2.api.common.FidoAppIdExtension
+-dontwarn com.google.android.gms.fido.fido2.api.common.FidoCredentialDetails
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredential
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialCreationOptions$Builder
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialCreationOptions
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialDescriptor
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialParameters
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialRequestOptions$Builder
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialRequestOptions
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialRpEntity
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialType
+-dontwarn com.google.android.gms.fido.fido2.api.common.PublicKeyCredentialUserEntity
+-dontwarn com.google.android.gms.fido.fido2.api.common.RSAAlgorithm
+-dontwarn com.google.android.gms.fido.fido2.api.common.ResidentKeyRequirement
+-dontwarn com.google.android.gms.tasks.OnFailureListener
+-dontwarn com.google.android.gms.tasks.OnSuccessListener
+-dontwarn com.google.android.gms.tasks.Task
+
+# Optional Guava classes referenced by GeckoView HLS media wrapper without POM metadata.
+-dontwarn com.google.common.base.Predicate
+-dontwarn com.google.common.collect.ImmutableList
+-dontwarn com.google.common.collect.UnmodifiableIterator
