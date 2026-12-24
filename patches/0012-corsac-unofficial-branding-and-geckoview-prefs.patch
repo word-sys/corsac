@@ -4,14 +4,14 @@ Date: Mon, 21 Dec 2026 19:20:32 +0300
 Subject: [PATCH 12/13] corsac unofficial branding and geckoview prefs
 
 ---
- mobile/android/app/geckoview-prefs.js           | 17 +++++++++++++++--
- mobile/android/branding/unofficial/configure.sh |  2 +-
- .../branding/unofficial/locales/en-US/brand.ftl |  8 ++++----
- .../unofficial/locales/en-US/brand.properties   |  4 ++--
- 4 files changed, 22 insertions(+), 9 deletions(-)
+ mobile/android/app/geckoview-prefs.js          | 18 ++++++++++++++++--
+ .../android/branding/unofficial/configure.sh   |  2 +-
+ .../unofficial/locales/en-US/brand.ftl         |  8 ++++----
+ .../unofficial/locales/en-US/brand.properties  |  4 ++--
+ 4 files changed, 23 insertions(+), 9 deletions(-)
 
 diff --git a/mobile/android/app/geckoview-prefs.js b/mobile/android/app/geckoview-prefs.js
-index 2f5b02eed2..23d91937b8 100644
+index 2f5b02eed2..34b8d57d3c 100644
 --- a/mobile/android/app/geckoview-prefs.js
 +++ b/mobile/android/app/geckoview-prefs.js
 @@ -174,7 +174,7 @@ pref("dom.ipc.keepProcessesAlive.extension", 1);
@@ -23,7 +23,7 @@ index 2f5b02eed2..23d91937b8 100644
  
  // Increase script timeouts (bug 485610)
  pref("dom.max_script_run_time", 20);
-@@ -385,6 +385,19 @@ pref("xpinstall.whitelist.add", "https://addons.mozilla.org");
+@@ -385,6 +385,20 @@ pref("xpinstall.whitelist.add", "https://addons.mozilla.org");
  pref("xpinstall.whitelist.fileRequest", false);
  
  // Pref to enable the IP protection feature
@@ -32,11 +32,12 @@ index 2f5b02eed2..23d91937b8 100644
  pref("browser.ipProtection.guardian.endpoint", "https://vpn.mozilla.org/");
  pref("toolkit.ipProtection.android.authProvider", "fxa");
 +
-+pref("dom.ipc.processCount", 2);
++pref("dom.ipc.processCount", 1);
++pref("fission.webContentIsolationStrategy", 2);
 +pref("image.mem.decode_bytes_at_a_time", 16384);
-+pref("image.mem.surfacecache.max_size_kb", 65536);
-+pref("browser.cache.memory.capacity", 32768);
-+pref("media.memory_cache_max_size", 16384);
++pref("image.mem.surfacecache.max_size_kb", 32768);
++pref("browser.cache.memory.capacity", 16384);
++pref("media.memory_cache_max_size", 8192);
 +pref("extensions.webextensions.enabled", true);
 +pref("datareporting.healthreport.uploadEnabled", false);
 +pref("datareporting.policy.dataSubmissionEnabled", false);

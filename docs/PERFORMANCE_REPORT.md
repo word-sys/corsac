@@ -79,3 +79,42 @@ Verified `EXCLUDED_REMAINING: []` and both `META-INF/services/kotlinx.coroutines
 - Cold starts are tied (`603 ms` vs `602 ms` `ThisTime`; `611 ms` vs `615 ms` `WaitTime`), and package-manager install time is `~4.8 s` faster because extraction is skipped.
 - **Trade-off note:** Download/APK transfer size is `58.53 MiB` larger (`139.56 MiB` final vs `81.55 MiB` compressed). If smaller GitHub Release downloads are later preferred over installed flash footprint, flipping `useLegacyPackaging = true` is a single-line change.
 - *(Note: The intermediate `useLegacyPackaging = false` build measured `146,887,610 B`; after final rebuild with the comment line it packaged at `146,335,892 B` — `lib/`, `classes*.dex`, `res/`, `assets/`, and `other` entry totals remained identical, with the remaining difference in zip alignment/padding.)*
+
+## Step 162 — 32-bit Gecko Content-Process & Cache Memory Tuning
+
+- **Date (UTC):** `2026-12-24`
+- **Reference Device:** Samsung Galaxy Note 4 (`SM-N910C`, 3 GB RAM / `2,896,008 kB` visible, Android `6.0.1` / API `23`, `armeabi-v7a`, serial `4100fe9fe4b813f3`)
+- **Active Extensions:** `uBlock Origin` `1.78.0` + `Dark Reader` `4.9.138`
+- **Deterministic 4-Tab Workload:** `am force-stop`, delete `files/tabs.json` (preserving extensions/settings), open `en.wikipedia.org/wiki/Corsac_fox` (5s) → `www.iana.org/domains/reserved` (4s) → `en.wikipedia.org/wiki/Samsung_Galaxy_Note_4` (5s) → `en.wikipedia.org/wiki/Firefox` (6s) → 2 vertical scroll swipes (3s settle).
+
+### Benchmark Comparison (4 Profiles)
+
+| Metric | Profile A (`2 / F=1 / 32M / 64M / 16M`) | Profile B (`1 / F=1 / 32M / 64M / 16M`) | Profile C (`1 / F=1 / 16M / 32M / 8M`) | **Profile D (`1 / F=2 / 16M / 32M / 8M`)** |
+| :--- | ---: | ---: | ---: | ---: |
+| `dom.ipc.processCount` | `2` | `1` | `1` | **`1`** |
+| `fission.webContentIsolationStrategy` | `1` (default) | `1` (default) | `1` (default) | **`2` (`STRATEGY_ISOLATE_HIGH_VALUE`)** |
+| `browser.cache.memory.capacity` (KB) | `32768` | `32768` | `16384` | **`16384`** |
+| `image.mem.surfacecache.max_size_kb` (KB) | `65536` | `65536` | `32768` | **`32768`** |
+| `media.memory_cache_max_size` (KB) | `16384` | `16384` | `8192` | **`8192`** |
+| Total processes | `7` (`4` `:tab`) | `7` (`4` `:tab`) | `7` (`4` `:tab`) | **`6` (`3` `:tab`)** |
+| Parent `VSZ` (KB) | `1,749,464` | `1,756,812` | `1,754,596` | `1,748,596` |
+| Largest `:tab` `VSZ` (KB) | `1,728,872` | `1,724,024` | `1,718,732` | `1,729,656` |
+| Parent `TOTAL PSS` (KB) | `164,248` | `166,723` | `166,891` | `159,191` |
+| `:gpu` `TOTAL PSS` (KB) | `82,281` | `81,523` | `80,776` | `81,050` |
+| `:tab` processes `TOTAL PSS` (KB) | `255,851` (`4` procs) | `260,947` (`4` procs) | `257,647` (`4` procs) | `244,919` (`3` procs) |
+| `:utility` `TOTAL PSS` (KB) | `11,262` | `11,281` | `11,379` | `11,338` |
+| **Summed Corsac `TOTAL PSS`** | `513,642 KB` (`501.60 MiB`) | `520,474 KB` (`508.28 MiB`) | `516,693 KB` (`504.58 MiB`) | **`496,498 KB` (`484.86 MiB`)** |
+| Global Free RAM (KB) | `980,030` | `974,992` | `961,631` | **`1,072,799`** |
+| `lmkd`/OOM/crash kills | `0` *(1 harmless `errno=22` on exiting child)* | `0` | `0` | **`0`** |
+
+### Key Finding & Chosen Profile
+
+- **Engine finding (`esr153`):** `modules/libpref/init/StaticPrefList.yaml` ships with `fission.autostart: true` and `fission.webContentIsolationStrategy: 1` (Isolate Everything), so changing `dom.ipc.processCount` alone (`2` → `1`) still spawned `4` `:tab` processes across `en.wikipedia.org` and `www.iana.org`.
+- **Chosen profile — Profile D:**
+  - `dom.ipc.processCount = 1`
+  - `fission.webContentIsolationStrategy = 2` (`STRATEGY_ISOLATE_HIGH_VALUE` — keeps Fission site isolation active for high-value COOP/login origins while letting ordinary sites share a content process, matching standard Android GeckoView consumers)
+  - `browser.cache.memory.capacity = 16384` (16 MiB)
+  - `image.mem.surfacecache.max_size_kb = 32768` (32 MiB)
+  - `media.memory_cache_max_size = 8192` (8 MiB)
+- **Measured win:** Eliminated 1 entire `:tab` process (`7` → `6`), lowered summed Corsac PSS by **`17,144 KB` (`-16.74 MiB`)** vs baseline, raised global Free RAM by **`+92.8 MB`**, halved per-process worst-case cache ceilings (`112 MiB` → `56 MiB`), kept every process `VSZ` below `1.67 GiB`, and hit `0` `lmkd`/OOM/crash events.
+- **Where applied:** Immediately at runtime via `GeckoRuntimeManager.buildRuntimeConfigYaml(...)` (`corsac-geckoview-config.yaml`) and folded into `patches/0012-corsac-unofficial-branding-and-geckoview-prefs.patch` (`geckoview-prefs.js`) for future engine rebuilds.

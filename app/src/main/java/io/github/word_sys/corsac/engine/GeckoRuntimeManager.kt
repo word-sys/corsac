@@ -191,12 +191,25 @@ class GeckoRuntimeManager(context: Context) {
     companion object {
         private const val RUNTIME_CONFIG_FILENAME = "corsac-geckoview-config.yaml"
 
+        // Step 162 32-bit / 3 GB RAM tuning profile (mirrored in Patch 0012 geckoview-prefs.js).
+        internal const val PREF_DOM_IPC_PROCESS_COUNT = 1
+        internal const val PREF_WEB_CONTENT_ISOLATION_STRATEGY =
+            GeckoRuntimeSettings.STRATEGY_ISOLATE_HIGH_VALUE
+        internal const val PREF_MEMORY_CACHE_CAPACITY_KB = 16384
+        internal const val PREF_IMAGE_SURFACE_CACHE_MAX_KB = 32768
+        internal const val PREF_MEDIA_MEMORY_CACHE_MAX_KB = 8192
+
         // Gecko esr153 attaches kBaselineSystemCSP to Android about:config (config.xhtml),
         // blocking its inline onload/onclick handlers unless baseline CSP is disabled.
         internal fun buildRuntimeConfigYaml(sendDoNotTrack: Boolean): String =
             "prefs:\n" +
                 "  security.chrome_baseline_csp.enabled: false\n" +
                 "  pdfjs.disabled: false\n" +
+                "  dom.ipc.processCount: $PREF_DOM_IPC_PROCESS_COUNT\n" +
+                "  fission.webContentIsolationStrategy: $PREF_WEB_CONTENT_ISOLATION_STRATEGY\n" +
+                "  browser.cache.memory.capacity: $PREF_MEMORY_CACHE_CAPACITY_KB\n" +
+                "  image.mem.surfacecache.max_size_kb: $PREF_IMAGE_SURFACE_CACHE_MAX_KB\n" +
+                "  media.memory_cache_max_size: $PREF_MEDIA_MEMORY_CACHE_MAX_KB\n" +
                 "  security.webauth.webauthn: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +
