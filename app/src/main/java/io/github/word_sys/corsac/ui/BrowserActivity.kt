@@ -58,6 +58,7 @@ import io.github.word_sys.corsac.ui.awesome.SearchSuggestionClient
 import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
 import io.github.word_sys.corsac.ui.downloads.DownloadsFragment
 import io.github.word_sys.corsac.ui.extensions.ExtensionPopupDialogFragment
+import io.github.word_sys.corsac.util.LeakWatch
 import io.github.word_sys.corsac.ui.extensions.ExtensionsFragment
 import io.github.word_sys.corsac.ui.find.FindInPageController
 import io.github.word_sys.corsac.ui.history.HistoryFragment
@@ -874,6 +875,8 @@ class BrowserActivity :
         detachActiveSession()
         permissionDelegate.detach()
         binding.geckoView.releaseSession()
+        LeakWatch.watch("BrowserActivity.GeckoView", binding.geckoView)
+        LeakWatch.watch("BrowserActivity", this)
         if (isFinishing && !isQuitting && ::tabManager.isInitialized) {
             tabManager.persistAsync()
         }

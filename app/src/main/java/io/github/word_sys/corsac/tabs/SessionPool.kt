@@ -4,6 +4,7 @@ package io.github.word_sys.corsac.tabs
 import android.app.ActivityManager
 import android.content.Context
 import io.github.word_sys.corsac.engine.CorsacSession
+import io.github.word_sys.corsac.util.LeakWatch
 import org.mozilla.geckoview.GeckoRuntime
 
 class SessionPool(
@@ -157,6 +158,7 @@ class SessionPool(
             removed.detachActivityDelegates()
             removed.setActive(false)
             removed.close()
+            LeakWatch.watch("CorsacSession:$tabId", removed)
         }
         return removed
     }
@@ -173,6 +175,7 @@ class SessionPool(
             it.detachActivityDelegates()
             it.setActive(false)
             it.close()
+            LeakWatch.watch("CorsacSession:${it.tabId}", it)
         }
     }
 
@@ -211,6 +214,7 @@ class SessionPool(
         session.setActive(false)
         session.detachActivityDelegates()
         session.close()
+        LeakWatch.watch("CorsacSession:$tabId", session)
     }
 
     companion object {

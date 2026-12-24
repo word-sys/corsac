@@ -19,6 +19,7 @@ import io.github.word_sys.corsac.databinding.DialogExtensionPopupBinding
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.engine.SessionPromptDelegate
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
+import io.github.word_sys.corsac.util.LeakWatch
 import java.util.Locale
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
@@ -198,7 +199,8 @@ class ExtensionPopupDialogFragment : DialogFragment() {
     override fun onDestroyView() {
         val session = popupSession
         popupSession = null
-        _binding?.popupGeckoView?.releaseSession()
+        val popupGeckoView = _binding?.popupGeckoView
+        popupGeckoView?.releaseSession()
         if (session != null) {
             session.contentDelegate = null
             session.navigationDelegate = null
@@ -212,8 +214,15 @@ class ExtensionPopupDialogFragment : DialogFragment() {
         promptDelegate = null
         permissionDelegate = null
         _binding = null
+        popupGeckoView?.let { LeakWatch.watch("ExtensionPopup.GeckoView", it) }
+        session?.let { LeakWatch.watch("ExtensionPopup.GeckoSession", it) }
         onPopupDestroyed?.invoke(session)
         super.onDestroyView()
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        LeakWatch.watch("ExtensionPopupDialogFragment", this)
     }
 
     private fun applyWindowHeight() {

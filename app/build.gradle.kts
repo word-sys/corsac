@@ -115,6 +115,7 @@ android {
     }
 
     sourceSets.getByName("main").assets.srcDir(generatedNoticesDir)
+    sourceSets.getByName("releaseDebuggable").java.srcDir("src/release/java")
 }
 
 tasks.named("preBuild") {
