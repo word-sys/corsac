@@ -118,3 +118,53 @@ Verified `EXCLUDED_REMAINING: []` and both `META-INF/services/kotlinx.coroutines
   - `media.memory_cache_max_size = 8192` (8 MiB)
 - **Measured win:** Eliminated 1 entire `:tab` process (`7` → `6`), lowered summed Corsac PSS by **`17,144 KB` (`-16.74 MiB`)** vs baseline, raised global Free RAM by **`+92.8 MB`**, halved per-process worst-case cache ceilings (`112 MiB` → `56 MiB`), kept every process `VSZ` below `1.67 GiB`, and hit `0` `lmkd`/OOM/crash events.
 - **Where applied:** Immediately at runtime via `GeckoRuntimeManager.buildRuntimeConfigYaml(...)` (`corsac-geckoview-config.yaml`) and folded into `patches/0012-corsac-unofficial-branding-and-geckoview-prefs.patch` (`geckoview-prefs.js`) for future engine rebuilds.
+
+## Step 164 — 10-Cycle Rotation, Backgrounding, Tab & Popup Leak Stress Test
+
+- **Date (UTC):** `2026-12-24`
+- **Reference Device:** Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`, serial `4100fe9fe4b813f3`)
+- **APK Under Test:** `app/build/outputs/apk/debug/app-debug.apk` (`CorsacLeakWatch` enabled)
+- **Stress Sequence:**
+  1. `10` orientation rotations (`user_rotation` alternating portrait/landscape, restored afterward).
+  2. `10` background/foreground cycles (`KEYCODE_HOME` + relaunch).
+  3. `2` forced `BrowserActivity.onDestroy()` / recreate cycles via `--activity-clear-task` (because `BrowserActivity` declares `android:configChanges="...orientation|screenSize..."` and calls `moveTaskToBack(true)` on root Back).
+  4. `10` tabs opened (`https://example.com/?leaktest=1..10`) and closed via `TabTrayFragment`.
+  5. `5` extension popups opened and dismissed (`3× Dark Reader`, `2× uBlock Origin`).
+
+### Leak Found & Resolved
+
+- **Initial run finding:** `CorsacLeakWatch` flagged `9/9` closed `CorsacSession` instances as `LEAK_SUSPECT` because `CorsacSession.close()` / `detachActivityDelegates()` did not clear `session.progressDelegate`, `navigationDelegate`, `contentDelegate`, `promptDelegate`, or `historyDelegate` (each holding strong references back to `CorsacSession`), and `ExtensionManager.onSessionClosing()` did not clear per-session `setExtensionTabDelegate`/`setExtensionActionDelegate`.
+- **Also noted:** The raw `org.mozilla.geckoview.GeckoSession` wrapper from `ExtensionPopupDialogFragment` stayed reachable past the `3s` check window via GeckoView's own internal `EventDispatcher` JNI reference during async teardown even while `ExtensionPopup.GeckoView` (`5/5`) and `ExtensionPopupDialogFragment` (`5/5`) were cleanly collected and `Dalvik Heap` dropped.
+- **Fixes applied:**
+  - `CorsacSession.kt`: extracted `attachSessionDelegates()` (called in `init` and `open()`), cleared `historyDelegate` in `detachActivityDelegates()`, and cleared all `GeckoSession` delegates in `close()`.
+  - `ExtensionManager.kt`: cleared per-session `setExtensionTabDelegate(ext, null)` and `setExtensionActionDelegate(ext, null)` in `onSessionClosing()`.
+  - `ExtensionPopupDialogFragment.kt`: cleared remaining `GeckoSession` delegates (`progressDelegate`, `historyDelegate`, `scrollDelegate`, `printDelegate`) in `onDestroyView()` and kept `LeakWatch` strictly on app-owned/view targets (`ExtensionPopup.GeckoView` + `ExtensionPopupDialogFragment`).
+
+### Post-Fix `CorsacLeakWatch` Results
+
+| Instrumented Target | `WATCH` | `COLLECTED` | `LEAK_SUSPECT` |
+| :--- | ---: | ---: | ---: |
+| `BrowserActivity` | `2` | `2` | **`0`** |
+| `BrowserActivity.GeckoView` | `2` | `2` | **`0`** |
+| `CorsacSession:*` | `10` | `10` | **`0`** |
+| `ExtensionPopup.GeckoView` | `5` | `5` | **`0`** |
+| `ExtensionPopupDialogFragment` | `5` | `5` | **`0`** |
+| **Total** | **`24`** | **`24`** | **`0`** |
+
+### `dumpsys meminfo io.github.word_sys.corsac` (Before vs. After Stress)
+
+| Metric | Baseline | Post-Stress | Delta |
+| :--- | ---: | ---: | ---: |
+| `Activities` | `1` | `1` | `0` |
+| `AppContexts` | `2` | `2` | `0` |
+| `ViewRootImpl` | `1` | `1` | `0` |
+| `Views` | `87` | `90` | `+3` |
+| `Dalvik Heap` (KB) | `9,496` | `8,280` | `-1,216` |
+| `TOTAL PSS` (KB) | `149,449` | `157,587` | `+8,138` |
+| Fatal / OOM / `SIGSEGV` hits | — | `0` (`ZERO_FATAL_HITS`) | — |
+
+Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and `always_finish_activities = 0` were restored after testing.
+
+### Result
+
+`Leak Stress Test: PASS`

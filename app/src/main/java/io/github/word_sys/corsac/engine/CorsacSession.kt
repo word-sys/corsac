@@ -59,10 +59,23 @@ open class CorsacSession(
         get() = session.isOpen
 
     init {
-        session.progressDelegate = SessionProgressDelegate(::updateState)
-        session.navigationDelegate = SessionNavigationDelegate(tabId, ::updateState) { navigationListener }
-        session.contentDelegate = SessionContentDelegate(::updateState) { contentListener }
-        session.promptDelegate = promptDelegate
+        attachSessionDelegates()
+    }
+
+    private fun attachSessionDelegates() {
+        if (session.progressDelegate == null) {
+            session.progressDelegate = SessionProgressDelegate(::updateState)
+        }
+        if (session.navigationDelegate == null) {
+            session.navigationDelegate =
+                SessionNavigationDelegate(tabId, ::updateState) { navigationListener }
+        }
+        if (session.contentDelegate == null) {
+            session.contentDelegate = SessionContentDelegate(::updateState) { contentListener }
+        }
+        if (session.promptDelegate == null) {
+            session.promptDelegate = promptDelegate
+        }
     }
 
     fun setPromptActivity(activity: Activity?) {
@@ -76,12 +89,22 @@ open class CorsacSession(
     }
 
     open fun open(runtime: GeckoRuntime) {
+        attachSessionDelegates()
         if (!session.isOpen) {
             session.open(runtime)
         }
     }
 
     open fun close() {
+        detachActivityDelegates()
+        session.progressDelegate = null
+        session.navigationDelegate = null
+        session.contentDelegate = null
+        session.promptDelegate = null
+        session.historyDelegate = null
+        session.scrollDelegate = null
+        session.permissionDelegate = null
+        session.printDelegate = null
         if (session.isOpen) {
             session.close()
         }
@@ -128,6 +151,7 @@ open class CorsacSession(
         onStateChanged = null
         navigationListener = null
         contentListener = null
+        session.historyDelegate = null
         session.scrollDelegate = null
         setPromptActivity(null)
         promptDelegate.filePickerLauncher = null

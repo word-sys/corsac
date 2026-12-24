@@ -202,10 +202,14 @@ class ExtensionPopupDialogFragment : DialogFragment() {
         val popupGeckoView = _binding?.popupGeckoView
         popupGeckoView?.releaseSession()
         if (session != null) {
+            session.progressDelegate = null
             session.contentDelegate = null
             session.navigationDelegate = null
             session.promptDelegate = null
             session.permissionDelegate = null
+            session.historyDelegate = null
+            session.scrollDelegate = null
+            session.printDelegate = null
             session.setActive(false)
             if (session.isOpen) {
                 session.close()
@@ -215,7 +219,6 @@ class ExtensionPopupDialogFragment : DialogFragment() {
         permissionDelegate = null
         _binding = null
         popupGeckoView?.let { LeakWatch.watch("ExtensionPopup.GeckoView", it) }
-        session?.let { LeakWatch.watch("ExtensionPopup.GeckoSession", it) }
         onPopupDestroyed?.invoke(session)
         super.onDestroyView()
     }

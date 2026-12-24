@@ -364,6 +364,7 @@ class ExtensionManager(
     }
 
     fun onSessionClosing(session: CorsacSession) {
+        val extensions = currentExtensions()
         runOnMain {
             val activeController = boundController
             if (activeTabSession === session.session) {
@@ -372,6 +373,10 @@ class ExtensionManager(
                 }
                 activeTabSession = null
                 actionDelegate.setActiveSession(null)
+            }
+            for (ext in extensions) {
+                session.setExtensionTabDelegate(ext, null)
+                session.setExtensionActionDelegate(ext, null)
             }
             actionDelegate.clearSession(session.session)
         }
