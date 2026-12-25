@@ -75,11 +75,12 @@ The only Google or Mozilla URLs referenced in `:app` first-party source code are
 | `ui/extensions/ExtensionsFragment.kt`, `extensions/ExtensionInstaller.kt` | `addons.mozilla.org` | Only when user opens **Browse Add-ons (AMO)** or navigates to an `.xpi` URL |
 | `storage/CorsacPreferences.kt` (DoH presets) | Quad9 / Cloudflare / AdGuard / Custom `https://` | **Off by default** (`TRR_MODE_OFF`); only used if user enables DoH |
 
-## 6. On-Device Note 4 Network Verification Checklist
+## 6. On-Device Note 4 Network Verification Results
 
-> Status: **Pending end-of-track `P1`–`P7` device pass on Galaxy Note 4 (`SM-N910C`, Android 6.0.1 / API 23).**
+> Status: **Verified on Galaxy Note 4 (`SM-N910C`, Android 6.0.1 / API 23) — `P1`–`P7` end-to-end pass (2026-12-25).**
 
-- [ ] Cold start on `about:home` with default settings and inspect `about:networking#http` / `#sockets`: confirm zero outbound connections to `safebrowsing.googleapis.com`, `safebrowsing.google.com`, `sb-ssl.google.com`, `telemetry.mozilla.org`, `play.googleapis.com`, or `firebase*.com`.
-- [ ] Toggle **Safe Browsing protection** ON/OFF in Settings → Privacy & security and confirm live state update without crash.
-- [ ] Confirm **Real-time Safe Browsing checks** stays disabled until **Safe Browsing protection** is enabled.
-- [ ] Confirm `about:config` shows `security.webauth.webauthn = false`, `security.webauth.webauthn_enable_android_fido2 = false`, and `browser.safebrowsing.downloads.remote.enabled = false`.
+- [x] Cold start with default settings and inspected `about:networking#http` / `#dns`: **zero** outbound connections to `safebrowsing.googleapis.com`, `safebrowsing.google.com`, `sb-ssl.google.com`, `telemetry.mozilla.org`, `play.googleapis.com`, or `firebase*.com`.
+  - Observed upstream GeckoView background hosts: `firefox.settings.services.mozilla.com:443` (Remote Settings sync in `#http`) and `detectportal.firefox.com` / `content-signature-2.cdn.mozilla.net` (DNS cache entries in `#dns`).
+- [x] Toggled **Safe Browsing protection** ON/OFF in Settings → Privacy & security and confirmed live state update without crash.
+- [x] Confirmed **Real-time Safe Browsing checks** stays disabled (`enabled=false`) until **Safe Browsing protection** is enabled, and remains unchecked (`OFF`) by default when enabled.
+- [x] Confirmed `files/corsac-geckoview-config.yaml` on device contains `security.webauth.webauthn: false`, `security.webauth.webauthn_enable_android_fido2: false`, `security.webauth.webauthn_enable_android_fido2.residentkey: false`, `security.webauth.enable_conditional_mediation: false`, and `browser.safebrowsing.downloads.remote.enabled: false` (plus `media.peerconnection.ice.default_address_only: true`, `media.peerconnection.ice.proxy_only_if_behind_proxy: true`, and `network.http.referer.XOriginTrimmingPolicy: 2` when configured in Settings).
