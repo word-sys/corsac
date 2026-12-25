@@ -1,0 +1,215 @@
+# SPDX-License-Identifier: MPL-2.0
+name: Release APK (Prebuilt Engine AAR)
+
+on:
+  push:
+    tags:
+      - 'v*'
+      - '!engine-*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to publish (e.g. v0.1.0; defaults to current ref tag)'
+        required: false
+        type: string
+      draft:
+        description: 'Create release as draft (editable until published)'
+        required: false
+        default: true
+        type: boolean
+      prerelease:
+        description: 'Mark release as pre-release'
+        required: false
+        default: false
+        type: boolean
+      use_generated_notes:
+        description: 'Fall back to GitHub generated notes if CHANGELOG.md section is missing'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Resolve tag and validate pinned engine & signing secrets
+        id: preflight
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          CORSAC_KEYSTORE_BASE64: ${{ secrets.CORSAC_KEYSTORE_BASE64 }}
+          CORSAC_KEYSTORE_PASSWORD: ${{ secrets.CORSAC_KEYSTORE_PASSWORD }}
+          CORSAC_KEY_ALIAS: ${{ secrets.CORSAC_KEY_ALIAS }}
+          CORSAC_KEY_PASSWORD: ${{ secrets.CORSAC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          set -a
+          source upstream.env
+          set +a
+
+          release_tag="${INPUT_TAG:-${GITHUB_REF_NAME:-}}"
+          if [[ "$release_tag" != v* || "$release_tag" == engine-* ]]; then
+            echo "::error::Invalid release tag '$release_tag' (must start with 'v' and must not be an 'engine-*' tag)."
+            exit 1
+          fi
+
+          engine_tag="${ENGINE_RELEASE_TAG:-UNPINNED}"
+          engine_sha="${GECKOVIEW_AAR_SHA256:-UNPINNED}"
+          if [[ "$engine_tag" == "UNPINNED" || "$engine_sha" == "UNPINNED" ]]; then
+            echo "::error::ENGINE_RELEASE_TAG and GECKOVIEW_AAR_SHA256 must be pinned in upstream.env. Run ./scripts/upload-engine-aar.sh locally and commit the pinned values (GeckoView is never compiled on hosted runners)."
+            exit 1
+          fi
+
+          missing=0
+          for secret_name in \
+            CORSAC_KEYSTORE_BASE64 \
+            CORSAC_KEYSTORE_PASSWORD \
+            CORSAC_KEY_ALIAS \
+            CORSAC_KEY_PASSWORD
+          do
+            if [[ -z "${!secret_name:-}" ]]; then
+              echo "::error::Missing required GitHub secret: $secret_name (configure with 'gh secret set $secret_name')."
+              missing=1
+            fi
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            exit 1
+          fi
+
+          {
+            echo "release_tag=$release_tag"
+            echo "engine_tag=$engine_tag"
+            echo "engine_sha=$engine_sha"
+            echo "aar_name=${GECKOVIEW_AAR_NAME:-geckoview-corsac-armv7.aar}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Download and verify pinned prebuilt GeckoView AAR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENGINE_TAG: ${{ steps.preflight.outputs.engine_tag }}
+          ENGINE_SHA: ${{ steps.preflight.outputs.engine_sha }}
+          AAR_NAME: ${{ steps.preflight.outputs.aar_name }}
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs
+          gh release download "$ENGINE_TAG" --pattern "$AAR_NAME" --dir app/libs --clobber
+          actual_sha="$(sha256sum "app/libs/$AAR_NAME" | awk '{print $1}')"
+          if [[ "$actual_sha" != "$ENGINE_SHA" ]]; then
+            echo "::error::SHA-256 mismatch for app/libs/$AAR_NAME: expected $ENGINE_SHA, got $actual_sha"
+            rm -f "app/libs/$AAR_NAME"
+            exit 1
+          fi
+          echo "Verified prebuilt AAR: app/libs/$AAR_NAME ($actual_sha)"
+
+      - name: Configure Android SDK/NDK paths and decode signing keystore
+        env:
+          CORSAC_KEYSTORE_BASE64: ${{ secrets.CORSAC_KEYSTORE_BASE64 }}
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          if [[ -n "$sdk_root" ]]; then
+            echo "ANDROID_SDK_ROOT=$sdk_root" >> "$GITHUB_ENV"
+            echo "ANDROID_HOME=$sdk_root" >> "$GITHUB_ENV"
+            if [[ -z "${ANDROID_NDK_ROOT:-}" && -d "$sdk_root/ndk" ]]; then
+              ndk_dir="$(find "$sdk_root/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n 1 || true)"
+              if [[ -n "$ndk_dir" ]]; then
+                echo "ANDROID_NDK_ROOT=$ndk_dir" >> "$GITHUB_ENV"
+              fi
+            fi
+          fi
+
+          keystore_path="$RUNNER_TEMP/corsac-release.keystore"
+          printf '%s' "$CORSAC_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+          echo "CORSAC_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
+
+      - name: Build, audit, sign, and stage release artifacts
+        env:
+          CORSAC_KEYSTORE_PASSWORD: ${{ secrets.CORSAC_KEYSTORE_PASSWORD }}
+          CORSAC_KEY_ALIAS: ${{ secrets.CORSAC_KEY_ALIAS }}
+          CORSAC_KEY_PASSWORD: ${{ secrets.CORSAC_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          ./scripts/build-release.sh
+          ./gradlew --stop || true
+
+      - name: Extract release notes and create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.preflight.outputs.release_tag }}
+          INPUT_DRAFT: ${{ inputs.draft }}
+          INPUT_PRERELEASE: ${{ inputs.prerelease }}
+          USE_GENERATED_NOTES: ${{ inputs.use_generated_notes }}
+        run: |
+          set -euo pipefail
+          notes_file="$RUNNER_TEMP/release-notes.md"
+          use_gh_gen=0
+
+          footer() {
+            cat <<'EOF'
+
+          ---
+
+          ### Verification & Source Availability (`MPL-2.0`)
+          - Verify downloads: `sha256sum -c SHA256SUMS`
+          - Corresponding source code, patch series, `mozconfig`, and pinned toolchain hashes are recorded in the attached `MPL-2.0-SOURCE-OFFER.txt` (`MPL-2.0`).
+          EOF
+          }
+
+          if [[ "$USE_GENERATED_NOTES" == "true" ]]; then
+            if ./scripts/extract-changelog.sh "$RELEASE_TAG" > "$notes_file" 2>/dev/null; then
+              footer >> "$notes_file"
+            else
+              use_gh_gen=1
+              footer > "$notes_file"
+            fi
+          else
+            ./scripts/extract-changelog.sh "$RELEASE_TAG" > "$notes_file"
+            footer >> "$notes_file"
+          fi
+
+          mapfile -t apks < <(find dist -maxdepth 1 -type f -name 'corsac-*-armeabi-v7a-release.apk' | sort)
+          if [[ "${#apks[@]}" -ne 1 ]]; then
+            echo "::error::Expected exactly 1 staged release APK in dist/, found ${#apks[@]}."
+            exit 1
+          fi
+          apk_path="${apks[0]}"
+          (cd dist && sha256sum -c SHA256SUMS)
+
+          gh_cmd=(
+            gh release create "$RELEASE_TAG"
+            "$apk_path"
+            dist/SHA256SUMS
+            dist/MPL-2.0-SOURCE-OFFER.txt
+            --title "Corsac $RELEASE_TAG"
+            --notes-file "$notes_file"
+            --verify-tag
+          )
+          if [[ "$use_gh_gen" -eq 1 ]]; then
+            gh_cmd+=(--generate-notes)
+          fi
+          if [[ "${INPUT_DRAFT:-true}" != "false" ]]; then
+            gh_cmd+=(--draft)
+          fi
+          if [[ "$INPUT_PRERELEASE" == "true" ]]; then
+            gh_cmd+=(--prerelease)
+          fi
+
+          "${gh_cmd[@]}"
+
+      - name: Clean up temporary keystore and release notes
+        if: always()
+        run: rm -f "$RUNNER_TEMP/corsac-release.keystore" "$RUNNER_TEMP/release-notes.md"
