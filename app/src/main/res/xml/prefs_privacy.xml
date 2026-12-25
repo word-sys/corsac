@@ -95,6 +95,31 @@
             app:summary="@string/pref_dnt_summary"
             app:title="@string/pref_dnt_title" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="pref_private_flag_secure"
+            app:summary="@string/pref_private_flag_secure_summary"
+            app:title="@string/pref_private_flag_secure_title" />
+
+        <ListPreference
+            app:defaultValue="enabled"
+            app:entries="@array/pref_webrtc_policy_entries"
+            app:entryValues="@array/pref_webrtc_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_webrtc_policy"
+            app:title="@string/pref_webrtc_policy_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="full"
+            app:entries="@array/pref_referer_trimming_entries"
+            app:entryValues="@array/pref_referer_trimming_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_referer_trimming"
+            app:title="@string/pref_referer_trimming_title"
+            app:useSimpleSummaryProvider="true" />
+
         <Preference
             app:fragment="io.github.word_sys.corsac.ui.settings.SitePermissionsSettingsFragment"
             app:iconSpaceReserved="false"

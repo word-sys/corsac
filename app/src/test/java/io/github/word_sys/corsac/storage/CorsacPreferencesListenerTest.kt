@@ -246,5 +246,29 @@ class CorsacPreferencesListenerTest {
         assertTrue(yamlDntOff.contains("  security.chrome_baseline_csp.enabled: false\n"))
         assertTrue(yamlDntOff.contains("  privacy.donottrackheader.enabled: false\n"))
         assertTrue(yamlDntOff.contains("  privacy.resistFingerprinting: true\n"))
+        assertTrue(yamlDntOff.contains("  media.peerconnection.enabled: true\n"))
+        assertTrue(yamlDntOff.contains("  media.peerconnection.ice.default_address_only: false\n"))
+        assertTrue(yamlDntOff.contains("  network.http.referer.XOriginTrimmingPolicy: 0\n"))
+
+        val yamlHardened = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = true,
+            resistFingerprinting = false,
+            webrtcPolicy = CorsacPreferences.WEBRTC_NO_NON_PROXIED_UDP,
+            refererTrimmingPolicy = CorsacPreferences.REFERER_ORIGIN_ONLY,
+        )
+        assertTrue(yamlHardened.contains("  media.peerconnection.enabled: true\n"))
+        assertTrue(yamlHardened.contains("  media.peerconnection.ice.default_address_only: true\n"))
+        assertTrue(yamlHardened.contains("  media.peerconnection.ice.proxy_only: false\n"))
+        assertTrue(yamlHardened.contains("  media.peerconnection.ice.proxy_only_if_behind_proxy: true\n"))
+        assertTrue(yamlHardened.contains("  network.http.referer.XOriginTrimmingPolicy: 2\n"))
+
+        val yamlWebRtcOff = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            webrtcPolicy = CorsacPreferences.WEBRTC_DISABLED,
+            refererTrimmingPolicy = CorsacPreferences.REFERER_STRIP_QUERY,
+        )
+        assertTrue(yamlWebRtcOff.contains("  media.peerconnection.enabled: false\n"))
+        assertTrue(yamlWebRtcOff.contains("  media.peerconnection.ice.proxy_only: true\n"))
+        assertTrue(yamlWebRtcOff.contains("  network.http.referer.XOriginTrimmingPolicy: 1\n"))
     }
 }

@@ -360,6 +360,42 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_SEND_DNT, value).apply()
         }
 
+    var privateFlagSecureEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PRIVATE_FLAG_SECURE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_PRIVATE_FLAG_SECURE, value).apply()
+        }
+
+    var webrtcPolicy: String
+        get() = when (prefs.getString(KEY_WEBRTC_POLICY, WEBRTC_ENABLED)) {
+            WEBRTC_NO_NON_PROXIED_UDP -> WEBRTC_NO_NON_PROXIED_UDP
+            WEBRTC_DISABLED -> WEBRTC_DISABLED
+            else -> WEBRTC_ENABLED
+        }
+        set(value) {
+            val normalized = when (value) {
+                WEBRTC_NO_NON_PROXIED_UDP -> WEBRTC_NO_NON_PROXIED_UDP
+                WEBRTC_DISABLED -> WEBRTC_DISABLED
+                else -> WEBRTC_ENABLED
+            }
+            prefs.edit().putString(KEY_WEBRTC_POLICY, normalized).apply()
+        }
+
+    var refererTrimmingPolicy: String
+        get() = when (prefs.getString(KEY_REFERER_TRIMMING, REFERER_FULL)) {
+            REFERER_STRIP_QUERY -> REFERER_STRIP_QUERY
+            REFERER_ORIGIN_ONLY -> REFERER_ORIGIN_ONLY
+            else -> REFERER_FULL
+        }
+        set(value) {
+            val normalized = when (value) {
+                REFERER_STRIP_QUERY -> REFERER_STRIP_QUERY
+                REFERER_ORIGIN_ONLY -> REFERER_ORIGIN_ONLY
+                else -> REFERER_FULL
+            }
+            prefs.edit().putString(KEY_REFERER_TRIMMING, normalized).apply()
+        }
+
     var clearDataOnQuitEnabled: Boolean
         get() = prefs.getBoolean(KEY_CLEAR_ON_QUIT, false)
         set(value) {
@@ -497,6 +533,9 @@ class CorsacPreferences(context: Context) {
         const val KEY_DOH_EXCLUDED_DOMAINS = "pref_doh_excluded_domains"
         const val KEY_GLOBAL_PRIVACY_CONTROL = "pref_global_privacy_control"
         const val KEY_SEND_DNT = "pref_send_dnt"
+        const val KEY_PRIVATE_FLAG_SECURE = "pref_private_flag_secure"
+        const val KEY_WEBRTC_POLICY = "pref_webrtc_policy"
+        const val KEY_REFERER_TRIMMING = "pref_referer_trimming"
         const val KEY_CLEAR_ON_QUIT = "pref_clear_on_quit"
         const val KEY_CLEAR_ON_QUIT_CATEGORIES = "pref_clear_on_quit_categories"
         const val KEY_AUTOMATIC_FONT_SIZING = "pref_automatic_font_sizing"
@@ -519,6 +558,8 @@ class CorsacPreferences(context: Context) {
             KEY_DOH_EXCLUDED_DOMAINS,
             KEY_GLOBAL_PRIVACY_CONTROL,
             KEY_SEND_DNT,
+            KEY_WEBRTC_POLICY,
+            KEY_REFERER_TRIMMING,
             KEY_WEB_COLOR_SCHEME,
             KEY_AUTOMATIC_FONT_SIZING,
             KEY_FONT_SIZE_PERCENT,
@@ -528,6 +569,7 @@ class CorsacPreferences(context: Context) {
             KEY_TOOLBAR_POSITION,
             KEY_HIDE_TOOLBAR_ON_SCROLL,
             KEY_PULL_TO_REFRESH,
+            KEY_PRIVATE_FLAG_SECURE,
         )
         const val MIN_FONT_SIZE_PERCENT = 75
         const val MAX_FONT_SIZE_PERCENT = 200
@@ -553,6 +595,12 @@ class CorsacPreferences(context: Context) {
         const val HTTPS_ONLY_OFF = "off"
         const val HTTPS_ONLY_PRIVATE = "private_only"
         const val HTTPS_ONLY_ALWAYS = "always"
+        const val WEBRTC_ENABLED = "enabled"
+        const val WEBRTC_NO_NON_PROXIED_UDP = "no_non_proxied_udp"
+        const val WEBRTC_DISABLED = "disabled"
+        const val REFERER_FULL = "full"
+        const val REFERER_STRIP_QUERY = "strip_query"
+        const val REFERER_ORIGIN_ONLY = "origin_only"
         const val DOH_MODE_OFF = "off"
         const val DOH_MODE_FIRST = "first"
         const val DOH_MODE_ONLY = "only"

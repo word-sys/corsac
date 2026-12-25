@@ -78,6 +78,28 @@
         <item>always</item>
     </string-array>
 
+    <string-array name="pref_webrtc_policy_entries">
+        <item>Enabled (default)</item>
+        <item>Disable non-proxied UDP</item>
+        <item>Disabled</item>
+    </string-array>
+    <string-array name="pref_webrtc_policy_values">
+        <item>enabled</item>
+        <item>no_non_proxied_udp</item>
+        <item>disabled</item>
+    </string-array>
+
+    <string-array name="pref_referer_trimming_entries">
+        <item>Full URL (default)</item>
+        <item>Scheme, host, port, and path</item>
+        <item>Origin only (scheme, host, port)</item>
+    </string-array>
+    <string-array name="pref_referer_trimming_values">
+        <item>full</item>
+        <item>strip_query</item>
+        <item>origin_only</item>
+    </string-array>
+
     <string-array name="pref_https_only_entries">
         <item>Off</item>
         <item>Private tabs only</item>

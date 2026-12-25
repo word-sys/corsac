@@ -83,6 +83,7 @@ import io.github.word_sys.corsac.util.HomeScreenShortcutHelper
 import io.github.word_sys.corsac.util.PrintPdfHelper
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlClassifier
+import io.github.word_sys.corsac.util.WindowSecurityHelper
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.Locale
@@ -1145,6 +1146,11 @@ class BrowserActivity :
             Configuration.UI_MODE_NIGHT_YES
         WindowInsetsControllerCompat(window, binding.browserRoot).isAppearanceLightStatusBars =
             !isPrivate && !isNight
+        val protectPrivate = CorsacApplication.from(this).preferences.privateFlagSecureEnabled
+        WindowSecurityHelper.applySecureFlag(
+            window,
+            WindowSecurityHelper.shouldApplySecureFlag(isPrivate, protectPrivate),
+        )
     }
 
     private fun detachActiveSession() {
@@ -2152,6 +2158,7 @@ class BrowserActivity :
                 findInPageController.onToolbarPositionChanged()
             }
         }
+        applySystemBarPrivacyTint(currentTabState().isPrivate)
         if (!hasIntentDynamicToolbarOverride) {
             dynamicToolbarController.isEnabled = prefs.hideToolbarOnScroll
         }

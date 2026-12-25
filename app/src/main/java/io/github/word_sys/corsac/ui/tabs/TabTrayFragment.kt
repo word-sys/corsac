@@ -22,10 +22,12 @@ import androidx.recyclerview.widget.GridLayoutManager
 import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogTabTrayBinding
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
+import io.github.word_sys.corsac.util.WindowSecurityHelper
 
 class TabTrayFragment : DialogFragment() {
 
@@ -96,6 +98,11 @@ class TabTrayFragment : DialogFragment() {
         dialog?.window?.setLayout(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+        val protectPrivate = CorsacPreferences(requireContext()).privateFlagSecureEnabled
+        WindowSecurityHelper.applySecureFlag(
+            dialog?.window,
+            WindowSecurityHelper.shouldApplySecureFlag(showingPrivate, protectPrivate),
         )
     }
 
@@ -274,6 +281,11 @@ class TabTrayFragment : DialogFragment() {
 
         dialog?.window?.statusBarColor = bg
         dialog?.window?.navigationBarColor = bg
+        val protectPrivate = CorsacPreferences(requireContext()).privateFlagSecureEnabled
+        WindowSecurityHelper.applySecureFlag(
+            dialog?.window,
+            WindowSecurityHelper.shouldApplySecureFlag(showingPrivate, protectPrivate),
+        )
 
         adapter?.setPrivacyMode(showingPrivate)
     }

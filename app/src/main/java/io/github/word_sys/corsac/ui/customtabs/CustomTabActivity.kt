@@ -47,6 +47,7 @@ import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
+import io.github.word_sys.corsac.util.WindowSecurityHelper
 import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.UUID
@@ -237,6 +238,13 @@ class CustomTabActivity : AppCompatActivity() {
 
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         corsacSession.open(runtime)
+        WindowSecurityHelper.applySecureFlag(
+            window,
+            WindowSecurityHelper.shouldApplySecureFlag(
+                corsacSession.isPrivate,
+                CorsacApplication.from(this).preferences.privateFlagSecureEnabled,
+            ),
+        )
         binding.geckoView.setSession(corsacSession.session)
 
         binding.btnClose.setOnClickListener { finish() }

@@ -155,6 +155,30 @@ class PrivacySettingsFragment :
                 true
             }
 
+        findPreference<ListPreference>(CorsacPreferences.KEY_WEBRTC_POLICY)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val policy = newValue as? String ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistWebRtcPolicyPref(policy)
+                Toast.makeText(
+                    requireContext(),
+                    R.string.pref_restart_required_notice,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                true
+            }
+
+        findPreference<ListPreference>(CorsacPreferences.KEY_REFERER_TRIMMING)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val policy = newValue as? String ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistRefererTrimmingPref(policy)
+                Toast.makeText(
+                    requireContext(),
+                    R.string.pref_restart_required_notice,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                true
+            }
+
         bindDohPreferences(runtimeManager)
 
         findPreference<Preference>(KEY_CLEAR_BROWSING_DATA)

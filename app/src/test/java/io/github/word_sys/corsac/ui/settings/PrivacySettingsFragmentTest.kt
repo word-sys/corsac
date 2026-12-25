@@ -69,6 +69,9 @@ class PrivacySettingsFragmentTest {
             fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_SAFE_BROWSING_REALTIME)
         val gpc = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_GLOBAL_PRIVACY_CONTROL)
         val dnt = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_SEND_DNT)
+        val flagSecure = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_PRIVATE_FLAG_SECURE)
+        val webrtc = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_WEBRTC_POLICY)
+        val referer = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_REFERER_TRIMMING)
         val clearData = fragment.findPreference<Preference>(PrivacySettingsFragment.KEY_CLEAR_BROWSING_DATA)
         val clearOnQuit = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_CLEAR_ON_QUIT)
         val clearCats = fragment.findPreference<MultiSelectListPreference>(
@@ -86,6 +89,9 @@ class PrivacySettingsFragmentTest {
         assertEquals(false, safeBrowsingRealTime?.isEnabled)
         assertEquals(true, gpc?.isChecked)
         assertEquals(false, dnt?.isChecked)
+        assertEquals(true, flagSecure?.isChecked)
+        assertEquals(CorsacPreferences.WEBRTC_ENABLED, webrtc?.value)
+        assertEquals(CorsacPreferences.REFERER_FULL, referer?.value)
         assertNotNull(clearData)
         assertEquals(false, clearOnQuit?.isChecked)
         assertEquals(CorsacPreferences.DEFAULT_CLEAR_ON_QUIT_CATEGORIES, clearCats?.values)
@@ -390,6 +396,38 @@ class PrivacySettingsFragmentTest {
             ),
             GeckoRuntimeManager.mapSafeBrowsing(enabled = true, realTimeEnabled = true),
         )
+
+        assertEquals(
+            GeckoRuntimeManager.WebRtcPrefs(
+                enabled = true,
+                defaultAddressOnly = false,
+                proxyOnly = false,
+                proxyOnlyIfBehindProxy = false,
+            ),
+            GeckoRuntimeManager.mapWebRtcPolicy(CorsacPreferences.WEBRTC_ENABLED),
+        )
+        assertEquals(
+            GeckoRuntimeManager.WebRtcPrefs(
+                enabled = true,
+                defaultAddressOnly = true,
+                proxyOnly = false,
+                proxyOnlyIfBehindProxy = true,
+            ),
+            GeckoRuntimeManager.mapWebRtcPolicy(CorsacPreferences.WEBRTC_NO_NON_PROXIED_UDP),
+        )
+        assertEquals(
+            GeckoRuntimeManager.WebRtcPrefs(
+                enabled = false,
+                defaultAddressOnly = true,
+                proxyOnly = true,
+                proxyOnlyIfBehindProxy = true,
+            ),
+            GeckoRuntimeManager.mapWebRtcPolicy(CorsacPreferences.WEBRTC_DISABLED),
+        )
+        assertEquals(0, GeckoRuntimeManager.mapRefererTrimmingPolicy(CorsacPreferences.REFERER_FULL))
+        assertEquals(1, GeckoRuntimeManager.mapRefererTrimmingPolicy(CorsacPreferences.REFERER_STRIP_QUERY))
+        assertEquals(2, GeckoRuntimeManager.mapRefererTrimmingPolicy(CorsacPreferences.REFERER_ORIGIN_ONLY))
+        assertEquals(0, GeckoRuntimeManager.mapRefererTrimmingPolicy("unknown"))
     }
 
     @Test

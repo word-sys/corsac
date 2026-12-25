@@ -13,6 +13,13 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 
 class GeckoRuntimeManager(context: Context) {
+    data class WebRtcPrefs(
+        val enabled: Boolean,
+        val defaultAddressOnly: Boolean,
+        val proxyOnly: Boolean,
+        val proxyOnlyIfBehindProxy: Boolean,
+    )
+
     data class SafeBrowsingConfig(
         val categories: Int,
         val v5Enabled: Boolean,
@@ -78,13 +85,11 @@ class GeckoRuntimeManager(context: Context) {
 
     private fun handlePreferenceChange(key: String, prefs: CorsacPreferences) {
         if (key == CorsacPreferences.KEY_SEND_DNT ||
-            key == CorsacPreferences.KEY_RESIST_FINGERPRINTING
+            key == CorsacPreferences.KEY_RESIST_FINGERPRINTING ||
+            key == CorsacPreferences.KEY_WEBRTC_POLICY ||
+            key == CorsacPreferences.KEY_REFERER_TRIMMING
         ) {
-            ensureRuntimeConfigFile(
-                appContext.filesDir,
-                prefs.sendDoNotTrackEnabled,
-                prefs.resistFingerprintingEnabled,
-            )
+            persistRuntimeConfigPrefs(prefs)
             return
         }
         val update = computeRuntimeUpdate(key, prefs, appContext) ?: return
@@ -150,9 +155,11 @@ class GeckoRuntimeManager(context: Context) {
 
             val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
             val configFile = ensureRuntimeConfigFile(
-                appContext.filesDir,
-                prefs.sendDoNotTrackEnabled,
-                prefs.resistFingerprintingEnabled,
+                filesDir = appContext.filesDir,
+                sendDoNotTrack = prefs.sendDoNotTrackEnabled,
+                resistFingerprinting = prefs.resistFingerprintingEnabled,
+                webrtcPolicy = prefs.webrtcPolicy,
+                refererTrimmingPolicy = prefs.refererTrimmingPolicy,
             )
             val builder = GeckoRuntimeSettings.Builder()
                 .configFilePath(configFile.absolutePath)
@@ -260,11 +267,7 @@ class GeckoRuntimeManager(context: Context) {
     }
 
     fun applyPrivacyPreferences(prefs: CorsacPreferences) {
-        ensureRuntimeConfigFile(
-            appContext.filesDir,
-            prefs.sendDoNotTrackEnabled,
-            prefs.resistFingerprintingEnabled,
-        )
+        persistRuntimeConfigPrefs(prefs)
         if (!isInitialized) return
         val (etpLevel, antiTracking) = mapTrackingProtection(prefs.trackingProtectionLevel)
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
@@ -295,30 +298,53 @@ class GeckoRuntimeManager(context: Context) {
         )
     }
 
-    fun persistDoNotTrackPref(enabled: Boolean) {
+    fun persistRuntimeConfigPrefs(
+        prefs: CorsacPreferences,
+        sendDoNotTrack: Boolean = prefs.sendDoNotTrackEnabled,
+        resistFingerprinting: Boolean = prefs.resistFingerprintingEnabled,
+        webrtcPolicy: String = prefs.webrtcPolicy,
+        refererTrimmingPolicy: String = prefs.refererTrimmingPolicy,
+    ) {
         ensureRuntimeConfigFile(
-            appContext.filesDir,
-            enabled,
-            CorsacPreferences(appContext).resistFingerprintingEnabled,
+            filesDir = appContext.filesDir,
+            sendDoNotTrack = sendDoNotTrack,
+            resistFingerprinting = resistFingerprinting,
+            webrtcPolicy = webrtcPolicy,
+            refererTrimmingPolicy = refererTrimmingPolicy,
         )
     }
 
+    fun persistDoNotTrackPref(enabled: Boolean) {
+        persistRuntimeConfigPrefs(CorsacPreferences(appContext), sendDoNotTrack = enabled)
+    }
+
     fun persistResistFingerprintingPref(enabled: Boolean) {
-        ensureRuntimeConfigFile(
-            appContext.filesDir,
-            CorsacPreferences(appContext).sendDoNotTrackEnabled,
-            enabled,
-        )
+        persistRuntimeConfigPrefs(CorsacPreferences(appContext), resistFingerprinting = enabled)
+    }
+
+    fun persistWebRtcPolicyPref(policy: String) {
+        persistRuntimeConfigPrefs(CorsacPreferences(appContext), webrtcPolicy = policy)
+    }
+
+    fun persistRefererTrimmingPref(policy: String) {
+        persistRuntimeConfigPrefs(CorsacPreferences(appContext), refererTrimmingPolicy = policy)
     }
 
     private fun ensureRuntimeConfigFile(
         filesDir: File,
         sendDoNotTrack: Boolean,
         resistFingerprinting: Boolean,
+        webrtcPolicy: String,
+        refererTrimmingPolicy: String,
     ): File {
         val writeBlock = {
             val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
-            val yaml = buildRuntimeConfigYaml(sendDoNotTrack, resistFingerprinting)
+            val yaml = buildRuntimeConfigYaml(
+                sendDoNotTrack = sendDoNotTrack,
+                resistFingerprinting = resistFingerprinting,
+                webrtcPolicy = webrtcPolicy,
+                refererTrimmingPolicy = refererTrimmingPolicy,
+            )
             if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != yaml) {
                 filesDir.mkdirs()
                 configFile.writeText(yaml, Charsets.UTF_8)
@@ -357,11 +383,42 @@ class GeckoRuntimeManager(context: Context) {
 
         // Gecko esr153 attaches kBaselineSystemCSP to Android about:config (config.xhtml),
         // blocking its inline onload/onclick handlers unless baseline CSP is disabled.
+        internal fun mapWebRtcPolicy(policy: String): WebRtcPrefs = when (policy) {
+            CorsacPreferences.WEBRTC_DISABLED -> WebRtcPrefs(
+                enabled = false,
+                defaultAddressOnly = true,
+                proxyOnly = true,
+                proxyOnlyIfBehindProxy = true,
+            )
+            CorsacPreferences.WEBRTC_NO_NON_PROXIED_UDP -> WebRtcPrefs(
+                enabled = true,
+                defaultAddressOnly = true,
+                proxyOnly = false,
+                proxyOnlyIfBehindProxy = true,
+            )
+            else -> WebRtcPrefs(
+                enabled = true,
+                defaultAddressOnly = false,
+                proxyOnly = false,
+                proxyOnlyIfBehindProxy = false,
+            )
+        }
+
+        internal fun mapRefererTrimmingPolicy(policy: String): Int = when (policy) {
+            CorsacPreferences.REFERER_STRIP_QUERY -> 1
+            CorsacPreferences.REFERER_ORIGIN_ONLY -> 2
+            else -> 0
+        }
+
         internal fun buildRuntimeConfigYaml(
             sendDoNotTrack: Boolean,
             resistFingerprinting: Boolean = false,
-        ): String =
-            "prefs:\n" +
+            webrtcPolicy: String = CorsacPreferences.WEBRTC_ENABLED,
+            refererTrimmingPolicy: String = CorsacPreferences.REFERER_FULL,
+        ): String {
+            val webrtc = mapWebRtcPolicy(webrtcPolicy)
+            val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
+            return "prefs:\n" +
                 "  security.chrome_baseline_csp.enabled: false\n" +
                 "  pdfjs.disabled: false\n" +
                 "  dom.ipc.processCount: $PREF_DOM_IPC_PROCESS_COUNT\n" +
@@ -374,8 +431,14 @@ class GeckoRuntimeManager(context: Context) {
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +
                 "  security.webauth.enable_conditional_mediation: false\n" +
                 "  browser.safebrowsing.downloads.remote.enabled: false\n" +
+                "  media.peerconnection.enabled: ${webrtc.enabled}\n" +
+                "  media.peerconnection.ice.default_address_only: ${webrtc.defaultAddressOnly}\n" +
+                "  media.peerconnection.ice.proxy_only: ${webrtc.proxyOnly}\n" +
+                "  media.peerconnection.ice.proxy_only_if_behind_proxy: ${webrtc.proxyOnlyIfBehindProxy}\n" +
+                "  network.http.referer.XOriginTrimmingPolicy: $refererTrim\n" +
                 "  privacy.donottrackheader.enabled: $sendDoNotTrack\n" +
                 "  privacy.resistFingerprinting: $resistFingerprinting\n"
+        }
 
         fun mapTrackingProtection(level: String): Pair<Int, Int> = when (level) {
             CorsacPreferences.TRACKING_OFF ->
