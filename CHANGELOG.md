@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-25
+
+### Added
+
+#### Privacy & Security Hardening (`P1`–`P7`)
+- **DNS-over-HTTPS (DoH / TRR):** Added mode selector (`Off`, `Increased — DoH first`, `Max — Strict DoH only` with captive-portal warning, `Disabled`), provider presets (Quad9, Cloudflare, Cloudflare Security, AdGuard DNS, and validated `https://` custom URL), and excluded domains list persisted across restarts.
+- **Per-Site HTTPS-Only HTTP Bypass:** Added session-scoped `Continue to HTTP (This Session)` action on `error.html` for HTTP-only sites under `HTTPS-Only` mode, with `Re-enable HTTPS-Only` revocation in `SecurityInfoDialog` (strictly session-only in Private Browsing).
+- **Query Parameter Stripping & Bounce Tracking Protection:** Added independent Privacy settings controls wired live to GeckoView `ContentBlocking.Settings` (`Off` / `Private tabs only` / `Always` query stripping; `Off` / `Standby` / `Enabled` bounce tracking purge).
+- **Fingerprinting Protection & Opt-In RFP:** Added live `Fingerprinting protection` (`Off` / `Private tabs only` / `Always`) in Privacy settings plus opt-in `Strict fingerprinting resistance (RFP)` (`privacy.resistFingerprinting`) with breakage warning dialog in Advanced settings.
+- **Safe Browsing Opt-In Controls & Privacy Audit:** Disabled Safe Browsing by default (`SafeBrowsing.NONE`, V5/global cache/real-time/remote downloads off) with opt-in `Safe Browsing protection` and dependent `Real-time Safe Browsing checks` toggles, plus [docs/PRIVACY_AUDIT.md](docs/PRIVACY_AUDIT.md) recording zero Google/Play Services/Firebase/telemetry endpoints on Galaxy Note 4.
+- **Private `FLAG_SECURE`, WebRTC Policy & Referer Trimming:** Added dynamic `FLAG_SECURE` on Private tabs and Private Tab Tray (`Block screenshots in Private tabs`, default on), `WebRTC IP handling` (`Enabled` / `Disable non-proxied UDP` / `Disabled`), and `Cross-origin Referer trimming` (`Full URL` / `Scheme, host, port, and path` / `Origin only`).
+- **Per-Site JavaScript Toggle:** Added per-origin `JavaScript` switch in `SecurityInfoDialog` synced with `Site permissions` (`Saved site exceptions`) and kept strictly in memory during Private Browsing.
+
+### Fixed
+- Guarded `tabManager` initialization in `BrowserActivity.applyAppearancePreferences()` before applying privacy status/navigation bar tint on cold start.
+
+### Verified
+- Verified end-to-end on Samsung Galaxy Note 4 (`SM-N910C`, Android 6.0.1 / API 23): `197/197` unit tests, `0` `lintRelease` errors, live DoH (`TRR = true`), query parameter stripping, HTTPS-Only bypass & revoke, `FLAG_SECURE` state transitions, per-site JS isolation, and `0` crashes.
+
 ## [0.1.0] - 2026-12-25
 
 ### Added
@@ -49,5 +68,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stability & quality gates:** `LeakWatch` `24/24` collected (`0` leaks), background idle CPU `0%` in `top`/`dumpsys cpuinfo` (`~0.24%` of 8 cores via `/proc/stat`), debug `StrictMode` clean, `8/8` API 23 instrumentation smoke tests, `179/179` unit tests, `0` `lintRelease` errors, and SPDX/hygiene checks (`162/162` OK).
 - **Reproducible release & rebase tooling:** `scripts/rebase-esr.sh` (with `--dry-run`), `scripts/bump-version.sh`, env-var-only release signing, `scripts/build-release.sh` (with v1/v2 `apksigner verify` and `SHA256SUMS`), and `scripts/generate-mpl-source-manifest.sh`.
 
-[Unreleased]: https://github.com/word-sys/corsac/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/word-sys/corsac/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/word-sys/corsac/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/word-sys/corsac/releases/tag/v0.1.0
