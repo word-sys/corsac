@@ -279,6 +279,13 @@ class BrowserActivity :
             }
         }
 
+        override fun onResolveAllowJavascript(url: String): Boolean {
+            val isPrivate = activeSession?.isPrivate == true
+            return CorsacApplication.from(this@BrowserActivity)
+                .siteJavaScriptStore
+                .isJavascriptAllowed(url, isPrivate)
+        }
+
         override fun onNewSession(openerTabId: String, uri: String): GeckoResult<GeckoSession> {
             val created = tabManager.openChildTabForNewSession(openerTabId, uri)
             // Defer selecting the child tab until Gecko opens the returned unopened session.
@@ -513,6 +520,10 @@ class BrowserActivity :
                     httpsOnlyMode = app.preferences.httpsOnlyMode,
                     onRevokeHttpsOnlyBypass = { host ->
                         revokeHttpsOnlyBypassForHost(host, session)
+                    },
+                    javascriptEnabled = session.session.settings.allowJavascript,
+                    onToggleJavascript = { enabled ->
+                        toggleJavascriptForSession(session, enabled)
                     },
                 )
             }
@@ -2107,6 +2118,18 @@ class BrowserActivity :
                 activeSession?.reload()
             }
         }
+    }
+
+    private fun toggleJavascriptForSession(session: CorsacSession, enabled: Boolean) {
+        session.session.settings.allowJavascript = enabled
+        val url = session.state.url
+        val isPrivate = session.isPrivate
+        lifecycleScope.launch {
+            CorsacApplication.from(this@BrowserActivity)
+                .siteJavaScriptStore
+                .setJavascriptAllowed(url, enabled, isPrivate)
+        }
+        session.reload()
     }
 
     private fun revokeHttpsOnlyBypassForHost(host: String, session: CorsacSession) {

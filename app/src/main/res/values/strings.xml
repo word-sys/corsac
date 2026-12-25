@@ -87,6 +87,7 @@
     <string name="security_cert_issuer">Issued by: %1$s</string>
     <string name="security_cert_protocol">Protocol: %1$s</string>
     <string name="security_tracking_protection">Tracking protection</string>
+    <string name="security_javascript">JavaScript</string>
     <string name="security_https_only_header">HTTPS-Only mode</string>
     <string name="security_https_only_bypassed_session">HTTP allowed for this session</string>
     <string name="security_https_only_bypassed_private">HTTP allowed until private tabs close</string>

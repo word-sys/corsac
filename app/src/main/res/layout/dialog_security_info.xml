@@ -114,6 +114,31 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/security_javascript_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/touch_target_min"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/security_javascript"
+            android:textColor="@color/chrome_text_primary"
+            android:textSize="14sp" />
+
+        <androidx.appcompat.widget.SwitchCompat
+            android:id="@+id/security_javascript_switch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:thumb="@drawable/bg_sharp_switch_thumb"
+            app:track="@drawable/bg_sharp_switch_track" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/security_https_only_section"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

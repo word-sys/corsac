@@ -14,6 +14,7 @@ import androidx.preference.PreferenceFragmentCompat
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.storage.CorsacDatabase
+import io.github.word_sys.corsac.storage.SiteJavaScriptStore
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
 import io.github.word_sys.corsac.storage.entity.SitePermissionEntity
@@ -71,10 +72,11 @@ class SitePermissionsSettingsFragment :
             }
             saved.forEach { entity ->
                 val type = SitePermissionType.fromDbKey(entity.permissionType)
-                val typeLabel = if (type != null) {
-                    context.getString(permissionTitleRes(type))
-                } else {
-                    entity.permissionType
+                val typeLabel = when {
+                    entity.permissionType == SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT ->
+                        context.getString(R.string.security_javascript)
+                    type != null -> context.getString(permissionTitleRes(type))
+                    else -> entity.permissionType
                 }
                 val stateLabel = context.getString(
                     if (entity.allowed) R.string.site_perm_state_allowed else R.string.site_perm_state_blocked,
@@ -119,11 +121,27 @@ class SitePermissionsSettingsFragment :
             .setTitle("${entity.origin} — $typeLabel")
             .setItems(options) { _, which ->
                 val repo = repository()
+                val jsStore = (context.applicationContext as? CorsacApplication)?.siteJavaScriptStore
                 viewLifecycleOwner.lifecycleScope.launch {
                     when (which) {
-                        0 -> repo.setPermission(entity.origin, entity.permissionType, allowed = true)
-                        1 -> repo.setPermission(entity.origin, entity.permissionType, allowed = false)
-                        2 -> repo.deletePermission(entity.origin, entity.permissionType)
+                        0 -> {
+                            repo.setPermission(entity.origin, entity.permissionType, allowed = true)
+                            if (entity.permissionType == SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT) {
+                                jsStore?.syncNormalOverride(entity.origin, allowed = true)
+                            }
+                        }
+                        1 -> {
+                            repo.setPermission(entity.origin, entity.permissionType, allowed = false)
+                            if (entity.permissionType == SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT) {
+                                jsStore?.syncNormalOverride(entity.origin, allowed = false)
+                            }
+                        }
+                        2 -> {
+                            repo.deletePermission(entity.origin, entity.permissionType)
+                            if (entity.permissionType == SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT) {
+                                jsStore?.syncNormalOverride(entity.origin, allowed = null)
+                            }
+                        }
                     }
                     if (isAdded && view != null) {
                         refreshSavedExceptions()
@@ -141,8 +159,10 @@ class SitePermissionsSettingsFragment :
             .setMessage(R.string.site_perm_clear_all_message)
             .setPositiveButton(R.string.custom_engine_delete_action) { _, _ ->
                 val repo = repository()
+                val jsStore = (context.applicationContext as? CorsacApplication)?.siteJavaScriptStore
                 viewLifecycleOwner.lifecycleScope.launch {
                     repo.clearAll()
+                    jsStore?.clearAll()
                     if (isAdded && view != null) {
                         Toast.makeText(
                             requireContext(),

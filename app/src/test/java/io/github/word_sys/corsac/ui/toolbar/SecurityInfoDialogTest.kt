@@ -7,11 +7,13 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.room.Room
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.storage.SiteJavaScriptStore
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
 import java.util.concurrent.Executor
@@ -259,6 +261,60 @@ class SecurityInfoDialogTest {
         )
         assertEquals(View.GONE, blockedDialog.findViewById<View>(R.id.security_https_only_reenable)!!.visibility)
         blockedDialog.dismiss()
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun javascriptSwitchTogglesAndDeduplicatesFromPermissionsList(): Unit = runBlocking {
+        repo.setPermission(
+            "https://example.com",
+            SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT,
+            allowed = false,
+        )
+
+        val controller = Robolectric.buildActivity(TestHostActivity::class.java).setup()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_Corsac)
+
+        var toggledTo: Boolean? = null
+        val webDialog = SecurityInfoDialog.show(
+            activity = activity,
+            state = TabState(tabId = "1", url = "https://example.com/page", isSecure = true),
+            trackingProtectionEnabled = true,
+            onToggleTrackingProtection = {},
+            onClearSiteData = {},
+            permissionRepository = repo,
+            mainDispatcher = Dispatchers.Unconfined,
+            javascriptEnabled = false,
+            onToggleJavascript = { toggledTo = it },
+        )!!
+        ShadowLooper.idleMainLooper()
+
+        val jsRow = webDialog.findViewById<View>(R.id.security_javascript_row)!!
+        val jsSwitch = webDialog.findViewById<SwitchCompat>(R.id.security_javascript_switch)!!
+        assertEquals(View.VISIBLE, jsRow.visibility)
+        assertEquals(false, jsSwitch.isChecked)
+        // Dedicated switch avoids duplicating the Room "javascript" entry in the lower list.
+        assertEquals(View.GONE, webDialog.findViewById<View>(R.id.security_permissions_section)!!.visibility)
+
+        jsSwitch.isChecked = true
+        assertEquals(true, toggledTo)
+        webDialog.dismiss()
+
+        val homeDialog = SecurityInfoDialog.show(
+            activity = activity,
+            state = TabState(tabId = "2", url = "about:home", isSecure = false),
+            trackingProtectionEnabled = true,
+            onToggleTrackingProtection = {},
+            onClearSiteData = {},
+            permissionRepository = repo,
+            mainDispatcher = Dispatchers.Unconfined,
+            javascriptEnabled = true,
+            onToggleJavascript = {},
+        )!!
+        assertEquals(View.GONE, homeDialog.findViewById<View>(R.id.security_javascript_row)!!.visibility)
+        homeDialog.dismiss()
 
         controller.pause().stop().destroy()
     }

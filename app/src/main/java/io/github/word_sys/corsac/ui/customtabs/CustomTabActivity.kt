@@ -28,7 +28,9 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.os.BundleCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.ImageViewCompat
+import androidx.lifecycle.lifecycleScope
 import io.github.word_sys.corsac.CorsacApplication
+import kotlinx.coroutines.launch
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.customtabs.CorsacCustomTabsService
 import io.github.word_sys.corsac.databinding.ActivityCustomTabBinding
@@ -107,6 +109,11 @@ class CustomTabActivity : AppCompatActivity() {
                 app.httpsOnlyBypassStore.recordBypass(url, corsacSession.isPrivate)
             }
         }
+
+        override fun onResolveAllowJavascript(url: String): Boolean =
+            CorsacApplication.from(this@CustomTabActivity)
+                .siteJavaScriptStore
+                .isJavascriptAllowed(url, corsacSession.isPrivate)
     }
 
     private fun resolveCallerPackage(): String? {
@@ -439,6 +446,17 @@ class CustomTabActivity : AppCompatActivity() {
             onClearSiteData = ::clearSiteDataForHost,
             httpsOnlyMode = CorsacApplication.from(this).preferences.httpsOnlyMode,
             onRevokeHttpsOnlyBypass = ::revokeHttpsOnlyBypassForHost,
+            javascriptEnabled = corsacSession.session.settings.allowJavascript,
+            onToggleJavascript = { enabled ->
+                corsacSession.session.settings.allowJavascript = enabled
+                val targetUrl = corsacSession.state.url.ifBlank { config.url }
+                lifecycleScope.launch {
+                    CorsacApplication.from(this@CustomTabActivity)
+                        .siteJavaScriptStore
+                        .setJavascriptAllowed(targetUrl, enabled, corsacSession.isPrivate)
+                }
+                corsacSession.reload()
+            },
         )
     }
 

@@ -16,6 +16,7 @@ import io.github.word_sys.corsac.databinding.ItemSecurityPermissionBinding
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
+import io.github.word_sys.corsac.storage.SiteJavaScriptStore
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
@@ -69,6 +70,8 @@ object SecurityInfoDialog {
         mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
         httpsOnlyMode: String = CorsacPreferences.HTTPS_ONLY_OFF,
         onRevokeHttpsOnlyBypass: ((String) -> Unit)? = null,
+        javascriptEnabled: Boolean = true,
+        onToggleJavascript: ((Boolean) -> Unit)? = null,
     ): AlertDialog? {
         if (activity.isFinishing || activity.isDestroyed) return null
 
@@ -153,8 +156,18 @@ object SecurityInfoDialog {
             binding.securityTrackingSwitch.setOnCheckedChangeListener { _, isChecked ->
                 onToggleTrackingProtection(isChecked)
             }
+            if (onToggleJavascript != null) {
+                binding.securityJavascriptRow.visibility = View.VISIBLE
+                binding.securityJavascriptSwitch.isChecked = javascriptEnabled
+                binding.securityJavascriptSwitch.setOnCheckedChangeListener { _, isChecked ->
+                    onToggleJavascript(isChecked)
+                }
+            } else {
+                binding.securityJavascriptRow.visibility = View.GONE
+            }
         } else {
             binding.securityTrackingRow.visibility = View.GONE
+            binding.securityJavascriptRow.visibility = View.GONE
             binding.securityClearSiteData.visibility = View.GONE
         }
 
@@ -212,6 +225,7 @@ object SecurityInfoDialog {
                 val overrides = runCatching {
                     permissionRepository.listForOrigin(normalizedOrigin)
                 }.getOrDefault(emptyList())
+                    .filter { it.permissionType != SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT }
                 if (activity.isFinishing || activity.isDestroyed) return
                 binding.securityPermissionsList.removeAllViews()
                 if (overrides.isEmpty()) {

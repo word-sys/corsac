@@ -23,6 +23,7 @@ class SessionNavigationDelegate(
         fun onExtensionInstallUrl(url: String): Boolean = false
         fun onNewSession(openerTabId: String, uri: String): GeckoResult<GeckoSession>? = null
         fun onLocationChanged(url: String, hasUserGesture: Boolean) {}
+        fun onResolveAllowJavascript(url: String): Boolean? = null
     }
 
     override fun onLocationChange(
@@ -33,6 +34,11 @@ class SessionNavigationDelegate(
     ) {
         if (!url.isNullOrEmpty() && !url.startsWith(ERROR_PAGE_URI)) {
             val isDataUri = url.startsWith("data:", ignoreCase = true)
+            if (!isDataUri) {
+                listenerProvider()?.onResolveAllowJavascript(url)?.let { allowed ->
+                    session.settings.allowJavascript = allowed
+                }
+            }
             updateState { state ->
                 if (isDataUri && state.isReaderActive) {
                     state
@@ -68,6 +74,11 @@ class SessionNavigationDelegate(
             }
         }
         if (scheme == null || scheme in IN_BROWSER_SCHEMES) {
+            if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
+                listenerProvider()?.onResolveAllowJavascript(request.uri)?.let { allowed ->
+                    session.settings.allowJavascript = allowed
+                }
+            }
             return GeckoResult.fromValue(AllowOrDeny.ALLOW)
         }
         val handled = listenerProvider()?.onExternalUri(request.uri) == true

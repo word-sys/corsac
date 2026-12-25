@@ -89,4 +89,26 @@ class SessionNavigationDelegateTest {
         assertFalse(state.isHttpsOnlyBlocked)
         assertEquals(null, Uri.parse(errorUrl).getQueryParameter("httpsOnly"))
     }
+
+    @Test
+    fun onLocationChangeAppliesPerOriginJavascriptRuleToSessionSettings() {
+        var state = TabState(tabId = "1", url = "https://example.com/")
+        val delegate = SessionNavigationDelegate(
+            tabId = "1",
+            updateState = { transform -> state = transform(state) },
+            listenerProvider = {
+                object : SessionNavigationDelegate.Listener {
+                    override fun onResolveAllowJavascript(url: String): Boolean =
+                        !url.startsWith("https://nojs.example")
+                }
+            },
+        )
+        val session = GeckoSession()
+
+        delegate.onLocationChange(session, "https://nojs.example/page", emptyList(), false)
+        assertFalse(session.settings.allowJavascript)
+
+        delegate.onLocationChange(session, "https://js.example/page", emptyList(), false)
+        assertTrue(session.settings.allowJavascript)
+    }
 }
