@@ -2,6 +2,7 @@
 package io.github.word_sys.corsac.ui.intent
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -475,6 +476,8 @@ object IncomingFileHandler {
         }
     }
 
+    // Explicit /data/data and /data/user/0 paths supplement Context storage getters as a security denylist.
+    @SuppressLint("SdCardPath")
     private fun collectPrivateRoots(context: Context): List<String> {
         val pkg = context.packageName
         val candidates = mutableListOf<String>()

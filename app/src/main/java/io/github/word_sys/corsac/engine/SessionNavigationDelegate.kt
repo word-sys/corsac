@@ -98,6 +98,7 @@ class SessionNavigationDelegate(
         when (AppCompatDelegate.getDefaultNightMode()) {
             AppCompatDelegate.MODE_NIGHT_YES -> builder.appendQueryParameter("theme", "dark")
             AppCompatDelegate.MODE_NIGHT_NO -> builder.appendQueryParameter("theme", "light")
+            else -> Unit
         }
         if (error.code == WebRequestError.ERROR_HTTPS_ONLY) {
             builder.appendQueryParameter("httpsOnly", "1")
