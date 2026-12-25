@@ -45,8 +45,15 @@ class AppearanceSettingsFragment :
             setOnPreferenceChangeListener { _, newValue ->
                 val palette = AppThemePalette.fromPrefValue(newValue as? String)
                     ?: return@setOnPreferenceChangeListener false
-                val nightModeChanged = ThemeController.setAppThemePalette(requireContext(), palette)
-                if (!nightModeChanged) {
+                val ctx = requireContext()
+                val previous = ThemeController.getAppThemePalette(ctx)
+                val nightModeChanged = ThemeController.setAppThemePalette(ctx, palette)
+                if (
+                    palette != previous &&
+                    (!nightModeChanged ||
+                        previous == AppThemePalette.FOLLOW_SYSTEM ||
+                        palette == AppThemePalette.FOLLOW_SYSTEM)
+                ) {
                     activity?.recreate()
                 }
                 true
