@@ -27,11 +27,22 @@ class GeckoRuntimeManager(context: Context) {
         val realTimeEnabled: Boolean,
     )
 
+    data class TrackingProtectionConfig(
+        val etpLevel: Int,
+        val etpCategory: Int,
+        val antiTracking: Int,
+        val strictSocialTrackingProtection: Boolean,
+        val cookiePurging: Boolean,
+    )
+
     data class RuntimeSettingUpdate(
         val remoteDebuggingEnabled: Boolean? = null,
         val preferredColorScheme: Int? = null,
         val contentBlockingAntiTracking: Int? = null,
         val etpLevel: Int? = null,
+        val etpCategory: Int? = null,
+        val strictSocialTrackingProtection: Boolean? = null,
+        val cookiePurging: Boolean? = null,
         val safeBrowsingCategories: Int? = null,
         val safeBrowsingV5Enabled: Boolean? = null,
         val safeBrowsingGlobalCacheEnabled: Boolean? = null,
@@ -102,6 +113,9 @@ class GeckoRuntimeManager(context: Context) {
                 preferredColorScheme = update.preferredColorScheme,
                 contentBlockingAntiTracking = update.contentBlockingAntiTracking,
                 etpLevel = update.etpLevel,
+                etpCategory = update.etpCategory,
+                strictSocialTrackingProtection = update.strictSocialTrackingProtection,
+                cookiePurging = update.cookiePurging,
                 safeBrowsingCategories = update.safeBrowsingCategories,
                 safeBrowsingV5Enabled = update.safeBrowsingV5Enabled,
                 safeBrowsingGlobalCacheEnabled = update.safeBrowsingGlobalCacheEnabled,
@@ -131,13 +145,15 @@ class GeckoRuntimeManager(context: Context) {
         val runtime = synchronized(lock) {
             runtimeInstance?.let { return@synchronized it }
             val prefs = CorsacPreferences(appContext)
-            val (etpLevel, antiTracking) = mapTrackingProtection(prefs.trackingProtectionLevel)
+            val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
             val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
             val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
             val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
             val sb = mapSafeBrowsing(prefs.safeBrowsingEnabled, prefs.safeBrowsingRealTimeEnabled)
             val defaultBlockingSettings = ContentBlocking.Settings.Builder()
-                .antiTracking(antiTracking)
+                .antiTracking(tp.antiTracking)
+                .strictSocialTrackingProtection(tp.strictSocialTrackingProtection)
+                .cookiePurging(tp.cookiePurging)
                 .safeBrowsing(sb.categories)
                 .safeBrowsingGlobalCacheEnabled(sb.globalCacheEnabled)
                 .safeBrowsingRealTimeEnabled(sb.realTimeEnabled)
@@ -147,7 +163,8 @@ class GeckoRuntimeManager(context: Context) {
                 .queryParameterStrippingPrivateBrowsingEnabled(qpsPrivate)
                 .queryParameterStrippingStripList(DEFAULT_QUERY_STRIP_LIST)
                 .bounceTrackingProtectionMode(btpMode)
-                .enhancedTrackingProtectionLevel(etpLevel)
+                .enhancedTrackingProtectionLevel(tp.etpLevel)
+                .enhancedTrackingProtectionCategory(tp.etpCategory)
                 .build()
                 .apply {
                     setSafeBrowsingV5Enabled(sb.v5Enabled)
@@ -206,6 +223,9 @@ class GeckoRuntimeManager(context: Context) {
         preferredColorScheme: Int? = null,
         contentBlockingAntiTracking: Int? = null,
         etpLevel: Int? = null,
+        etpCategory: Int? = null,
+        strictSocialTrackingProtection: Boolean? = null,
+        cookiePurging: Boolean? = null,
         safeBrowsingCategories: Int? = null,
         safeBrowsingV5Enabled: Boolean? = null,
         safeBrowsingGlobalCacheEnabled: Boolean? = null,
@@ -250,6 +270,9 @@ class GeckoRuntimeManager(context: Context) {
         val blocking = settings.contentBlocking
         contentBlockingAntiTracking?.let { blocking.setAntiTracking(it) }
         etpLevel?.let { blocking.setEnhancedTrackingProtectionLevel(it) }
+        etpCategory?.let { blocking.setEnhancedTrackingProtectionCategory(it) }
+        strictSocialTrackingProtection?.let { blocking.setStrictSocialTrackingProtection(it) }
+        cookiePurging?.let { blocking.setCookiePurging(it) }
         safeBrowsingCategories?.let { blocking.setSafeBrowsing(it) }
         safeBrowsingV5Enabled?.let { blocking.setSafeBrowsingV5Enabled(it) }
         safeBrowsingGlobalCacheEnabled?.let { blocking.setSafeBrowsingGlobalCacheEnabled(it) }
@@ -269,7 +292,7 @@ class GeckoRuntimeManager(context: Context) {
     fun applyPrivacyPreferences(prefs: CorsacPreferences) {
         persistRuntimeConfigPrefs(prefs)
         if (!isInitialized) return
-        val (etpLevel, antiTracking) = mapTrackingProtection(prefs.trackingProtectionLevel)
+        val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
         val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
         val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
@@ -277,8 +300,11 @@ class GeckoRuntimeManager(context: Context) {
         val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
         val (fppNormal, fppPrivate) = mapFingerprintingProtection(prefs.fingerprintingProtectionMode)
         updateSettings(
-            contentBlockingAntiTracking = antiTracking,
-            etpLevel = etpLevel,
+            contentBlockingAntiTracking = tp.antiTracking,
+            etpLevel = tp.etpLevel,
+            etpCategory = tp.etpCategory,
+            strictSocialTrackingProtection = tp.strictSocialTrackingProtection,
+            cookiePurging = tp.cookiePurging,
             safeBrowsingCategories = sb.categories,
             safeBrowsingV5Enabled = sb.v5Enabled,
             safeBrowsingGlobalCacheEnabled = sb.globalCacheEnabled,
@@ -440,13 +466,44 @@ class GeckoRuntimeManager(context: Context) {
                 "  privacy.resistFingerprinting: $resistFingerprinting\n"
         }
 
-        fun mapTrackingProtection(level: String): Pair<Int, Int> = when (level) {
-            CorsacPreferences.TRACKING_OFF ->
-                ContentBlocking.EtpLevel.NONE to ContentBlocking.AntiTracking.NONE
-            CorsacPreferences.TRACKING_STRICT ->
-                ContentBlocking.EtpLevel.STRICT to ContentBlocking.AntiTracking.STRICT
-            else ->
-                ContentBlocking.EtpLevel.DEFAULT to ContentBlocking.AntiTracking.DEFAULT
+        // Matches Firefox Android ETP presets; omits AntiTracking.CONTENT (content-track-digest256)
+        // which blocks third-party CDN/WebGL2 assets on Strict.
+        const val ANTI_TRACKING_STANDARD =
+            ContentBlocking.AntiTracking.DEFAULT or
+                ContentBlocking.AntiTracking.STP or
+                ContentBlocking.AntiTracking.CRYPTOMINING or
+                ContentBlocking.AntiTracking.FINGERPRINTING
+
+        const val ANTI_TRACKING_STRICT =
+            ANTI_TRACKING_STANDARD or ContentBlocking.AntiTracking.EMAIL
+
+        fun mapTrackingProtectionConfig(level: String): TrackingProtectionConfig = when (level) {
+            CorsacPreferences.TRACKING_OFF -> TrackingProtectionConfig(
+                etpLevel = ContentBlocking.EtpLevel.NONE,
+                etpCategory = ContentBlocking.EtpCategory.CUSTOM,
+                antiTracking = ContentBlocking.AntiTracking.NONE,
+                strictSocialTrackingProtection = false,
+                cookiePurging = false,
+            )
+            CorsacPreferences.TRACKING_STRICT -> TrackingProtectionConfig(
+                etpLevel = ContentBlocking.EtpLevel.STRICT,
+                etpCategory = ContentBlocking.EtpCategory.STRICT,
+                antiTracking = ANTI_TRACKING_STRICT,
+                strictSocialTrackingProtection = true,
+                cookiePurging = true,
+            )
+            else -> TrackingProtectionConfig(
+                etpLevel = ContentBlocking.EtpLevel.DEFAULT,
+                etpCategory = ContentBlocking.EtpCategory.STANDARD,
+                antiTracking = ANTI_TRACKING_STANDARD,
+                strictSocialTrackingProtection = false,
+                cookiePurging = false,
+            )
+        }
+
+        fun mapTrackingProtection(level: String): Pair<Int, Int> {
+            val tp = mapTrackingProtectionConfig(level)
+            return tp.etpLevel to tp.antiTracking
         }
 
         fun mapCookieBehavior(policy: String): Int = when (policy) {
@@ -544,10 +601,13 @@ class GeckoRuntimeManager(context: Context) {
             context: Context,
         ): RuntimeSettingUpdate? = when (key) {
             CorsacPreferences.KEY_TRACKING_PROTECTION -> {
-                val (etpLevel, antiTracking) = mapTrackingProtection(prefs.trackingProtectionLevel)
+                val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
                 RuntimeSettingUpdate(
-                    contentBlockingAntiTracking = antiTracking,
-                    etpLevel = etpLevel,
+                    contentBlockingAntiTracking = tp.antiTracking,
+                    etpLevel = tp.etpLevel,
+                    etpCategory = tp.etpCategory,
+                    strictSocialTrackingProtection = tp.strictSocialTrackingProtection,
+                    cookiePurging = tp.cookiePurging,
                 )
             }
             CorsacPreferences.KEY_COOKIE_POLICY -> {

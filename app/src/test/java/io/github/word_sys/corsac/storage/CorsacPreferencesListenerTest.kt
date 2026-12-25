@@ -69,7 +69,14 @@ class CorsacPreferencesListenerTest {
 
         prefs.trackingProtectionLevel = CorsacPreferences.TRACKING_STRICT
         assertEquals(ContentBlocking.EtpLevel.STRICT, updates.last().etpLevel)
-        assertEquals(ContentBlocking.AntiTracking.STRICT, updates.last().contentBlockingAntiTracking)
+        assertEquals(ContentBlocking.EtpCategory.STRICT, updates.last().etpCategory)
+        assertEquals(
+            GeckoRuntimeManager.ANTI_TRACKING_STRICT,
+            updates.last().contentBlockingAntiTracking,
+        )
+        assertEquals(0, updates.last().contentBlockingAntiTracking!! and ContentBlocking.AntiTracking.CONTENT)
+        assertEquals(true, updates.last().strictSocialTrackingProtection)
+        assertEquals(true, updates.last().cookiePurging)
 
         prefs.cookiePolicy = CorsacPreferences.COOKIE_BLOCK_ALL
         assertEquals(ContentBlocking.CookieBehavior.ACCEPT_NONE, updates.last().cookieBehavior)

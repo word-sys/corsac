@@ -258,15 +258,19 @@ class PrivacySettingsFragmentTest {
             GeckoRuntimeManager.mapTrackingProtection(CorsacPreferences.TRACKING_OFF),
         )
         assertEquals(
-            ContentBlocking.EtpLevel.DEFAULT to ContentBlocking.AntiTracking.DEFAULT,
+            ContentBlocking.EtpLevel.DEFAULT to GeckoRuntimeManager.ANTI_TRACKING_STANDARD,
             GeckoRuntimeManager.mapTrackingProtection(CorsacPreferences.TRACKING_STANDARD),
         )
         assertEquals(
-            ContentBlocking.EtpLevel.STRICT to ContentBlocking.AntiTracking.STRICT,
+            ContentBlocking.EtpLevel.STRICT to GeckoRuntimeManager.ANTI_TRACKING_STRICT,
             GeckoRuntimeManager.mapTrackingProtection(CorsacPreferences.TRACKING_STRICT),
         )
         assertEquals(
-            ContentBlocking.EtpLevel.DEFAULT to ContentBlocking.AntiTracking.DEFAULT,
+            0,
+            GeckoRuntimeManager.ANTI_TRACKING_STRICT and ContentBlocking.AntiTracking.CONTENT,
+        )
+        assertEquals(
+            ContentBlocking.EtpLevel.DEFAULT to GeckoRuntimeManager.ANTI_TRACKING_STANDARD,
             GeckoRuntimeManager.mapTrackingProtection("unknown"),
         )
 

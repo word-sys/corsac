@@ -29,10 +29,13 @@ class PrivacySettingsFragment :
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val level = newValue as? String ?: return@setOnPreferenceChangeListener false
                 if (runtimeManager != null && runtimeManager.isInitialized) {
-                    val (etpLevel, antiTracking) = GeckoRuntimeManager.mapTrackingProtection(level)
+                    val tp = GeckoRuntimeManager.mapTrackingProtectionConfig(level)
                     runtimeManager.updateSettings(
-                        contentBlockingAntiTracking = antiTracking,
-                        etpLevel = etpLevel,
+                        contentBlockingAntiTracking = tp.antiTracking,
+                        etpLevel = tp.etpLevel,
+                        etpCategory = tp.etpCategory,
+                        strictSocialTrackingProtection = tp.strictSocialTrackingProtection,
+                        cookiePurging = tp.cookiePurging,
                     )
                 }
                 true
