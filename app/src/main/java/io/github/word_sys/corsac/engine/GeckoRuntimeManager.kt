@@ -13,11 +13,22 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 
 class GeckoRuntimeManager(context: Context) {
+    data class SafeBrowsingConfig(
+        val categories: Int,
+        val v5Enabled: Boolean,
+        val globalCacheEnabled: Boolean,
+        val realTimeEnabled: Boolean,
+    )
+
     data class RuntimeSettingUpdate(
         val remoteDebuggingEnabled: Boolean? = null,
         val preferredColorScheme: Int? = null,
         val contentBlockingAntiTracking: Int? = null,
         val etpLevel: Int? = null,
+        val safeBrowsingCategories: Int? = null,
+        val safeBrowsingV5Enabled: Boolean? = null,
+        val safeBrowsingGlobalCacheEnabled: Boolean? = null,
+        val safeBrowsingRealTimeEnabled: Boolean? = null,
         val cookieBehavior: Int? = null,
         val cookieBehaviorPrivateMode: Int? = null,
         val queryParameterStrippingEnabled: Boolean? = null,
@@ -86,6 +97,10 @@ class GeckoRuntimeManager(context: Context) {
                 preferredColorScheme = update.preferredColorScheme,
                 contentBlockingAntiTracking = update.contentBlockingAntiTracking,
                 etpLevel = update.etpLevel,
+                safeBrowsingCategories = update.safeBrowsingCategories,
+                safeBrowsingV5Enabled = update.safeBrowsingV5Enabled,
+                safeBrowsingGlobalCacheEnabled = update.safeBrowsingGlobalCacheEnabled,
+                safeBrowsingRealTimeEnabled = update.safeBrowsingRealTimeEnabled,
                 cookieBehavior = update.cookieBehavior,
                 cookieBehaviorPrivateMode = update.cookieBehaviorPrivateMode,
                 queryParameterStrippingEnabled = update.queryParameterStrippingEnabled,
@@ -115,9 +130,12 @@ class GeckoRuntimeManager(context: Context) {
             val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
             val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
             val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
+            val sb = mapSafeBrowsing(prefs.safeBrowsingEnabled, prefs.safeBrowsingRealTimeEnabled)
             val defaultBlockingSettings = ContentBlocking.Settings.Builder()
                 .antiTracking(antiTracking)
-                .safeBrowsing(ContentBlocking.SafeBrowsing.DEFAULT)
+                .safeBrowsing(sb.categories)
+                .safeBrowsingGlobalCacheEnabled(sb.globalCacheEnabled)
+                .safeBrowsingRealTimeEnabled(sb.realTimeEnabled)
                 .cookieBehavior(cookieBehavior)
                 .cookieBehaviorPrivateMode(cookieBehavior)
                 .queryParameterStrippingEnabled(qpsNormal)
@@ -126,6 +144,9 @@ class GeckoRuntimeManager(context: Context) {
                 .bounceTrackingProtectionMode(btpMode)
                 .enhancedTrackingProtectionLevel(etpLevel)
                 .build()
+                .apply {
+                    setSafeBrowsingV5Enabled(sb.v5Enabled)
+                }
 
             val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
             val configFile = ensureRuntimeConfigFile(
@@ -178,6 +199,10 @@ class GeckoRuntimeManager(context: Context) {
         preferredColorScheme: Int? = null,
         contentBlockingAntiTracking: Int? = null,
         etpLevel: Int? = null,
+        safeBrowsingCategories: Int? = null,
+        safeBrowsingV5Enabled: Boolean? = null,
+        safeBrowsingGlobalCacheEnabled: Boolean? = null,
+        safeBrowsingRealTimeEnabled: Boolean? = null,
         cookieBehavior: Int? = null,
         cookieBehaviorPrivateMode: Int? = null,
         queryParameterStrippingEnabled: Boolean? = null,
@@ -218,6 +243,10 @@ class GeckoRuntimeManager(context: Context) {
         val blocking = settings.contentBlocking
         contentBlockingAntiTracking?.let { blocking.setAntiTracking(it) }
         etpLevel?.let { blocking.setEnhancedTrackingProtectionLevel(it) }
+        safeBrowsingCategories?.let { blocking.setSafeBrowsing(it) }
+        safeBrowsingV5Enabled?.let { blocking.setSafeBrowsingV5Enabled(it) }
+        safeBrowsingGlobalCacheEnabled?.let { blocking.setSafeBrowsingGlobalCacheEnabled(it) }
+        safeBrowsingRealTimeEnabled?.let { blocking.setSafeBrowsingRealTimeEnabled(it) }
         cookieBehavior?.let { blocking.setCookieBehavior(it) }
         cookieBehaviorPrivateMode?.let { blocking.setCookieBehaviorPrivateMode(it) }
         queryParameterStrippingEnabled?.let { blocking.setQueryParameterStrippingEnabled(it) }
@@ -241,11 +270,16 @@ class GeckoRuntimeManager(context: Context) {
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
         val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
         val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
+        val sb = mapSafeBrowsing(prefs.safeBrowsingEnabled, prefs.safeBrowsingRealTimeEnabled)
         val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
         val (fppNormal, fppPrivate) = mapFingerprintingProtection(prefs.fingerprintingProtectionMode)
         updateSettings(
             contentBlockingAntiTracking = antiTracking,
             etpLevel = etpLevel,
+            safeBrowsingCategories = sb.categories,
+            safeBrowsingV5Enabled = sb.v5Enabled,
+            safeBrowsingGlobalCacheEnabled = sb.globalCacheEnabled,
+            safeBrowsingRealTimeEnabled = sb.realTimeEnabled,
             cookieBehavior = cookieBehavior,
             cookieBehaviorPrivateMode = cookieBehavior,
             queryParameterStrippingEnabled = qpsNormal,
@@ -339,6 +373,7 @@ class GeckoRuntimeManager(context: Context) {
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +
                 "  security.webauth.enable_conditional_mediation: false\n" +
+                "  browser.safebrowsing.downloads.remote.enabled: false\n" +
                 "  privacy.donottrackheader.enabled: $sendDoNotTrack\n" +
                 "  privacy.resistFingerprinting: $resistFingerprinting\n"
 
@@ -387,6 +422,25 @@ class GeckoRuntimeManager(context: Context) {
             CorsacPreferences.FPP_ALWAYS -> true to true
             CorsacPreferences.FPP_PRIVATE -> false to true
             else -> false to false
+        }
+
+        fun mapSafeBrowsing(
+            enabled: Boolean,
+            realTimeEnabled: Boolean,
+        ): SafeBrowsingConfig = if (enabled) {
+            SafeBrowsingConfig(
+                categories = ContentBlocking.SafeBrowsing.DEFAULT,
+                v5Enabled = true,
+                globalCacheEnabled = true,
+                realTimeEnabled = realTimeEnabled,
+            )
+        } else {
+            SafeBrowsingConfig(
+                categories = ContentBlocking.SafeBrowsing.NONE,
+                v5Enabled = false,
+                globalCacheEnabled = false,
+                realTimeEnabled = false,
+            )
         }
 
         fun mapDohMode(mode: String): Int = when (mode) {
@@ -464,6 +518,20 @@ class GeckoRuntimeManager(context: Context) {
             CorsacPreferences.KEY_HTTPS_ONLY_MODE -> RuntimeSettingUpdate(
                 allowInsecureConnections = mapHttpsOnlyMode(prefs.httpsOnlyMode),
             )
+            CorsacPreferences.KEY_SAFE_BROWSING,
+            CorsacPreferences.KEY_SAFE_BROWSING_REALTIME,
+            -> {
+                val sb = mapSafeBrowsing(
+                    enabled = prefs.safeBrowsingEnabled,
+                    realTimeEnabled = prefs.safeBrowsingRealTimeEnabled,
+                )
+                RuntimeSettingUpdate(
+                    safeBrowsingCategories = sb.categories,
+                    safeBrowsingV5Enabled = sb.v5Enabled,
+                    safeBrowsingGlobalCacheEnabled = sb.globalCacheEnabled,
+                    safeBrowsingRealTimeEnabled = sb.realTimeEnabled,
+                )
+            }
             CorsacPreferences.KEY_DOH_MODE,
             CorsacPreferences.KEY_DOH_PROVIDER,
             CorsacPreferences.KEY_DOH_CUSTOM_URI,

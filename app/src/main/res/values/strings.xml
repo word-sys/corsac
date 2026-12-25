@@ -359,6 +359,10 @@
     <string name="pref_bounce_tracking_title">Bounce tracking protection</string>
     <string name="pref_fingerprinting_protection_title">Fingerprinting protection</string>
     <string name="pref_https_only_title">HTTPS-Only mode</string>
+    <string name="pref_safe_browsing_title">Safe Browsing protection</string>
+    <string name="pref_safe_browsing_summary">Check sites against phishing and malware blocklists (disabled by default to avoid contacting Safe Browsing servers)</string>
+    <string name="pref_safe_browsing_realtime_title">Real-time Safe Browsing checks</string>
+    <string name="pref_safe_browsing_realtime_summary">Send URL hash lookups to Safe Browsing servers in real time when Safe Browsing is enabled</string>
     <string name="pref_doh_mode_title">DNS over HTTPS mode</string>
     <string name="pref_doh_mode_strict_warning">%1$s — Captive portals and restricted Wi-Fi networks may fail</string>
     <string name="pref_doh_mode_custom_missing_hint">%1$s — Enter a custom https:// URL below to activate</string>

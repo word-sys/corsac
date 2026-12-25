@@ -64,6 +64,9 @@ class PrivacySettingsFragmentTest {
         val btp = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_BOUNCE_TRACKING_PROTECTION)
         val fpp = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_FINGERPRINTING_PROTECTION)
         val httpsOnly = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_HTTPS_ONLY_MODE)
+        val safeBrowsing = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_SAFE_BROWSING)
+        val safeBrowsingRealTime =
+            fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_SAFE_BROWSING_REALTIME)
         val gpc = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_GLOBAL_PRIVACY_CONTROL)
         val dnt = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_SEND_DNT)
         val clearData = fragment.findPreference<Preference>(PrivacySettingsFragment.KEY_CLEAR_BROWSING_DATA)
@@ -78,6 +81,9 @@ class PrivacySettingsFragmentTest {
         assertEquals("off", btp?.value)
         assertEquals("off", fpp?.value)
         assertEquals("off", httpsOnly?.value)
+        assertEquals(false, safeBrowsing?.isChecked)
+        assertEquals(false, safeBrowsingRealTime?.isChecked)
+        assertEquals(false, safeBrowsingRealTime?.isEnabled)
         assertEquals(true, gpc?.isChecked)
         assertEquals(false, dnt?.isChecked)
         assertNotNull(clearData)
@@ -345,6 +351,44 @@ class PrivacySettingsFragmentTest {
         assertEquals(
             false to false,
             GeckoRuntimeManager.mapFingerprintingProtection("unknown"),
+        )
+
+        assertEquals(
+            GeckoRuntimeManager.SafeBrowsingConfig(
+                categories = ContentBlocking.SafeBrowsing.NONE,
+                v5Enabled = false,
+                globalCacheEnabled = false,
+                realTimeEnabled = false,
+            ),
+            GeckoRuntimeManager.mapSafeBrowsing(enabled = false, realTimeEnabled = false),
+        )
+        // Real-time flag must remain false when Safe Browsing master toggle is disabled.
+        assertEquals(
+            GeckoRuntimeManager.SafeBrowsingConfig(
+                categories = ContentBlocking.SafeBrowsing.NONE,
+                v5Enabled = false,
+                globalCacheEnabled = false,
+                realTimeEnabled = false,
+            ),
+            GeckoRuntimeManager.mapSafeBrowsing(enabled = false, realTimeEnabled = true),
+        )
+        assertEquals(
+            GeckoRuntimeManager.SafeBrowsingConfig(
+                categories = ContentBlocking.SafeBrowsing.DEFAULT,
+                v5Enabled = true,
+                globalCacheEnabled = true,
+                realTimeEnabled = false,
+            ),
+            GeckoRuntimeManager.mapSafeBrowsing(enabled = true, realTimeEnabled = false),
+        )
+        assertEquals(
+            GeckoRuntimeManager.SafeBrowsingConfig(
+                categories = ContentBlocking.SafeBrowsing.DEFAULT,
+                v5Enabled = true,
+                globalCacheEnabled = true,
+                realTimeEnabled = true,
+            ),
+            GeckoRuntimeManager.mapSafeBrowsing(enabled = true, realTimeEnabled = true),
         )
     }
 

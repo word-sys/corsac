@@ -120,6 +120,22 @@ class CorsacPreferencesListenerTest {
         prefs.httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_ALWAYS
         assertEquals(GeckoRuntimeSettings.HTTPS_ONLY, updates.last().allowInsecureConnections)
 
+        prefs.safeBrowsingEnabled = true
+        assertEquals(ContentBlocking.SafeBrowsing.DEFAULT, updates.last().safeBrowsingCategories)
+        assertEquals(true, updates.last().safeBrowsingV5Enabled)
+        assertEquals(true, updates.last().safeBrowsingGlobalCacheEnabled)
+        assertEquals(false, updates.last().safeBrowsingRealTimeEnabled)
+
+        prefs.safeBrowsingRealTimeEnabled = true
+        assertEquals(ContentBlocking.SafeBrowsing.DEFAULT, updates.last().safeBrowsingCategories)
+        assertEquals(true, updates.last().safeBrowsingRealTimeEnabled)
+
+        prefs.safeBrowsingEnabled = false
+        assertEquals(ContentBlocking.SafeBrowsing.NONE, updates.last().safeBrowsingCategories)
+        assertEquals(false, updates.last().safeBrowsingV5Enabled)
+        assertEquals(false, updates.last().safeBrowsingGlobalCacheEnabled)
+        assertEquals(false, updates.last().safeBrowsingRealTimeEnabled)
+
         prefs.dohMode = CorsacPreferences.DOH_MODE_FIRST
         assertEquals(GeckoRuntimeSettings.TRR_MODE_FIRST, updates.last().trrMode)
         assertEquals(CorsacPreferences.DOH_URL_QUAD9, updates.last().trrUri)
@@ -219,6 +235,7 @@ class CorsacPreferencesListenerTest {
         assertTrue(yamlDntOn.contains("  security.webauth.webauthn_enable_android_fido2: false\n"))
         assertTrue(yamlDntOn.contains("  security.webauth.webauthn_enable_android_fido2.residentkey: false\n"))
         assertTrue(yamlDntOn.contains("  security.webauth.enable_conditional_mediation: false\n"))
+        assertTrue(yamlDntOn.contains("  browser.safebrowsing.downloads.remote.enabled: false\n"))
         assertTrue(yamlDntOn.contains("  privacy.donottrackheader.enabled: true\n"))
         assertTrue(yamlDntOn.contains("  privacy.resistFingerprinting: false\n"))
 

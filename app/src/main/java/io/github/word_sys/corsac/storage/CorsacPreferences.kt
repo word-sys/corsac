@@ -280,6 +280,18 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putString(KEY_HTTPS_ONLY_MODE, normalized).apply()
         }
 
+    var safeBrowsingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SAFE_BROWSING, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SAFE_BROWSING, value).apply()
+        }
+
+    var safeBrowsingRealTimeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SAFE_BROWSING_REALTIME, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SAFE_BROWSING_REALTIME, value).apply()
+        }
+
     var dohMode: String
         get() = when (prefs.getString(KEY_DOH_MODE, DOH_MODE_OFF)) {
             DOH_MODE_FIRST -> DOH_MODE_FIRST
@@ -477,6 +489,8 @@ class CorsacPreferences(context: Context) {
         const val KEY_FINGERPRINTING_PROTECTION = "pref_fingerprinting_protection"
         const val KEY_RESIST_FINGERPRINTING = "pref_resist_fingerprinting"
         const val KEY_HTTPS_ONLY_MODE = "pref_https_only_mode"
+        const val KEY_SAFE_BROWSING = "pref_safe_browsing"
+        const val KEY_SAFE_BROWSING_REALTIME = "pref_safe_browsing_realtime"
         const val KEY_DOH_MODE = "pref_doh_mode"
         const val KEY_DOH_PROVIDER = "pref_doh_provider"
         const val KEY_DOH_CUSTOM_URI = "pref_doh_custom_uri"
@@ -497,6 +511,8 @@ class CorsacPreferences(context: Context) {
             KEY_FINGERPRINTING_PROTECTION,
             KEY_RESIST_FINGERPRINTING,
             KEY_HTTPS_ONLY_MODE,
+            KEY_SAFE_BROWSING,
+            KEY_SAFE_BROWSING_REALTIME,
             KEY_DOH_MODE,
             KEY_DOH_PROVIDER,
             KEY_DOH_CUSTOM_URI,

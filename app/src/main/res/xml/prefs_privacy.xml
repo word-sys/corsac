@@ -67,6 +67,21 @@
             app:useSimpleSummaryProvider="true" />
 
         <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="pref_safe_browsing"
+            app:summary="@string/pref_safe_browsing_summary"
+            app:title="@string/pref_safe_browsing_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:dependency="pref_safe_browsing"
+            app:iconSpaceReserved="false"
+            app:key="pref_safe_browsing_realtime"
+            app:summary="@string/pref_safe_browsing_realtime_summary"
+            app:title="@string/pref_safe_browsing_realtime_title" />
+
+        <SwitchPreferenceCompat
             app:defaultValue="true"
             app:iconSpaceReserved="false"
             app:key="pref_global_privacy_control"

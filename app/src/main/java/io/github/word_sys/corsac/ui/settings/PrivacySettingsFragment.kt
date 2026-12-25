@@ -101,6 +101,44 @@ class PrivacySettingsFragment :
                 true
             }
 
+        val safeBrowsingPref = findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_SAFE_BROWSING)
+        val safeBrowsingRealTimePref =
+            findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_SAFE_BROWSING_REALTIME)
+
+        safeBrowsingPref?.setOnPreferenceChangeListener { _, newValue ->
+            val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
+            if (runtimeManager != null && runtimeManager.isInitialized) {
+                val sb = GeckoRuntimeManager.mapSafeBrowsing(
+                    enabled = enabled,
+                    realTimeEnabled = safeBrowsingRealTimePref?.isChecked ?: false,
+                )
+                runtimeManager.updateSettings(
+                    safeBrowsingCategories = sb.categories,
+                    safeBrowsingV5Enabled = sb.v5Enabled,
+                    safeBrowsingGlobalCacheEnabled = sb.globalCacheEnabled,
+                    safeBrowsingRealTimeEnabled = sb.realTimeEnabled,
+                )
+            }
+            true
+        }
+
+        safeBrowsingRealTimePref?.setOnPreferenceChangeListener { _, newValue ->
+            val realTime = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
+            if (runtimeManager != null && runtimeManager.isInitialized) {
+                val sb = GeckoRuntimeManager.mapSafeBrowsing(
+                    enabled = safeBrowsingPref?.isChecked ?: false,
+                    realTimeEnabled = realTime,
+                )
+                runtimeManager.updateSettings(
+                    safeBrowsingCategories = sb.categories,
+                    safeBrowsingV5Enabled = sb.v5Enabled,
+                    safeBrowsingGlobalCacheEnabled = sb.globalCacheEnabled,
+                    safeBrowsingRealTimeEnabled = sb.realTimeEnabled,
+                )
+            }
+            true
+        }
+
         findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_GLOBAL_PRIVACY_CONTROL)
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
