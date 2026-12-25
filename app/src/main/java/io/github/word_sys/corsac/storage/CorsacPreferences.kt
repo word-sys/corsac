@@ -244,6 +244,27 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putString(KEY_BOUNCE_TRACKING_PROTECTION, normalized).apply()
         }
 
+    var fingerprintingProtectionMode: String
+        get() = when (prefs.getString(KEY_FINGERPRINTING_PROTECTION, FPP_OFF)) {
+            FPP_PRIVATE -> FPP_PRIVATE
+            FPP_ALWAYS -> FPP_ALWAYS
+            else -> FPP_OFF
+        }
+        set(value) {
+            val normalized = when (value) {
+                FPP_PRIVATE -> FPP_PRIVATE
+                FPP_ALWAYS -> FPP_ALWAYS
+                else -> FPP_OFF
+            }
+            prefs.edit().putString(KEY_FINGERPRINTING_PROTECTION, normalized).apply()
+        }
+
+    var resistFingerprintingEnabled: Boolean
+        get() = prefs.getBoolean(KEY_RESIST_FINGERPRINTING, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_RESIST_FINGERPRINTING, value).apply()
+        }
+
     var httpsOnlyMode: String
         get() = when (prefs.getString(KEY_HTTPS_ONLY_MODE, HTTPS_ONLY_OFF)) {
             HTTPS_ONLY_PRIVATE -> HTTPS_ONLY_PRIVATE
@@ -453,6 +474,8 @@ class CorsacPreferences(context: Context) {
         const val KEY_COOKIE_POLICY = "pref_cookie_policy"
         const val KEY_QUERY_PARAM_STRIPPING = "pref_query_param_stripping"
         const val KEY_BOUNCE_TRACKING_PROTECTION = "pref_bounce_tracking_protection"
+        const val KEY_FINGERPRINTING_PROTECTION = "pref_fingerprinting_protection"
+        const val KEY_RESIST_FINGERPRINTING = "pref_resist_fingerprinting"
         const val KEY_HTTPS_ONLY_MODE = "pref_https_only_mode"
         const val KEY_DOH_MODE = "pref_doh_mode"
         const val KEY_DOH_PROVIDER = "pref_doh_provider"
@@ -471,6 +494,8 @@ class CorsacPreferences(context: Context) {
             KEY_COOKIE_POLICY,
             KEY_QUERY_PARAM_STRIPPING,
             KEY_BOUNCE_TRACKING_PROTECTION,
+            KEY_FINGERPRINTING_PROTECTION,
+            KEY_RESIST_FINGERPRINTING,
             KEY_HTTPS_ONLY_MODE,
             KEY_DOH_MODE,
             KEY_DOH_PROVIDER,
@@ -506,6 +531,9 @@ class CorsacPreferences(context: Context) {
         const val BOUNCE_TRACKING_OFF = "off"
         const val BOUNCE_TRACKING_STANDBY = "standby"
         const val BOUNCE_TRACKING_ENABLED = "enabled"
+        const val FPP_OFF = "off"
+        const val FPP_PRIVATE = "private_only"
+        const val FPP_ALWAYS = "always"
         const val HTTPS_ONLY_OFF = "off"
         const val HTTPS_ONLY_PRIVATE = "private_only"
         const val HTTPS_ONLY_ALWAYS = "always"

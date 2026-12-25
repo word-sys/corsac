@@ -42,6 +42,15 @@
             app:title="@string/pref_bounce_tracking_title"
             app:useSimpleSummaryProvider="true" />
 
+        <ListPreference
+            app:defaultValue="off"
+            app:entries="@array/pref_fingerprinting_protection_entries"
+            app:entryValues="@array/pref_fingerprinting_protection_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_fingerprinting_protection"
+            app:title="@string/pref_fingerprinting_protection_title"
+            app:useSimpleSummaryProvider="true" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

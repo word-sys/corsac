@@ -27,6 +27,8 @@ class GeckoRuntimeManager(context: Context) {
         val trrMode: Int? = null,
         val trrUri: String? = null,
         val trrExcludedDomains: List<String>? = null,
+        val fingerprintingProtection: Boolean? = null,
+        val fingerprintingProtectionPrivateBrowsing: Boolean? = null,
         val globalPrivacyControl: Boolean? = null,
         val automaticFontSizeAdjustment: Boolean? = null,
         val fontSizeFactor: Float? = null,
@@ -64,8 +66,14 @@ class GeckoRuntimeManager(context: Context) {
     }
 
     private fun handlePreferenceChange(key: String, prefs: CorsacPreferences) {
-        if (key == CorsacPreferences.KEY_SEND_DNT) {
-            persistDoNotTrackPref(prefs.sendDoNotTrackEnabled)
+        if (key == CorsacPreferences.KEY_SEND_DNT ||
+            key == CorsacPreferences.KEY_RESIST_FINGERPRINTING
+        ) {
+            ensureRuntimeConfigFile(
+                appContext.filesDir,
+                prefs.sendDoNotTrackEnabled,
+                prefs.resistFingerprintingEnabled,
+            )
             return
         }
         val update = computeRuntimeUpdate(key, prefs, appContext) ?: return
@@ -88,6 +96,8 @@ class GeckoRuntimeManager(context: Context) {
                 trrMode = update.trrMode,
                 trrUri = update.trrUri,
                 trrExcludedDomains = update.trrExcludedDomains,
+                fingerprintingProtection = update.fingerprintingProtection,
+                fingerprintingProtectionPrivateBrowsing = update.fingerprintingProtectionPrivateBrowsing,
                 globalPrivacyControl = update.globalPrivacyControl,
                 automaticFontSizeAdjustment = update.automaticFontSizeAdjustment,
                 fontSizeFactor = update.fontSizeFactor,
@@ -118,7 +128,11 @@ class GeckoRuntimeManager(context: Context) {
                 .build()
 
             val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
-            val configFile = ensureRuntimeConfigFile(appContext.filesDir, prefs.sendDoNotTrackEnabled)
+            val configFile = ensureRuntimeConfigFile(
+                appContext.filesDir,
+                prefs.sendDoNotTrackEnabled,
+                prefs.resistFingerprintingEnabled,
+            )
             val builder = GeckoRuntimeSettings.Builder()
                 .configFilePath(configFile.absolutePath)
                 .javaScriptEnabled(true)
@@ -144,6 +158,9 @@ class GeckoRuntimeManager(context: Context) {
             if (excludedDomains.isNotEmpty()) {
                 settings.setTrustedRecursiveResolverExcludedDomains(excludedDomains)
             }
+            val (fppNormal, fppPrivate) = mapFingerprintingProtection(prefs.fingerprintingProtectionMode)
+            settings.setFingerprintingProtection(fppNormal)
+            settings.setFingerprintingProtectionPrivateBrowsing(fppPrivate)
 
             GeckoRuntime.create(appContext, settings).also {
                 runtimeInstance = it
@@ -170,6 +187,8 @@ class GeckoRuntimeManager(context: Context) {
         trrMode: Int? = null,
         trrUri: String? = null,
         trrExcludedDomains: List<String>? = null,
+        fingerprintingProtection: Boolean? = null,
+        fingerprintingProtectionPrivateBrowsing: Boolean? = null,
         globalPrivacyControl: Boolean? = null,
         automaticFontSizeAdjustment: Boolean? = null,
         fontSizeFactor: Float? = null,
@@ -184,6 +203,10 @@ class GeckoRuntimeManager(context: Context) {
         trrUri?.let { settings.setTrustedRecursiveResolverUri(it) }
         trrMode?.let { settings.setTrustedRecursiveResolverMode(it) }
         trrExcludedDomains?.let { settings.setTrustedRecursiveResolverExcludedDomains(it) }
+        fingerprintingProtection?.let { settings.setFingerprintingProtection(it) }
+        fingerprintingProtectionPrivateBrowsing?.let {
+            settings.setFingerprintingProtectionPrivateBrowsing(it)
+        }
         globalPrivacyControl?.let { settings.setGlobalPrivacyControl(it) }
         automaticFontSizeAdjustment?.let { settings.setAutomaticFontSizeAdjustment(it) }
         fontSizeFactor?.let { factor ->
@@ -208,13 +231,18 @@ class GeckoRuntimeManager(context: Context) {
     }
 
     fun applyPrivacyPreferences(prefs: CorsacPreferences) {
-        ensureRuntimeConfigFile(appContext.filesDir, prefs.sendDoNotTrackEnabled)
+        ensureRuntimeConfigFile(
+            appContext.filesDir,
+            prefs.sendDoNotTrackEnabled,
+            prefs.resistFingerprintingEnabled,
+        )
         if (!isInitialized) return
         val (etpLevel, antiTracking) = mapTrackingProtection(prefs.trackingProtectionLevel)
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
         val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
         val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
         val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
+        val (fppNormal, fppPrivate) = mapFingerprintingProtection(prefs.fingerprintingProtectionMode)
         updateSettings(
             contentBlockingAntiTracking = antiTracking,
             etpLevel = etpLevel,
@@ -227,18 +255,36 @@ class GeckoRuntimeManager(context: Context) {
             trrMode = trrMode,
             trrUri = trrUri,
             trrExcludedDomains = prefs.dohExcludedDomains,
+            fingerprintingProtection = fppNormal,
+            fingerprintingProtectionPrivateBrowsing = fppPrivate,
             globalPrivacyControl = prefs.globalPrivacyControlEnabled,
         )
     }
 
     fun persistDoNotTrackPref(enabled: Boolean) {
-        ensureRuntimeConfigFile(appContext.filesDir, enabled)
+        ensureRuntimeConfigFile(
+            appContext.filesDir,
+            enabled,
+            CorsacPreferences(appContext).resistFingerprintingEnabled,
+        )
     }
 
-    private fun ensureRuntimeConfigFile(filesDir: File, sendDoNotTrack: Boolean): File {
+    fun persistResistFingerprintingPref(enabled: Boolean) {
+        ensureRuntimeConfigFile(
+            appContext.filesDir,
+            CorsacPreferences(appContext).sendDoNotTrackEnabled,
+            enabled,
+        )
+    }
+
+    private fun ensureRuntimeConfigFile(
+        filesDir: File,
+        sendDoNotTrack: Boolean,
+        resistFingerprinting: Boolean,
+    ): File {
         val writeBlock = {
             val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
-            val yaml = buildRuntimeConfigYaml(sendDoNotTrack)
+            val yaml = buildRuntimeConfigYaml(sendDoNotTrack, resistFingerprinting)
             if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != yaml) {
                 filesDir.mkdirs()
                 configFile.writeText(yaml, Charsets.UTF_8)
@@ -277,7 +323,10 @@ class GeckoRuntimeManager(context: Context) {
 
         // Gecko esr153 attaches kBaselineSystemCSP to Android about:config (config.xhtml),
         // blocking its inline onload/onclick handlers unless baseline CSP is disabled.
-        internal fun buildRuntimeConfigYaml(sendDoNotTrack: Boolean): String =
+        internal fun buildRuntimeConfigYaml(
+            sendDoNotTrack: Boolean,
+            resistFingerprinting: Boolean = false,
+        ): String =
             "prefs:\n" +
                 "  security.chrome_baseline_csp.enabled: false\n" +
                 "  pdfjs.disabled: false\n" +
@@ -290,7 +339,8 @@ class GeckoRuntimeManager(context: Context) {
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +
                 "  security.webauth.enable_conditional_mediation: false\n" +
-                "  privacy.donottrackheader.enabled: $sendDoNotTrack\n"
+                "  privacy.donottrackheader.enabled: $sendDoNotTrack\n" +
+                "  privacy.resistFingerprinting: $resistFingerprinting\n"
 
         fun mapTrackingProtection(level: String): Pair<Int, Int> = when (level) {
             CorsacPreferences.TRACKING_OFF ->
@@ -331,6 +381,12 @@ class GeckoRuntimeManager(context: Context) {
                 ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED_STANDBY
             else ->
                 ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_DISABLED
+        }
+
+        fun mapFingerprintingProtection(mode: String): Pair<Boolean, Boolean> = when (mode) {
+            CorsacPreferences.FPP_ALWAYS -> true to true
+            CorsacPreferences.FPP_PRIVATE -> false to true
+            else -> false to false
         }
 
         fun mapDohMode(mode: String): Int = when (mode) {
@@ -396,6 +452,15 @@ class GeckoRuntimeManager(context: Context) {
                     prefs.bounceTrackingProtectionMode,
                 ),
             )
+            CorsacPreferences.KEY_FINGERPRINTING_PROTECTION -> {
+                val (fppNormal, fppPrivate) = mapFingerprintingProtection(
+                    prefs.fingerprintingProtectionMode,
+                )
+                RuntimeSettingUpdate(
+                    fingerprintingProtection = fppNormal,
+                    fingerprintingProtectionPrivateBrowsing = fppPrivate,
+                )
+            }
             CorsacPreferences.KEY_HTTPS_ONLY_MODE -> RuntimeSettingUpdate(
                 allowInsecureConnections = mapHttpsOnlyMode(prefs.httpsOnlyMode),
             )

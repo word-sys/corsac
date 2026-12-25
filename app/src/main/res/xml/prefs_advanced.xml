@@ -43,6 +43,13 @@
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:iconSpaceReserved="false"
+            app:key="pref_resist_fingerprinting"
+            app:summary="@string/pref_resist_fingerprinting_summary"
+            app:title="@string/pref_resist_fingerprinting_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
             app:key="pref_remote_debugging"
             app:summary="@string/pref_remote_debugging_summary"
             app:title="@string/pref_remote_debugging_title" />

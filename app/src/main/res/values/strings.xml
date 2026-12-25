@@ -357,6 +357,7 @@
     <string name="pref_cookie_policy_title">Cookie policy</string>
     <string name="pref_query_param_stripping_title">Strip tracking query parameters</string>
     <string name="pref_bounce_tracking_title">Bounce tracking protection</string>
+    <string name="pref_fingerprinting_protection_title">Fingerprinting protection</string>
     <string name="pref_https_only_title">HTTPS-Only mode</string>
     <string name="pref_doh_mode_title">DNS over HTTPS mode</string>
     <string name="pref_doh_mode_strict_warning">%1$s — Captive portals and restricted Wi-Fi networks may fail</string>
@@ -427,6 +428,12 @@
     <string name="pref_open_links_in_apps_title">Open links in external apps</string>
     <string name="pref_remote_debugging_title">USB remote debugging</string>
     <string name="pref_remote_debugging_summary">Allow debugging pages over ADB from desktop DevTools</string>
+    <string name="pref_resist_fingerprinting_title">Strict fingerprinting resistance (RFP)</string>
+    <string name="pref_resist_fingerprinting_summary">Enables privacy.resistFingerprinting (UTC timezone, viewport/canvas quirks; may break some websites). Restart required.</string>
+    <string name="resist_fingerprinting_warning_title">Enable strict fingerprinting resistance?</string>
+    <string name="resist_fingerprinting_warning_message">Strict fingerprinting resistance (privacy.resistFingerprinting) forces UTC timezone, alters viewport sizing, and restricts canvas/WebGL data. Some websites may display incorrectly or break. Changes take effect after restarting Corsac.</string>
+    <string name="resist_fingerprinting_warning_enable">Enable</string>
+    <string name="resist_fingerprinting_restart_notice">Restart Corsac to apply strict fingerprinting resistance changes</string>
     <string name="pref_open_extensions_title">Extensions</string>
     <string name="pref_open_extensions_summary">Manage installed browser add-ons</string>
     <string name="pref_open_about_config_title">Engine preferences (about:config)</string>

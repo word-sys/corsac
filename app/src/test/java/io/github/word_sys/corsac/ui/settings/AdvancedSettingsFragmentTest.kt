@@ -72,13 +72,53 @@ class AdvancedSettingsFragmentTest {
         val autoFont = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_AUTOMATIC_FONT_SIZING)
         val fontSize = fragment.findPreference<SeekBarPreference>(CorsacPreferences.KEY_FONT_SIZE_PERCENT)
         val openLinks = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_OPEN_LINKS_IN_APPS)
+        val rfp = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_RESIST_FINGERPRINTING)
         val remoteDebug = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_REMOTE_DEBUGGING)
 
         assertEquals(true, autoFont?.isChecked)
         assertEquals(100, fontSize?.value)
         assertEquals(false, fontSize?.isEnabled)
         assertEquals("ask", openLinks?.value)
+        assertEquals(false, rfp?.isChecked)
         assertEquals(false, remoteDebug?.isChecked)
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun resistFingerprintingShowsBreakageWarningBeforeEnabling() {
+        val context = RuntimeEnvironment.getApplication()
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get()
+        activity.openSubScreen(AdvancedSettingsFragment(), "Advanced")
+        activity.supportFragmentManager.executePendingTransactions()
+
+        val fragment = activity.supportFragmentManager
+            .findFragmentById(R.id.settings_container) as AdvancedSettingsFragment
+        val rfp = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_RESIST_FINGERPRINTING)!!
+
+        // Cancel leaves switch off.
+        assertFalse(rfp.callChangeListener(true))
+        val cancelDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        assertTrue(cancelDialog.isShowing)
+        assertTrue(cancelDialog.findViewById<android.widget.TextView>(android.R.id.message)!!.text.toString().contains("UTC"))
+        cancelDialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick()
+        ShadowLooper.idleMainLooper()
+        assertFalse(rfp.isChecked)
+        assertFalse(CorsacPreferences(context).resistFingerprintingEnabled)
+
+        // Confirming Enable flips switch on and persists pref.
+        assertFalse(rfp.callChangeListener(true))
+        val confirmDialog = ShadowAlertDialog.getLatestDialog() as AlertDialog
+        confirmDialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+        ShadowLooper.idleMainLooper()
+        assertTrue(rfp.isChecked)
+        assertTrue(CorsacPreferences(context).resistFingerprintingEnabled)
+
+        // Turning off applies directly without warning dialog.
+        assertTrue(rfp.callChangeListener(false))
+        rfp.isChecked = false
+        assertFalse(CorsacPreferences(context).resistFingerprintingEnabled)
 
         controller.pause().stop().destroy()
     }

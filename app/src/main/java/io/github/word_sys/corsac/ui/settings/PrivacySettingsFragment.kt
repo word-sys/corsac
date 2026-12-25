@@ -76,6 +76,20 @@ class PrivacySettingsFragment :
                 true
             }
 
+        findPreference<ListPreference>(CorsacPreferences.KEY_FINGERPRINTING_PROTECTION)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
+                if (runtimeManager != null && runtimeManager.isInitialized) {
+                    val (fppNormal, fppPrivate) =
+                        GeckoRuntimeManager.mapFingerprintingProtection(mode)
+                    runtimeManager.updateSettings(
+                        fingerprintingProtection = fppNormal,
+                        fingerprintingProtectionPrivateBrowsing = fppPrivate,
+                    )
+                }
+                true
+            }
+
         findPreference<ListPreference>(CorsacPreferences.KEY_HTTPS_ONLY_MODE)
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val mode = newValue as? String ?: return@setOnPreferenceChangeListener false

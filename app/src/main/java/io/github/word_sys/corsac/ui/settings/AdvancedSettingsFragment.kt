@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.view.View
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -80,6 +81,37 @@ class AdvancedSettingsFragment :
                 true
             }
         }
+
+        findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_RESIST_FINGERPRINTING)
+            ?.setOnPreferenceChangeListener { pref, newValue ->
+                val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
+                val switchPref = pref as SwitchPreferenceCompat
+                if (enabled) {
+                    AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+                        .setTitle(R.string.resist_fingerprinting_warning_title)
+                        .setMessage(R.string.resist_fingerprinting_warning_message)
+                        .setPositiveButton(R.string.resist_fingerprinting_warning_enable) { _, _ ->
+                            switchPref.isChecked = true
+                            runtimeManager?.persistResistFingerprintingPref(true)
+                            Toast.makeText(
+                                requireContext(),
+                                R.string.resist_fingerprinting_restart_notice,
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        .setNegativeButton(R.string.action_cancel, null)
+                        .show()
+                    false
+                } else {
+                    runtimeManager?.persistResistFingerprintingPref(false)
+                    Toast.makeText(
+                        requireContext(),
+                        R.string.resist_fingerprinting_restart_notice,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    true
+                }
+            }
 
         findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_REMOTE_DEBUGGING)
             ?.setOnPreferenceChangeListener { _, newValue ->

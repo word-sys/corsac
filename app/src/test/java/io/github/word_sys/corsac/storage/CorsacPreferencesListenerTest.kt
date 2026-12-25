@@ -105,6 +105,18 @@ class CorsacPreferencesListenerTest {
             updates.last().bounceTrackingProtectionMode,
         )
 
+        prefs.fingerprintingProtectionMode = CorsacPreferences.FPP_PRIVATE
+        assertEquals(false, updates.last().fingerprintingProtection)
+        assertEquals(true, updates.last().fingerprintingProtectionPrivateBrowsing)
+
+        prefs.fingerprintingProtectionMode = CorsacPreferences.FPP_ALWAYS
+        assertEquals(true, updates.last().fingerprintingProtection)
+        assertEquals(true, updates.last().fingerprintingProtectionPrivateBrowsing)
+
+        prefs.fingerprintingProtectionMode = CorsacPreferences.FPP_OFF
+        assertEquals(false, updates.last().fingerprintingProtection)
+        assertEquals(false, updates.last().fingerprintingProtectionPrivateBrowsing)
+
         prefs.httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_ALWAYS
         assertEquals(GeckoRuntimeSettings.HTTPS_ONLY, updates.last().allowInsecureConnections)
 
@@ -208,9 +220,14 @@ class CorsacPreferencesListenerTest {
         assertTrue(yamlDntOn.contains("  security.webauth.webauthn_enable_android_fido2.residentkey: false\n"))
         assertTrue(yamlDntOn.contains("  security.webauth.enable_conditional_mediation: false\n"))
         assertTrue(yamlDntOn.contains("  privacy.donottrackheader.enabled: true\n"))
+        assertTrue(yamlDntOn.contains("  privacy.resistFingerprinting: false\n"))
 
-        val yamlDntOff = GeckoRuntimeManager.buildRuntimeConfigYaml(sendDoNotTrack = false)
+        val yamlDntOff = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            resistFingerprinting = true,
+        )
         assertTrue(yamlDntOff.contains("  security.chrome_baseline_csp.enabled: false\n"))
         assertTrue(yamlDntOff.contains("  privacy.donottrackheader.enabled: false\n"))
+        assertTrue(yamlDntOff.contains("  privacy.resistFingerprinting: true\n"))
     }
 }

@@ -67,6 +67,17 @@
         <item>enabled</item>
     </string-array>
 
+    <string-array name="pref_fingerprinting_protection_entries">
+        <item>Off</item>
+        <item>Private tabs only</item>
+        <item>Always</item>
+    </string-array>
+    <string-array name="pref_fingerprinting_protection_values">
+        <item>off</item>
+        <item>private_only</item>
+        <item>always</item>
+    </string-array>
+
     <string-array name="pref_https_only_entries">
         <item>Off</item>
         <item>Private tabs only</item>

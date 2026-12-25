@@ -62,6 +62,7 @@ class PrivacySettingsFragmentTest {
         val cookies = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_COOKIE_POLICY)
         val qps = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_QUERY_PARAM_STRIPPING)
         val btp = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_BOUNCE_TRACKING_PROTECTION)
+        val fpp = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_FINGERPRINTING_PROTECTION)
         val httpsOnly = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_HTTPS_ONLY_MODE)
         val gpc = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_GLOBAL_PRIVACY_CONTROL)
         val dnt = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_SEND_DNT)
@@ -75,6 +76,7 @@ class PrivacySettingsFragmentTest {
         assertEquals("isolate_trackers", cookies?.value)
         assertEquals("off", qps?.value)
         assertEquals("off", btp?.value)
+        assertEquals("off", fpp?.value)
         assertEquals("off", httpsOnly?.value)
         assertEquals(true, gpc?.isChecked)
         assertEquals(false, dnt?.isChecked)
@@ -327,6 +329,23 @@ class PrivacySettingsFragmentTest {
         assertTrue(stripTokens.contains("fbclid"))
         assertTrue(stripTokens.contains("gclid"))
         assertTrue(stripTokens.contains("utm_source"))
+
+        assertEquals(
+            false to false,
+            GeckoRuntimeManager.mapFingerprintingProtection(CorsacPreferences.FPP_OFF),
+        )
+        assertEquals(
+            false to true,
+            GeckoRuntimeManager.mapFingerprintingProtection(CorsacPreferences.FPP_PRIVATE),
+        )
+        assertEquals(
+            true to true,
+            GeckoRuntimeManager.mapFingerprintingProtection(CorsacPreferences.FPP_ALWAYS),
+        )
+        assertEquals(
+            false to false,
+            GeckoRuntimeManager.mapFingerprintingProtection("unknown"),
+        )
     }
 
     @Test
