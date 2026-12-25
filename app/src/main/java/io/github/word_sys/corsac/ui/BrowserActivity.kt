@@ -2181,7 +2181,9 @@ class BrowserActivity :
                 findInPageController.onToolbarPositionChanged()
             }
         }
-        applySystemBarPrivacyTint(currentTabState().isPrivate)
+        if (::tabManager.isInitialized) {
+            applySystemBarPrivacyTint(currentTabState().isPrivate)
+        }
         if (!hasIntentDynamicToolbarOverride) {
             dynamicToolbarController.isEnabled = prefs.hideToolbarOnScroll
         }
