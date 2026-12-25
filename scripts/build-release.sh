@@ -17,7 +17,8 @@ Run the end-to-end Corsac release build pipeline:
   5. ./scripts/audit-xml-api23.sh
   6. ./gradlew [clean] :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
   7. ./scripts/audit-apk.sh <built-release-apk>
-  8. Stage APK to dist/corsac-<versionName>-<TARGET_ABI>-release.apk
+  8. Stage APK to dist/corsac-<versionName>-<TARGET_ABI>-release.apk and verify v1/v2 signature when signed
+  9. Generate and verify dist/SHA256SUMS
 
 Options:
   --skip-clean  Omit the Gradle clean task before assembling release
@@ -126,11 +127,66 @@ fi
 echo "==> [7/7] Release APK audit"
 ./scripts/audit-apk.sh "$built_apk"
 
+find_apksigner() {
+  if command -v apksigner >/dev/null 2>&1; then
+    command -v apksigner
+    return 0
+  fi
+  find "$ANDROID_SDK_ROOT/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true
+}
+
+is_apk_signed() {
+  local apk_path="$1"
+  if [[ "$is_signed_build" -eq 1 ]]; then
+    return 0
+  fi
+  if command -v unzip >/dev/null 2>&1; then
+    if unzip -Z1 "$apk_path" | grep -qE '^META-INF/.*\.(RSA|DSA|EC|SF)$'; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
 dist_dir="$REPO_ROOT/dist"
 staged_apk="$dist_dir/corsac-${version_name}-${TARGET_ABI}-release.apk"
 mkdir -p "$dist_dir"
 cp -f "$built_apk" "$staged_apk"
 
+echo "==> [8/9] Signature verification"
+if is_apk_signed "$staged_apk"; then
+  apksigner_bin="$(find_apksigner)"
+  if [[ -z "$apksigner_bin" || ! -x "$apksigner_bin" ]]; then
+    echo "FAIL: apksigner not found in PATH or $ANDROID_SDK_ROOT/build-tools/*/" >&2
+    exit 1
+  fi
+  # Run apksigner verify with --verbose --print-certs; v1 JAR signing is mandatory for API 23.
+  verify_out="$("$apksigner_bin" verify --verbose --print-certs "$staged_apk")"
+  printf '%s\n' "$verify_out"
+  if ! grep -q 'Verified using v1 scheme (JAR signing): true' <<< "$verify_out"; then
+    echo "FAIL: APK v1 signature scheme (JAR signing, mandatory for API 23) did not verify." >&2
+    exit 1
+  fi
+  if ! grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' <<< "$verify_out"; then
+    echo "FAIL: APK v2 signature scheme did not verify." >&2
+    exit 1
+  fi
+else
+  echo "Signature check skipped: staged APK is unsigned (set CORSAC_KEYSTORE_* env vars for a signed release)."
+fi
+
+echo "==> [9/9] Generating dist/SHA256SUMS"
+sum_targets=("$(basename "$staged_apk")")
+if [[ -f "$dist_dir/MPL-2.0-SOURCE-OFFER.txt" ]]; then
+  sum_targets+=("MPL-2.0-SOURCE-OFFER.txt")
+fi
+(
+  cd "$dist_dir"
+  sha256sum "${sum_targets[@]}" > SHA256SUMS
+  sha256sum -c SHA256SUMS
+)
+
 apk_bytes="$(wc -c < "$staged_apk" | tr -d ' ')"
 echo "build-release: OK ($sign_status)"
 echo "  staged: $staged_apk ($apk_bytes bytes)"
+echo "  checksums: $dist_dir/SHA256SUMS"
