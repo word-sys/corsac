@@ -72,4 +72,59 @@ Verified on Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `arme
 - **Lines scanned:** `19,522` (`adb logcat -d`)
 - **Fatal / R8 / linkage / `FileUriExposedException` / ANR hits:** `0`
 
-*(Step 190 signatures, checksums, and `MPL-2.0` compliance sign-off will be appended next.)*
+## Step 190 — Release Signature, Checksums & MPL-2.0 Compliance Verification
+
+### 1. Staged Artifact Checksums (`cd dist && sha256sum -c SHA256SUMS`)
+
+- `corsac-0.1.0-esr153-armeabi-v7a-release.apk: OK`
+- `MPL-2.0-SOURCE-OFFER.txt: OK`
+
+### 2. APK Signature Re-Verification (`apksigner verify --verbose --print-certs`)
+
+- **Overall:** `Verifies` (`Number of signers: 1`)
+- **v1 scheme (JAR signing, API 23):** `true`
+- **v2 scheme (APK Signature Scheme v2):** `true`
+- **v3 / v3.1 / v3.2 / v4 / SourceStamp:** `false`
+- **Key:** `RSA 4096-bit`
+- **Certificate DN:** `CN=Barin Guzeldemirci, OU=word-sys, O=word-sys, L=Republic of Turkey, ST=Unknown, C=TR`
+- **Certificate SHA-256 digest:** `60d91a9136c5a91c7e612972d99c1325aad345d1d5c74e950e77c06e3885af80`
+- **Public key SHA-256 digest:** `3b5cb888e2c55aa629f4da2610424e835ce3c0637f470780f4715a1263586e8f`
+
+*(Standard unsigned `META-INF/*.version`, `app-metadata.properties`, `version-control-info.textproto`, and `META-INF/services/u2.*` entries produced `apksigner` JAR warnings only; overall verification passed.)*
+
+### 3. `MPL-2.0-SOURCE-OFFER.txt` Hash Verification (`16/16` `OK`)
+
+Verified via `grep -E '^[0-9a-f]{64}  ' dist/MPL-2.0-SOURCE-OFFER.txt | sha256sum -c -` and exact patch count match (`13/13`):
+
+- `mozconfig: OK`
+- `app/libs/geckoview-corsac-armv7.aar: OK`
+- `patches/series: OK`
+- `patches/0001-lower-android-min-sdk-to-23-in-moz-configure.patch: OK`
+- `patches/0002-lower-geckoview-gradle-and-manifest-minsdk-23.patch: OK`
+- `patches/0003-set-ndk-android-api-23-target-triple.patch: OK`
+- `patches/0004-guard-notification-channel-api26.patch: OK`
+- `patches/0005-guard-autofill-framework-api26.patch: OK`
+- `patches/0006-guard-foreground-service-and-audio-focus-api26.patch: OK`
+- `patches/0007-guard-java-nio-fonts-and-adaptive-icon-api26.patch: OK`
+- `patches/0008-guard-android-mediacodec-and-surface-api24-26.patch: OK`
+- `patches/0009-disable-or-shim-aaudio-and-asharedmemory-native.patch: OK`
+- `patches/0010-audit-and-shim-bionic-api24-26-cpp-symbols.patch: OK`
+- `patches/0011-audit-and-shim-rust-crates-api23.patch: OK`
+- `patches/0012-corsac-unofficial-branding-and-geckoview-prefs.patch: OK`
+- `patches/0013-note4-gpu-webrender-compatibility.patch: OK`
+
+### 4. In-App License & Notices Verification on Galaxy Note 4 (`SM-N910C`, API 23)
+
+- **Settings -> About & license (`AboutSettingsFragment`):**
+  - `App version`: `0.1.0-esr153 (1)`
+  - `Engine revision`: `Gecko esr153 (ddb95fa1bb)`
+  - `Target ABI`: `armeabi-v7a`
+  - `License`: `MPL-2.0 (Open-source copyleft license)`
+  - `Source code repository`: `https://github.com/word-sys/corsac`
+- **`Third-party notices` dialog:** Opened and rendered cleanly with component attributions (`Mozilla GeckoView (esr153)` `MPL-2.0`, `AndroidX Libraries` `Apache-2.0`, `Material Components for Android` `Apache-2.0`, `Kotlin Standard Library` `Apache-2.0`, `Readability.js` & `Readability-readerable.js` `v0.6.0` `Apache-2.0`), `MPL-2.0` Section 3.2 source-offer policy, and trademark disclaimer; dismissed cleanly.
+- **`Gecko license (about:license)`:** Opened cleanly in a new `BrowserActivity` tab (`tab_counter_text`: `19 -> 20`, `url_display`: `about:license`), rendering `416` UI nodes including `Licenses`, `All of the source code to this product is available under licenses which are both free and open source`, and `Mozilla Public License 2.0 (MPL)`.
+- **Logcat crash check (`5,325` lines):** `0` hits for `FATAL EXCEPTION`, `UnsatisfiedLinkError`, `NoClassDefFoundError`, `SIGSEGV`, `SIGILL`, or `E/AndroidRuntime`.
+
+### Status
+
+`MPL-2.0 Compliance: PASS`
