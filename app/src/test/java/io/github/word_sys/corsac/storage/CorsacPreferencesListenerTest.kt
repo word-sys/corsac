@@ -78,6 +78,29 @@ class CorsacPreferencesListenerTest {
         prefs.httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_ALWAYS
         assertEquals(GeckoRuntimeSettings.HTTPS_ONLY, updates.last().allowInsecureConnections)
 
+        prefs.dohMode = CorsacPreferences.DOH_MODE_FIRST
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_FIRST, updates.last().trrMode)
+        assertEquals(CorsacPreferences.DOH_URL_QUAD9, updates.last().trrUri)
+
+        prefs.dohProvider = CorsacPreferences.DOH_PROVIDER_ADGUARD
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_FIRST, updates.last().trrMode)
+        assertEquals(CorsacPreferences.DOH_URL_ADGUARD, updates.last().trrUri)
+
+        prefs.dohProvider = CorsacPreferences.DOH_PROVIDER_CUSTOM
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_OFF, updates.last().trrMode)
+        assertEquals("", updates.last().trrUri)
+
+        prefs.dohCustomUri = "https://dns.example.org/dns-query"
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_FIRST, updates.last().trrMode)
+        assertEquals("https://dns.example.org/dns-query", updates.last().trrUri)
+
+        prefs.dohMode = CorsacPreferences.DOH_MODE_ONLY
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_ONLY, updates.last().trrMode)
+        assertEquals("https://dns.example.org/dns-query", updates.last().trrUri)
+
+        prefs.dohExcludedDomains = listOf("local", "lan")
+        assertEquals(listOf("local", "lan"), updates.last().trrExcludedDomains)
+
         prefs.globalPrivacyControlEnabled = false
         assertEquals(false, updates.last().globalPrivacyControl)
 

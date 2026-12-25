@@ -4,6 +4,8 @@ package io.github.word_sys.corsac.storage
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
+import java.net.URI
+import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
 import java.util.concurrent.Executors
 
@@ -227,6 +229,62 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putString(KEY_HTTPS_ONLY_MODE, normalized).apply()
         }
 
+    var dohMode: String
+        get() = when (prefs.getString(KEY_DOH_MODE, DOH_MODE_OFF)) {
+            DOH_MODE_FIRST -> DOH_MODE_FIRST
+            DOH_MODE_ONLY -> DOH_MODE_ONLY
+            DOH_MODE_DISABLED -> DOH_MODE_DISABLED
+            else -> DOH_MODE_OFF
+        }
+        set(value) {
+            val normalized = when (value) {
+                DOH_MODE_FIRST -> DOH_MODE_FIRST
+                DOH_MODE_ONLY -> DOH_MODE_ONLY
+                DOH_MODE_DISABLED -> DOH_MODE_DISABLED
+                else -> DOH_MODE_OFF
+            }
+            prefs.edit().putString(KEY_DOH_MODE, normalized).apply()
+        }
+
+    var dohProvider: String
+        get() = when (prefs.getString(KEY_DOH_PROVIDER, DOH_PROVIDER_QUAD9)) {
+            DOH_PROVIDER_CLOUDFLARE -> DOH_PROVIDER_CLOUDFLARE
+            DOH_PROVIDER_CLOUDFLARE_SECURITY -> DOH_PROVIDER_CLOUDFLARE_SECURITY
+            DOH_PROVIDER_ADGUARD -> DOH_PROVIDER_ADGUARD
+            DOH_PROVIDER_CUSTOM -> DOH_PROVIDER_CUSTOM
+            else -> DOH_PROVIDER_QUAD9
+        }
+        set(value) {
+            val normalized = when (value) {
+                DOH_PROVIDER_CLOUDFLARE -> DOH_PROVIDER_CLOUDFLARE
+                DOH_PROVIDER_CLOUDFLARE_SECURITY -> DOH_PROVIDER_CLOUDFLARE_SECURITY
+                DOH_PROVIDER_ADGUARD -> DOH_PROVIDER_ADGUARD
+                DOH_PROVIDER_CUSTOM -> DOH_PROVIDER_CUSTOM
+                else -> DOH_PROVIDER_QUAD9
+            }
+            prefs.edit().putString(KEY_DOH_PROVIDER, normalized).apply()
+        }
+
+    var dohCustomUri: String
+        get() = normalizeCustomDohUri(prefs.getString(KEY_DOH_CUSTOM_URI, "")).orEmpty()
+        set(value) {
+            val normalized = if (value.isBlank()) "" else normalizeCustomDohUri(value).orEmpty()
+            prefs.edit().putString(KEY_DOH_CUSTOM_URI, normalized).apply()
+        }
+
+    var dohExcludedDomainsRaw: String
+        get() = prefs.getString(KEY_DOH_EXCLUDED_DOMAINS, "").orEmpty()
+        set(value) {
+            val formatted = formatDohExcludedDomains(parseDohExcludedDomains(value))
+            prefs.edit().putString(KEY_DOH_EXCLUDED_DOMAINS, formatted).apply()
+        }
+
+    var dohExcludedDomains: List<String>
+        get() = parseDohExcludedDomains(dohExcludedDomainsRaw)
+        set(value) {
+            dohExcludedDomainsRaw = formatDohExcludedDomains(value)
+        }
+
     var globalPrivacyControlEnabled: Boolean
         get() = prefs.getBoolean(KEY_GLOBAL_PRIVACY_CONTROL, true)
         set(value) {
@@ -364,6 +422,10 @@ class CorsacPreferences(context: Context) {
         const val KEY_TRACKING_PROTECTION = "pref_tracking_protection"
         const val KEY_COOKIE_POLICY = "pref_cookie_policy"
         const val KEY_HTTPS_ONLY_MODE = "pref_https_only_mode"
+        const val KEY_DOH_MODE = "pref_doh_mode"
+        const val KEY_DOH_PROVIDER = "pref_doh_provider"
+        const val KEY_DOH_CUSTOM_URI = "pref_doh_custom_uri"
+        const val KEY_DOH_EXCLUDED_DOMAINS = "pref_doh_excluded_domains"
         const val KEY_GLOBAL_PRIVACY_CONTROL = "pref_global_privacy_control"
         const val KEY_SEND_DNT = "pref_send_dnt"
         const val KEY_CLEAR_ON_QUIT = "pref_clear_on_quit"
@@ -376,6 +438,10 @@ class CorsacPreferences(context: Context) {
             KEY_TRACKING_PROTECTION,
             KEY_COOKIE_POLICY,
             KEY_HTTPS_ONLY_MODE,
+            KEY_DOH_MODE,
+            KEY_DOH_PROVIDER,
+            KEY_DOH_CUSTOM_URI,
+            KEY_DOH_EXCLUDED_DOMAINS,
             KEY_GLOBAL_PRIVACY_CONTROL,
             KEY_SEND_DNT,
             KEY_WEB_COLOR_SCHEME,
@@ -403,6 +469,60 @@ class CorsacPreferences(context: Context) {
         const val HTTPS_ONLY_OFF = "off"
         const val HTTPS_ONLY_PRIVATE = "private_only"
         const val HTTPS_ONLY_ALWAYS = "always"
+        const val DOH_MODE_OFF = "off"
+        const val DOH_MODE_FIRST = "first"
+        const val DOH_MODE_ONLY = "only"
+        const val DOH_MODE_DISABLED = "disabled"
+        const val DOH_PROVIDER_QUAD9 = "quad9"
+        const val DOH_PROVIDER_CLOUDFLARE = "cloudflare"
+        const val DOH_PROVIDER_CLOUDFLARE_SECURITY = "cloudflare_security"
+        const val DOH_PROVIDER_ADGUARD = "adguard"
+        const val DOH_PROVIDER_CUSTOM = "custom"
+        const val DOH_URL_QUAD9 = "https://dns.quad9.net/dns-query"
+        const val DOH_URL_CLOUDFLARE = "https://cloudflare-dns.com/dns-query"
+        const val DOH_URL_CLOUDFLARE_SECURITY = "https://security.cloudflare-dns.com/dns-query"
+        const val DOH_URL_ADGUARD = "https://dns.adguard-dns.com/dns-query"
+        private val DOH_DOMAIN_SPLIT_REGEX = Regex("[\\s,;]+")
+        private val DOH_DOMAIN_VALID_REGEX =
+            Regex("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*$")
+
+        fun normalizeCustomDohUri(raw: String?): String? {
+            val trimmed = raw?.trim().orEmpty()
+            if (trimmed.isEmpty()) return null
+            if (trimmed.any { it.isWhitespace() || it.isISOControl() }) return null
+            val parsed = runCatching { URI(trimmed) }.getOrNull() ?: return null
+            val scheme = parsed.scheme ?: return null
+            if (!scheme.equals("https", ignoreCase = true)) return null
+            if (parsed.host.isNullOrBlank()) return null
+            return if (scheme == "https") {
+                trimmed
+            } else {
+                "https" + trimmed.substring(scheme.length)
+            }
+        }
+
+        fun resolveDohUri(provider: String, customUri: String?): String = when (provider) {
+            DOH_PROVIDER_CLOUDFLARE -> DOH_URL_CLOUDFLARE
+            DOH_PROVIDER_CLOUDFLARE_SECURITY -> DOH_URL_CLOUDFLARE_SECURITY
+            DOH_PROVIDER_ADGUARD -> DOH_URL_ADGUARD
+            DOH_PROVIDER_CUSTOM -> normalizeCustomDohUri(customUri).orEmpty()
+            else -> DOH_URL_QUAD9
+        }
+
+        fun parseDohExcludedDomains(raw: String?): List<String> {
+            if (raw.isNullOrBlank()) return emptyList()
+            val result = LinkedHashSet<String>()
+            for (token in raw.split(DOH_DOMAIN_SPLIT_REGEX)) {
+                val cleaned = token.trim().trim('.').lowercase(Locale.ROOT)
+                if (cleaned.isNotEmpty() && DOH_DOMAIN_VALID_REGEX.matches(cleaned)) {
+                    result.add(cleaned)
+                }
+            }
+            return result.toList()
+        }
+
+        fun formatDohExcludedDomains(domains: List<String>): String =
+            domains.joinToString(", ")
         const val CLEAR_CAT_OPEN_TABS = "open_tabs"
         const val CLEAR_CAT_HISTORY = "browsing_history"
         const val CLEAR_CAT_COOKIES = "cookies"

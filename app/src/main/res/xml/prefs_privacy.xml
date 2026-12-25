@@ -64,6 +64,42 @@
 
     <PreferenceCategory
         app:iconSpaceReserved="false"
+        app:title="@string/settings_group_dns_over_https">
+
+        <ListPreference
+            app:defaultValue="off"
+            app:entries="@array/pref_doh_mode_entries"
+            app:entryValues="@array/pref_doh_mode_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_doh_mode"
+            app:title="@string/pref_doh_mode_title" />
+
+        <ListPreference
+            app:defaultValue="quad9"
+            app:entries="@array/pref_doh_provider_entries"
+            app:entryValues="@array/pref_doh_provider_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_doh_provider"
+            app:title="@string/pref_doh_provider_title" />
+
+        <EditTextPreference
+            app:defaultValue=""
+            app:dialogTitle="@string/pref_doh_custom_uri_dialog_title"
+            app:iconSpaceReserved="false"
+            app:key="pref_doh_custom_uri"
+            app:title="@string/pref_doh_custom_uri_title" />
+
+        <EditTextPreference
+            app:defaultValue=""
+            app:dialogTitle="@string/pref_doh_excluded_domains_dialog_title"
+            app:iconSpaceReserved="false"
+            app:key="pref_doh_excluded_domains"
+            app:title="@string/pref_doh_excluded_domains_title" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
         app:title="@string/settings_group_browsing_data">
 
         <Preference

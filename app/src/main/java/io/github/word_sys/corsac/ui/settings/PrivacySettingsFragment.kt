@@ -3,7 +3,10 @@ package io.github.word_sys.corsac.ui.settings
 
 import android.content.Context
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
+import android.widget.Toast
+import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
@@ -75,6 +78,8 @@ class PrivacySettingsFragment :
                 true
             }
 
+        bindDohPreferences(runtimeManager)
+
         findPreference<Preference>(KEY_CLEAR_BROWSING_DATA)
             ?.setOnPreferenceClickListener {
                 if (!parentFragmentManager.isStateSaved &&
@@ -108,6 +113,173 @@ class PrivacySettingsFragment :
                 )
                 true
             }
+        }
+    }
+
+    private fun bindDohPreferences(runtimeManager: GeckoRuntimeManager?) {
+        val prefs = CorsacPreferences(requireContext())
+        val modePref = findPreference<ListPreference>(CorsacPreferences.KEY_DOH_MODE)
+        val providerPref = findPreference<ListPreference>(CorsacPreferences.KEY_DOH_PROVIDER)
+        val customUriPref = findPreference<EditTextPreference>(CorsacPreferences.KEY_DOH_CUSTOM_URI)
+        val excludedPref = findPreference<EditTextPreference>(CorsacPreferences.KEY_DOH_EXCLUDED_DOMAINS)
+
+        customUriPref?.apply {
+            text = prefs.dohCustomUri
+            setOnBindEditTextListener { editText ->
+                editText.isSingleLine = true
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+                editText.hint = getString(R.string.pref_doh_custom_uri_hint)
+                editText.setSelection(editText.text?.length ?: 0)
+            }
+        }
+
+        excludedPref?.apply {
+            text = prefs.dohExcludedDomainsRaw
+            setOnBindEditTextListener { editText ->
+                editText.isSingleLine = true
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                editText.hint = getString(R.string.pref_doh_excluded_domains_hint)
+                editText.setSelection(editText.text?.length ?: 0)
+            }
+        }
+
+        fun applyDohToRuntime(
+            mode: String,
+            provider: String,
+            customUri: String,
+            excludedDomains: List<String>? = null,
+        ) {
+            if (runtimeManager != null && runtimeManager.isInitialized) {
+                val (trrMode, trrUri) = GeckoRuntimeManager.resolveEffectiveDohConfig(
+                    mode = mode,
+                    provider = provider,
+                    customUri = customUri,
+                )
+                runtimeManager.updateSettings(
+                    trrMode = trrMode,
+                    trrUri = trrUri,
+                    trrExcludedDomains = excludedDomains,
+                )
+            }
+        }
+
+        fun refreshState(
+            mode: String,
+            provider: String,
+            customUri: String,
+            excludedRaw: String,
+        ) {
+            val dohActive = mode == CorsacPreferences.DOH_MODE_FIRST ||
+                mode == CorsacPreferences.DOH_MODE_ONLY
+            providerPref?.isEnabled = dohActive
+            excludedPref?.isEnabled = dohActive
+            customUriPref?.isVisible = (provider == CorsacPreferences.DOH_PROVIDER_CUSTOM)
+            customUriPref?.isEnabled = dohActive
+
+            val modeLabel = lookupEntryLabel(modePref, mode)
+            modePref?.summary = when {
+                mode == CorsacPreferences.DOH_MODE_ONLY ->
+                    getString(R.string.pref_doh_mode_strict_warning, modeLabel)
+                dohActive && provider == CorsacPreferences.DOH_PROVIDER_CUSTOM && customUri.isEmpty() ->
+                    getString(R.string.pref_doh_mode_custom_missing_hint, modeLabel)
+                else -> modeLabel
+            }
+
+            val providerLabel = lookupEntryLabel(providerPref, provider)
+            val resolvedUri = CorsacPreferences.resolveDohUri(provider, customUri)
+            providerPref?.summary = if (resolvedUri.isNotEmpty()) {
+                "$providerLabel ($resolvedUri)"
+            } else {
+                "$providerLabel (${getString(R.string.pref_doh_provider_custom_unset)})"
+            }
+
+            customUriPref?.summary = customUri.ifEmpty {
+                getString(R.string.pref_doh_provider_custom_unset)
+            }
+
+            val formattedExcluded = CorsacPreferences.formatDohExcludedDomains(
+                CorsacPreferences.parseDohExcludedDomains(excludedRaw),
+            )
+            excludedPref?.summary = formattedExcluded.ifEmpty {
+                getString(R.string.pref_doh_excluded_domains_none)
+            }
+        }
+
+        refreshState(
+            mode = prefs.dohMode,
+            provider = prefs.dohProvider,
+            customUri = prefs.dohCustomUri,
+            excludedRaw = prefs.dohExcludedDomainsRaw,
+        )
+
+        modePref?.setOnPreferenceChangeListener { _, newValue ->
+            val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
+            val provider = providerPref?.value ?: prefs.dohProvider
+            val customUri = customUriPref?.text.orEmpty()
+            refreshState(mode, provider, customUri, excludedPref?.text.orEmpty())
+            applyDohToRuntime(mode, provider, customUri)
+            true
+        }
+
+        providerPref?.setOnPreferenceChangeListener { _, newValue ->
+            val provider = newValue as? String ?: return@setOnPreferenceChangeListener false
+            val mode = modePref?.value ?: prefs.dohMode
+            val customUri = customUriPref?.text.orEmpty()
+            refreshState(mode, provider, customUri, excludedPref?.text.orEmpty())
+            applyDohToRuntime(mode, provider, customUri)
+            true
+        }
+
+        customUriPref?.setOnPreferenceChangeListener { pref, newValue ->
+            val raw = (newValue as? String).orEmpty()
+            val normalized = if (raw.isBlank()) {
+                ""
+            } else {
+                CorsacPreferences.normalizeCustomDohUri(raw) ?: run {
+                    Toast.makeText(
+                        requireContext(),
+                        R.string.pref_doh_custom_uri_invalid,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@setOnPreferenceChangeListener false
+                }
+            }
+            val mode = modePref?.value ?: prefs.dohMode
+            val provider = providerPref?.value ?: prefs.dohProvider
+            refreshState(mode, provider, normalized, excludedPref?.text.orEmpty())
+            applyDohToRuntime(mode, provider, normalized)
+            if (normalized != raw) {
+                (pref as EditTextPreference).text = normalized
+                false
+            } else {
+                true
+            }
+        }
+
+        excludedPref?.setOnPreferenceChangeListener { pref, newValue ->
+            val raw = (newValue as? String).orEmpty()
+            val parsed = CorsacPreferences.parseDohExcludedDomains(raw)
+            val formatted = CorsacPreferences.formatDohExcludedDomains(parsed)
+            val mode = modePref?.value ?: prefs.dohMode
+            val provider = providerPref?.value ?: prefs.dohProvider
+            refreshState(mode, provider, customUriPref?.text.orEmpty(), formatted)
+            applyDohToRuntime(mode, provider, customUriPref?.text.orEmpty(), parsed)
+            if (formatted != raw) {
+                (pref as EditTextPreference).text = formatted
+                false
+            } else {
+                true
+            }
+        }
+    }
+
+    private fun lookupEntryLabel(pref: ListPreference?, value: String): String {
+        if (pref == null) return value
+        val index = pref.findIndexOfValue(value)
+        return if (index >= 0 && index < pref.entries.size) {
+            pref.entries[index].toString()
+        } else {
+            value
         }
     }
 

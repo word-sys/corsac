@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.ui.settings
 
 import android.content.Context
 import androidx.appcompat.widget.Toolbar
+import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
 import androidx.preference.Preference
@@ -78,7 +79,158 @@ class PrivacySettingsFragmentTest {
         assertEquals(CorsacPreferences.DEFAULT_CLEAR_ON_QUIT_CATEGORIES, clearCats?.values)
         assertTrue(clearCats?.summary.toString().contains("Browsing history"))
 
+        val dohMode = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_DOH_MODE)
+        val dohProvider = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_DOH_PROVIDER)
+        val dohCustomUri = fragment.findPreference<EditTextPreference>(CorsacPreferences.KEY_DOH_CUSTOM_URI)
+        val dohExcluded = fragment.findPreference<EditTextPreference>(CorsacPreferences.KEY_DOH_EXCLUDED_DOMAINS)
+
+        assertEquals(CorsacPreferences.DOH_MODE_OFF, dohMode?.value)
+        assertEquals(CorsacPreferences.DOH_PROVIDER_QUAD9, dohProvider?.value)
+        assertFalse(dohProvider!!.isEnabled)
+        assertFalse(dohExcluded!!.isEnabled)
+        assertFalse(dohCustomUri!!.isVisible)
+        assertFalse(dohCustomUri.isEnabled)
+        assertTrue(dohProvider.summary.toString().contains(CorsacPreferences.DOH_URL_QUAD9))
+
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun dohPreferenceUiTransitionsEnableControlsWarnOnStrictAndRevealCustomUri() {
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get()
+        val main = activity.supportFragmentManager
+            .findFragmentById(R.id.settings_container) as MainSettingsFragment
+
+        main.findPreference<Preference>(MainSettingsFragment.KEY_PRIVACY)!!.performClick()
+        activity.supportFragmentManager.executePendingTransactions()
+
+        val fragment = activity.supportFragmentManager
+            .findFragmentById(R.id.settings_container) as PrivacySettingsFragment
+        val dohMode = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_DOH_MODE)!!
+        val dohProvider = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_DOH_PROVIDER)!!
+        val dohCustomUri = fragment.findPreference<EditTextPreference>(CorsacPreferences.KEY_DOH_CUSTOM_URI)!!
+        val dohExcluded = fragment.findPreference<EditTextPreference>(CorsacPreferences.KEY_DOH_EXCLUDED_DOMAINS)!!
+
+        assertTrue(dohMode.callChangeListener(CorsacPreferences.DOH_MODE_ONLY))
+        dohMode.value = CorsacPreferences.DOH_MODE_ONLY
+        assertTrue(dohProvider.isEnabled)
+        assertTrue(dohExcluded.isEnabled)
+        assertFalse(dohCustomUri.isVisible)
+        assertTrue(dohMode.summary.toString().contains("Captive portals"))
+
+        assertTrue(dohProvider.callChangeListener(CorsacPreferences.DOH_PROVIDER_CUSTOM))
+        dohProvider.value = CorsacPreferences.DOH_PROVIDER_CUSTOM
+        assertTrue(dohCustomUri.isVisible)
+        assertTrue(dohCustomUri.isEnabled)
+        assertTrue(dohProvider.summary.toString().contains("Not configured"))
+
+        assertFalse(dohCustomUri.callChangeListener("http://insecure.example/dns-query"))
+        assertTrue(dohCustomUri.text.isNullOrEmpty())
+
+        assertTrue(dohCustomUri.callChangeListener("https://dns.example.org/dns-query"))
+        dohCustomUri.text = "https://dns.example.org/dns-query"
+        assertEquals("https://dns.example.org/dns-query", dohCustomUri.summary.toString())
+
+        assertFalse(dohExcluded.callChangeListener(" .LOCAL, lan;  local "))
+        assertEquals("local, lan", dohExcluded.text)
+        assertEquals("local, lan", dohExcluded.summary.toString())
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun dohMappingsValidationAndFallbacksWorkCorrectly() {
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_OFF, GeckoRuntimeManager.mapDohMode(CorsacPreferences.DOH_MODE_OFF))
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_FIRST, GeckoRuntimeManager.mapDohMode(CorsacPreferences.DOH_MODE_FIRST))
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_ONLY, GeckoRuntimeManager.mapDohMode(CorsacPreferences.DOH_MODE_ONLY))
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_DISABLED, GeckoRuntimeManager.mapDohMode(CorsacPreferences.DOH_MODE_DISABLED))
+        assertEquals(GeckoRuntimeSettings.TRR_MODE_OFF, GeckoRuntimeManager.mapDohMode("unknown"))
+
+        assertEquals(
+            GeckoRuntimeSettings.TRR_MODE_FIRST to CorsacPreferences.DOH_URL_QUAD9,
+            GeckoRuntimeManager.resolveEffectiveDohConfig(
+                CorsacPreferences.DOH_MODE_FIRST,
+                CorsacPreferences.DOH_PROVIDER_QUAD9,
+                "",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeSettings.TRR_MODE_ONLY to CorsacPreferences.DOH_URL_CLOUDFLARE,
+            GeckoRuntimeManager.resolveEffectiveDohConfig(
+                CorsacPreferences.DOH_MODE_ONLY,
+                CorsacPreferences.DOH_PROVIDER_CLOUDFLARE,
+                "",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeSettings.TRR_MODE_FIRST to CorsacPreferences.DOH_URL_CLOUDFLARE_SECURITY,
+            GeckoRuntimeManager.resolveEffectiveDohConfig(
+                CorsacPreferences.DOH_MODE_FIRST,
+                CorsacPreferences.DOH_PROVIDER_CLOUDFLARE_SECURITY,
+                "",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeSettings.TRR_MODE_FIRST to CorsacPreferences.DOH_URL_ADGUARD,
+            GeckoRuntimeManager.resolveEffectiveDohConfig(
+                CorsacPreferences.DOH_MODE_FIRST,
+                CorsacPreferences.DOH_PROVIDER_ADGUARD,
+                "",
+            ),
+        )
+        // Custom provider with missing/invalid URI must never enable TRR_MODE_FIRST/ONLY with empty URI.
+        assertEquals(
+            GeckoRuntimeSettings.TRR_MODE_OFF to "",
+            GeckoRuntimeManager.resolveEffectiveDohConfig(
+                CorsacPreferences.DOH_MODE_ONLY,
+                CorsacPreferences.DOH_PROVIDER_CUSTOM,
+                "",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeSettings.TRR_MODE_OFF to "",
+            GeckoRuntimeManager.resolveEffectiveDohConfig(
+                CorsacPreferences.DOH_MODE_FIRST,
+                CorsacPreferences.DOH_PROVIDER_CUSTOM,
+                "http://example.com/dns-query",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeSettings.TRR_MODE_ONLY to "https://custom.example/dns-query",
+            GeckoRuntimeManager.resolveEffectiveDohConfig(
+                CorsacPreferences.DOH_MODE_ONLY,
+                CorsacPreferences.DOH_PROVIDER_CUSTOM,
+                "HTTPS://custom.example/dns-query",
+            ),
+        )
+
+        assertEquals(
+            "https://dns.nextdns.io/abc123",
+            CorsacPreferences.normalizeCustomDohUri("  https://dns.nextdns.io/abc123  "),
+        )
+        assertEquals(null, CorsacPreferences.normalizeCustomDohUri(""))
+        assertEquals(null, CorsacPreferences.normalizeCustomDohUri("http://dns.example/dns-query"))
+        assertEquals(null, CorsacPreferences.normalizeCustomDohUri("https://"))
+        assertEquals(null, CorsacPreferences.normalizeCustomDohUri("https://bad host/dns-query"))
+        assertEquals(null, CorsacPreferences.normalizeCustomDohUri("not-a-url"))
+
+        assertEquals(
+            listOf("local", "lan", "home.arpa", "intranet.corp"),
+            CorsacPreferences.parseDohExcludedDomains(
+                " .Local, lan; home.arpa  INTRANET.CORP, lan, bad_domain, https://nope ",
+            ),
+        )
+        assertEquals(emptyList<String>(), CorsacPreferences.parseDohExcludedDomains("   ,,,  "))
+
+        controllerCleanupCheck()
+    }
+
+    private fun controllerCleanupCheck() {
+        // Ensure Mullvad DoH is never shipped as a preset option.
+        assertFalse(CorsacPreferences.resolveDohUri("mullvad", "").contains("mullvad", ignoreCase = true))
+        val providerEntries = context.resources.getStringArray(R.array.pref_doh_provider_entries)
+        assertFalse(providerEntries.any { it.contains("mullvad", ignoreCase = true) })
     }
 
     @Test

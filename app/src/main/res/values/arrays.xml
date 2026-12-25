@@ -56,6 +56,34 @@
         <item>always</item>
     </string-array>
 
+    <string-array name="pref_doh_mode_entries">
+        <item>Off (System DNS)</item>
+        <item>Increased — DoH first (fallback to system DNS)</item>
+        <item>Max — Strict DoH only (no fallback)</item>
+        <item>Disabled</item>
+    </string-array>
+    <string-array name="pref_doh_mode_values">
+        <item>off</item>
+        <item>first</item>
+        <item>only</item>
+        <item>disabled</item>
+    </string-array>
+
+    <string-array name="pref_doh_provider_entries">
+        <item>Quad9 (malware filtering)</item>
+        <item>Cloudflare (unfiltered)</item>
+        <item>Cloudflare Security (malware filtering)</item>
+        <item>AdGuard DNS</item>
+        <item>Custom (HTTPS URL)</item>
+    </string-array>
+    <string-array name="pref_doh_provider_values">
+        <item>quad9</item>
+        <item>cloudflare</item>
+        <item>cloudflare_security</item>
+        <item>adguard</item>
+        <item>custom</item>
+    </string-array>
+
     <string-array name="pref_clear_on_quit_entries">
         <item>Open tabs</item>
         <item>Browsing history</item>

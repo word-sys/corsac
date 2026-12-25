@@ -21,6 +21,9 @@ class GeckoRuntimeManager(context: Context) {
         val cookieBehavior: Int? = null,
         val cookieBehaviorPrivateMode: Int? = null,
         val allowInsecureConnections: Int? = null,
+        val trrMode: Int? = null,
+        val trrUri: String? = null,
+        val trrExcludedDomains: List<String>? = null,
         val globalPrivacyControl: Boolean? = null,
         val automaticFontSizeAdjustment: Boolean? = null,
         val fontSizeFactor: Float? = null,
@@ -75,6 +78,9 @@ class GeckoRuntimeManager(context: Context) {
                 cookieBehavior = update.cookieBehavior,
                 cookieBehaviorPrivateMode = update.cookieBehaviorPrivateMode,
                 allowInsecureConnections = update.allowInsecureConnections,
+                trrMode = update.trrMode,
+                trrUri = update.trrUri,
+                trrExcludedDomains = update.trrExcludedDomains,
                 globalPrivacyControl = update.globalPrivacyControl,
                 automaticFontSizeAdjustment = update.automaticFontSizeAdjustment,
                 fontSizeFactor = update.fontSizeFactor,
@@ -98,6 +104,7 @@ class GeckoRuntimeManager(context: Context) {
                 .enhancedTrackingProtectionLevel(etpLevel)
                 .build()
 
+            val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
             val configFile = ensureRuntimeConfigFile(appContext.filesDir, prefs.sendDoNotTrackEnabled)
             val builder = GeckoRuntimeSettings.Builder()
                 .configFilePath(configFile.absolutePath)
@@ -106,16 +113,24 @@ class GeckoRuntimeManager(context: Context) {
                 .extensionsWebAPIEnabled(true)
                 .contentBlocking(defaultBlockingSettings)
                 .allowInsecureConnections(mapHttpsOnlyMode(prefs.httpsOnlyMode))
+                .trustedRecursiveResolverMode(trrMode)
                 .globalPrivacyControlEnabled(prefs.globalPrivacyControlEnabled)
                 .preferredColorScheme(ThemeController.resolveGeckoColorScheme(appContext))
                 .automaticFontSizeAdjustment(prefs.automaticFontSizing)
                 .consoleOutput(BuildConfig.DEBUG)
                 .remoteDebuggingEnabled(prefs.remoteDebuggingEnabled)
                 .aboutConfigEnabled(true)
+            if (trrUri.isNotEmpty()) {
+                builder.trustedRecursiveResolverUri(trrUri)
+            }
             if (!prefs.automaticFontSizing) {
                 builder.fontSizeFactor(prefs.fontSizeFactor)
             }
             val settings = builder.build()
+            val excludedDomains = prefs.dohExcludedDomains
+            if (excludedDomains.isNotEmpty()) {
+                settings.setTrustedRecursiveResolverExcludedDomains(excludedDomains)
+            }
 
             GeckoRuntime.create(appContext, settings).also {
                 runtimeInstance = it
@@ -136,6 +151,9 @@ class GeckoRuntimeManager(context: Context) {
         cookieBehavior: Int? = null,
         cookieBehaviorPrivateMode: Int? = null,
         allowInsecureConnections: Int? = null,
+        trrMode: Int? = null,
+        trrUri: String? = null,
+        trrExcludedDomains: List<String>? = null,
         globalPrivacyControl: Boolean? = null,
         automaticFontSizeAdjustment: Boolean? = null,
         fontSizeFactor: Float? = null,
@@ -146,6 +164,10 @@ class GeckoRuntimeManager(context: Context) {
         aboutConfigEnabled?.let { settings.setAboutConfigEnabled(it) }
         preferredColorScheme?.let { settings.setPreferredColorScheme(it) }
         allowInsecureConnections?.let { settings.setAllowInsecureConnections(it) }
+        // Commit URI before mode so Gecko never enters TRR_MODE_ONLY with an empty or stale URI.
+        trrUri?.let { settings.setTrustedRecursiveResolverUri(it) }
+        trrMode?.let { settings.setTrustedRecursiveResolverMode(it) }
+        trrExcludedDomains?.let { settings.setTrustedRecursiveResolverExcludedDomains(it) }
         globalPrivacyControl?.let { settings.setGlobalPrivacyControl(it) }
         automaticFontSizeAdjustment?.let { settings.setAutomaticFontSizeAdjustment(it) }
         fontSizeFactor?.let { factor ->
@@ -166,12 +188,16 @@ class GeckoRuntimeManager(context: Context) {
         if (!isInitialized) return
         val (etpLevel, antiTracking) = mapTrackingProtection(prefs.trackingProtectionLevel)
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
+        val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
         updateSettings(
             contentBlockingAntiTracking = antiTracking,
             etpLevel = etpLevel,
             cookieBehavior = cookieBehavior,
             cookieBehaviorPrivateMode = cookieBehavior,
             allowInsecureConnections = mapHttpsOnlyMode(prefs.httpsOnlyMode),
+            trrMode = trrMode,
+            trrUri = trrUri,
+            trrExcludedDomains = prefs.dohExcludedDomains,
             globalPrivacyControl = prefs.globalPrivacyControlEnabled,
         )
     }
@@ -256,6 +282,38 @@ class GeckoRuntimeManager(context: Context) {
             else -> GeckoRuntimeSettings.ALLOW_ALL
         }
 
+        fun mapDohMode(mode: String): Int = when (mode) {
+            CorsacPreferences.DOH_MODE_FIRST -> GeckoRuntimeSettings.TRR_MODE_FIRST
+            CorsacPreferences.DOH_MODE_ONLY -> GeckoRuntimeSettings.TRR_MODE_ONLY
+            CorsacPreferences.DOH_MODE_DISABLED -> GeckoRuntimeSettings.TRR_MODE_DISABLED
+            else -> GeckoRuntimeSettings.TRR_MODE_OFF
+        }
+
+        fun resolveEffectiveDohConfig(
+            mode: String,
+            provider: String,
+            customUri: String?,
+        ): Pair<Int, String> {
+            val uri = CorsacPreferences.resolveDohUri(provider, customUri)
+            val mappedMode = mapDohMode(mode)
+            return if (
+                (mappedMode == GeckoRuntimeSettings.TRR_MODE_FIRST ||
+                    mappedMode == GeckoRuntimeSettings.TRR_MODE_ONLY) &&
+                uri.isEmpty()
+            ) {
+                GeckoRuntimeSettings.TRR_MODE_OFF to ""
+            } else {
+                mappedMode to uri
+            }
+        }
+
+        fun resolveEffectiveDohConfig(prefs: CorsacPreferences): Pair<Int, String> =
+            resolveEffectiveDohConfig(
+                mode = prefs.dohMode,
+                provider = prefs.dohProvider,
+                customUri = prefs.dohCustomUri,
+            )
+
         fun computeRuntimeUpdate(
             key: String,
             prefs: CorsacPreferences,
@@ -277,6 +335,16 @@ class GeckoRuntimeManager(context: Context) {
             }
             CorsacPreferences.KEY_HTTPS_ONLY_MODE -> RuntimeSettingUpdate(
                 allowInsecureConnections = mapHttpsOnlyMode(prefs.httpsOnlyMode),
+            )
+            CorsacPreferences.KEY_DOH_MODE,
+            CorsacPreferences.KEY_DOH_PROVIDER,
+            CorsacPreferences.KEY_DOH_CUSTOM_URI,
+            -> {
+                val (mode, uri) = resolveEffectiveDohConfig(prefs)
+                RuntimeSettingUpdate(trrMode = mode, trrUri = uri)
+            }
+            CorsacPreferences.KEY_DOH_EXCLUDED_DOMAINS -> RuntimeSettingUpdate(
+                trrExcludedDomains = prefs.dohExcludedDomains,
             )
             CorsacPreferences.KEY_GLOBAL_PRIVACY_CONTROL -> RuntimeSettingUpdate(
                 globalPrivacyControl = prefs.globalPrivacyControlEnabled,
