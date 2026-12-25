@@ -235,3 +235,31 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - `2–3` active user extensions → **`4`**
   - `4+` active user extensions → **`3`** (floor `2`)
 - Wired live in `CorsacApplication` via `extensionManager.addListener { ... }` calling `sessionPool.updateMaxWarmSessions(...)` using enabled non-built-in extension count (`!it.isBuiltIn && it.metaData.enabled`). No eager `GeckoRuntime` spawn is introduced on `about:home`.
+
+## Step 170 — Background Idle CPU & Tab Suspension Audit
+
+- **Date (UTC):** `2026-12-25`
+- **Reference Device:** Samsung Galaxy Note 4 (`SM-N910C`, Exynos 5433 8-core, Android `6.0.1` / API `23`, `armeabi-v7a`, serial `4100fe9fe4b813f3`)
+- **APK Under Test:** `app/build/outputs/apk/releaseDebuggable/app-releaseDebuggable.apk`
+- **Test Workload:** Local HTML page running a continuous `requestAnimationFrame` rotating 2D canvas + `50 ms` `setInterval` math loop (temporary file removed afterward).
+
+### Code Hardening (`onStop()` Suspension)
+
+- `AwesomeScreenController.kt`: added `cancelPendingWork()` canceling `queryJob`, `panelLoadJob`, and `liveSources?.searchSuggestionClient?.cancel()`.
+- `TabManager.kt`: added `deactivateWarmSessions()` calling `setActive(false)` on every warm `CorsacSession` in `sessionPool`.
+- `BrowserActivity.kt`: updated `onStop()` to cancel `overflowMenuJob`, call `awesomeScreenController.cancelPendingWork()`, call `searchSuggestionClient.cancel()`, and call `tabManager.deactivateWarmSessions()` alongside `activeSession?.setActive(false)` and animation cancellation.
+- `TabStoreTest.kt`: added `deactivateWarmSessionsSetsAllOpenWarmSessionsInactive` unit test.
+
+### Foreground vs. Background Idle CPU Measurements
+
+| Process | Foreground (`5s` `/proc/stat`) | BG +30s (`10s` `/proc/stat`) | BG Settled (`10s` `/proc/stat`) | BG `top -n 1` | BG `dumpsys cpuinfo` |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `io.github.word_sys.corsac` (`8988`) | `+305` ticks (`61.0%`) | `+182` ticks | **`+2` ticks (`0.20%`)** | `0%` | `0% user + 0% kernel` |
+| `:gpu` (`9088`) | `+322` ticks (`64.4%`) | **`+0` ticks (`0.00%`)** | **`+0` ticks (`0.00%`)** | `0%` | `0% user + 0% kernel` |
+| `:tab_30` (`9184`, animation tab) | `+441` ticks (`88.2%`) | `+4` ticks (`0.40%`) | `+17` ticks (`1.70%`) | `0%` | `0% user + 0% kernel` |
+| `:tab_31` (`9247`, extension/bg proc) | `+99` ticks (`19.8%`) | `+955` ticks *(one-time startup burst)* | **`+0` ticks (`0.00%`)** | `0%` | `0% user + 0% kernel` |
+| **Total (single-core equiv.)** | **`233.40%`** (`1,167 / 5s`) | `114.10%` *(transient)* | **`1.90%`** (`19 / 10s`, `~0.24%` of 8 cores) | **`0%`** | **`+0%`** |
+
+### Result
+
+`Background Idle CPU: PASS` (`0%` in `top -n 1` and `dumpsys cpuinfo`, `1.90%` single-core-equivalent / `~0.24%` total CPU via `/proc/<pid>/stat` once the initial child extension burst settled).

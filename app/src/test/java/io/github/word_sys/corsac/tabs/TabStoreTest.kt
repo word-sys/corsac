@@ -298,4 +298,20 @@ class TabStoreTest {
         )
         return harness
     }
+
+    @Test
+    fun deactivateWarmSessionsSetsAllOpenWarmSessionsInactive() {
+        val harness = createManagerHarness()
+        val t1 = harness.store.add(TabModel(id = "t1", url = "https://one.example/"), select = false)
+        val t2 = harness.store.add(TabModel(id = "t2", url = "https://two.example/"), select = true)
+        val s1 = harness.pool.acquire(t1, runtime = null, activeTabId = t2.id) as FakeCorsacSession
+        val s2 = harness.pool.acquire(t2, runtime = null, activeTabId = t2.id) as FakeCorsacSession
+        s1.setActive(true)
+        s2.setActive(true)
+
+        harness.manager.deactivateWarmSessions()
+
+        assertEquals(listOf(true, false), s1.activeChanges)
+        assertEquals(listOf(true, false), s2.activeChanges)
+    }
 }

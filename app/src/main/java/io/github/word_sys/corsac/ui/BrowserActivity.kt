@@ -651,13 +651,20 @@ class BrowserActivity :
 
     override fun onStop() {
         isActivityStarted = false
+        overflowMenuJob?.cancel()
+        overflowMenuJob = null
+        awesomeScreenController.cancelPendingWork()
         awesomeScreenController.cancelAnimations()
+        searchSuggestionClient.cancel()
         findInPageController.cancelAnimations()
         CorsacMotion.cancelAndReset(binding.homeView)
         crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         activeSession?.setActive(false)
-        if (!isQuitting && ::tabManager.isInitialized) {
-            tabManager.persistAsync()
+        if (::tabManager.isInitialized) {
+            tabManager.deactivateWarmSessions()
+            if (!isQuitting) {
+                tabManager.persistAsync()
+            }
         }
         super.onStop()
     }

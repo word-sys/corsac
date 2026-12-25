@@ -96,6 +96,12 @@ class TabManager(
 
     fun warmSessions(): List<CorsacSession> = sessionPool.warmSessions()
 
+    fun deactivateWarmSessions() {
+        sessionPool.warmSessions().forEach { session ->
+            session.setActive(false)
+        }
+    }
+
     private val privateStateListener = TabStore.Listener { snapshot ->
         syncPrivateBrowsingState(snapshot)
     }

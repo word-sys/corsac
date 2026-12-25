@@ -429,6 +429,14 @@ class AwesomeScreenController(
         onVisibilityChanged(false)
     }
 
+    fun cancelPendingWork() {
+        queryJob?.cancel()
+        queryJob = null
+        panelLoadJob?.cancel()
+        panelLoadJob = null
+        liveSources?.searchSuggestionClient?.cancel()
+    }
+
     fun cancelAnimations() {
         CorsacMotion.cancelAndReset(binding.awesomeRoot)
         CorsacMotion.cancelAndReset(binding.awesomeBtnClear)
