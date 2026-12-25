@@ -10,6 +10,7 @@ import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import android.provider.Browser
@@ -77,6 +78,7 @@ import io.github.word_sys.corsac.ui.theme.AppThemeMode
 import io.github.word_sys.corsac.ui.theme.ThemeManager
 import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
+import io.github.word_sys.corsac.util.NotificationPermissionHelper
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
@@ -191,6 +193,14 @@ class BrowserActivity :
         } else {
             cancel?.invoke()
             showSnackbar(getString(R.string.file_open_permission_denied))
+        }
+    }
+    private val notificationPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted && ::tabManager.isInitialized) {
+            val privateCount = tabManager.tabStore.snapshot().tabs.count { it.isPrivate }
+            PrivateBrowsingNotification.update(this, privateCount)
         }
     }
     private var onCloseFindInPage: (() -> Boolean)? = null
@@ -1072,6 +1082,9 @@ class BrowserActivity :
         updateToolbarLock()
         binding.browserToolbar.setPrivateMode(tab.isPrivate)
         applySystemBarPrivacyTint(tab.isPrivate)
+        if (tab.isPrivate) {
+            requestNotificationPermissionIfNeeded()
+        }
         binding.browserToolbar.render(
             TabState(tabId = tab.id, url = homeUrl, isPrivate = tab.isPrivate),
         )
@@ -1079,6 +1092,9 @@ class BrowserActivity :
 
     private fun switchToTab(tab: TabModel) {
         pendingInitialWebTabId = null
+        if (tab.isPrivate) {
+            requestNotificationPermissionIfNeeded()
+        }
         if (::findInPageController.isInitialized && tab.id != activeTabId) {
             findInPageController.dismiss(animate = false)
         }
@@ -1665,7 +1681,17 @@ class BrowserActivity :
         storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
     }
 
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            NotificationPermissionHelper.shouldRequest(this)
+        ) {
+            NotificationPermissionHelper.markRequested(this)
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     private fun presentDownloadOutcome(outcome: CorsacDownloadManager.DownloadOutcome) {
+        requestNotificationPermissionIfNeeded()
         val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
         when (outcome) {
             is CorsacDownloadManager.DownloadOutcome.Completed -> {

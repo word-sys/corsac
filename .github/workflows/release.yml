@@ -104,6 +104,8 @@ jobs:
             echo "engine_tag=$engine_tag"
             echo "engine_sha=$engine_sha"
             echo "aar_name=${GECKOVIEW_AAR_NAME:-geckoview-corsac-armv7.aar}"
+            echo "engine_sha_arm64=${GECKOVIEW_AAR_SHA256_ARM64:-UNPINNED}"
+            echo "aar_name_arm64=${GECKOVIEW_AAR_NAME_ARM64:-geckoview-corsac-arm64.aar}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Download and verify pinned prebuilt GeckoView AAR
@@ -113,6 +115,8 @@ jobs:
           ENGINE_TAG: ${{ steps.preflight.outputs.engine_tag }}
           ENGINE_SHA: ${{ steps.preflight.outputs.engine_sha }}
           AAR_NAME: ${{ steps.preflight.outputs.aar_name }}
+          ENGINE_SHA_ARM64: ${{ steps.preflight.outputs.engine_sha_arm64 }}
+          AAR_NAME_ARM64: ${{ steps.preflight.outputs.aar_name_arm64 }}
         run: |
           set -euo pipefail
           mkdir -p app/libs
@@ -124,6 +128,17 @@ jobs:
             exit 1
           fi
           echo "Verified prebuilt AAR: app/libs/$AAR_NAME ($actual_sha)"
+
+          if [[ "$ENGINE_SHA_ARM64" != "UNPINNED" ]]; then
+            gh release download "$ENGINE_TAG" --pattern "$AAR_NAME_ARM64" --dir app/libs --clobber
+            actual_sha_arm64="$(sha256sum "app/libs/$AAR_NAME_ARM64" | awk '{print $1}')"
+            if [[ "$actual_sha_arm64" != "$ENGINE_SHA_ARM64" ]]; then
+              echo "::error::SHA-256 mismatch for app/libs/$AAR_NAME_ARM64: expected $ENGINE_SHA_ARM64, got $actual_sha_arm64"
+              rm -f "app/libs/$AAR_NAME_ARM64"
+              exit 1
+            fi
+            echo "Verified prebuilt AAR: app/libs/$AAR_NAME_ARM64 ($actual_sha_arm64)"
+          fi
 
       - name: Configure Android SDK/NDK paths and decode signing keystore
         if: steps.preflight.outputs.skip_release != 'true'
@@ -195,17 +210,16 @@ jobs:
             footer >> "$notes_file"
           fi
 
-          mapfile -t apks < <(find dist -maxdepth 1 -type f -name 'corsac-*-armeabi-v7a-release.apk' | sort)
-          if [[ "${#apks[@]}" -ne 1 ]]; then
-            echo "::error::Expected exactly 1 staged release APK in dist/, found ${#apks[@]}."
+          mapfile -t apks < <(find dist -maxdepth 1 -type f \( -name 'corsac-*-armeabi-v7a-release.apk' -o -name 'corsac-*-arm64-v8a-release.apk' \) | sort)
+          if [[ "${#apks[@]}" -lt 1 ]]; then
+            echo "::error::Expected at least 1 staged per-ABI release APK in dist/, found ${#apks[@]}."
             exit 1
           fi
-          apk_path="${apks[0]}"
           (cd dist && sha256sum -c SHA256SUMS)
 
           gh_cmd=(
             gh release create "$RELEASE_TAG"
-            "$apk_path"
+            "${apks[@]}"
             dist/SHA256SUMS
             dist/MPL-2.0-SOURCE-OFFER.txt
             --title "Corsac $RELEASE_TAG"

@@ -8,27 +8,48 @@ set -a
 source "$REPO_ROOT/upstream.env"
 set +a
 
-TARGET_ABI="${TARGET_ABI:-armeabi-v7a}"
+explicit_abi=""
+APK_PATH=""
+for arg in "$@"; do
+  case "$arg" in
+    -h|--help)
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] <apk-path>"
+      exit 0
+      ;;
+    --abi=armeabi-v7a|--abi=arm64-v8a)
+      explicit_abi="${arg#--abi=}"
+      ;;
+    -*)
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] <apk-path>" >&2
+      exit 2
+      ;;
+    *)
+      if [[ -n "$APK_PATH" ]]; then
+        echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] <apk-path>" >&2
+        exit 2
+      fi
+      APK_PATH="$arg"
+      ;;
+  esac
+done
+
+if [[ -z "$APK_PATH" ]]; then
+  echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] <apk-path>" >&2
+  exit 2
+fi
+
+if [[ -n "$explicit_abi" ]]; then
+  TARGET_ABI="$explicit_abi"
+elif [[ "$APK_PATH" == *arm64-v8a* ]]; then
+  TARGET_ABI="arm64-v8a"
+else
+  TARGET_ABI="${TARGET_ABI:-armeabi-v7a}"
+fi
+
 ANDROID_MIN_SDK="${ANDROID_MIN_SDK:-23}"
 MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
 ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-$MOZBUILD_STATE_PATH/android-sdk-linux}}"
 
-usage() {
-  echo "Usage: $0 <apk-path>" >&2
-  exit 2
-}
-
-if [[ "$#" -ne 1 ]]; then
-  usage
-fi
-
-case "$1" in
-  -h|--help)
-    usage
-    ;;
-esac
-
-APK_PATH="$1"
 if [[ ! -f "$APK_PATH" ]]; then
   echo "FAIL: APK not found: $APK_PATH" >&2
   exit 1
@@ -81,7 +102,7 @@ tmp_dir="$(mktemp -d)"
 
 failed=0
 
-echo "=== APK Audit: $APK_PATH ==="
+echo "=== APK Audit: $APK_PATH (expected ABI: $TARGET_ABI) ==="
 
 # 1. Manifest metadata & minSdkVersion check (aapt2 dump badging)
 badging="$("$AAPT2_BIN" dump badging "$APK_PATH")"
@@ -100,16 +121,19 @@ if [[ "$min_sdk" != "$ANDROID_MIN_SDK" ]]; then
   failed=1
 fi
 
-# 2. ABI check & extraction of classes*.dex + byte breakdown via python3 zipfile
+# 2. ABI check, ELF64 16 KB alignment check (arm64-v8a), & byte breakdown
 abi_output=""
 if ! abi_output="$(python3 - "$APK_PATH" "$TARGET_ABI" "$tmp_dir" <<'PY'
 import os
 import re
+import struct
 import sys
 import zipfile
 
 apk_path, target_abi, tmp_dir = sys.argv[1], sys.argv[2], sys.argv[3]
 dex_re = re.compile(r"^classes\d*\.dex$")
+PT_LOAD = 1
+MIN_ARM64_PAGE_ALIGN = 16384
 
 buckets = {
     "lib/": [0, 0],
@@ -120,6 +144,7 @@ buckets = {
 }
 abis = set()
 dex_count = 0
+errors = []
 
 with zipfile.ZipFile(apk_path, "r") as zf:
     for info in zf.infolist():
@@ -131,6 +156,23 @@ with zipfile.ZipFile(apk_path, "r") as zf:
             if len(parts) >= 3 and parts[1]:
                 abis.add(parts[1])
             bucket = "lib/"
+            if target_abi == "arm64-v8a" and name.endswith(".so"):
+                data = zf.read(info)
+                if len(data) < 64 or data[:4] != b"\x7fELF" or data[4] != 2:
+                    errors.append(f"Expected ELF64 for {name}")
+                else:
+                    e_phoff = struct.unpack_from("<Q", data, 32)[0]
+                    e_phentsize, e_phnum = struct.unpack_from("<HH", data, 54)
+                    for idx in range(e_phnum):
+                        off = e_phoff + idx * e_phentsize
+                        p_type = struct.unpack_from("<I", data, off)[0]
+                        if p_type == PT_LOAD:
+                            p_align = struct.unpack_from("<Q", data, off + 48)[0]
+                            if p_align < MIN_ARM64_PAGE_ALIGN:
+                                errors.append(
+                                    f"{name}: PT_LOAD[{idx}] p_align={p_align} < {MIN_ARM64_PAGE_ALIGN} (16 KB required)"
+                                )
+                                break
         elif dex_re.match(name):
             bucket = "classes*.dex"
             dex_count += 1
@@ -159,7 +201,6 @@ for label in ("lib/", "classes*.dex", "res/", "assets/", "other"):
     print(f"{label:<14} {comp:>16,} {uncomp:>18,} {comp / mib:>10.2f}")
 print(f"{'TOTAL APK':<14} {total_apk_bytes:>16,} {'-':>18} {total_apk_bytes / mib:>10.2f}")
 
-errors = []
 if not abis:
     errors.append("no native libraries found under lib/")
 else:
@@ -170,6 +211,9 @@ else:
         errors.append(f"required ABI '{target_abi}' missing from lib/")
 if dex_count == 0:
     errors.append("no classes*.dex entries found in APK")
+
+if target_abi == "arm64-v8a" and not any("PT_LOAD" in e or "ELF64" in e for e in errors):
+    print("ELF64_16KB_ALIGNMENT=PASS")
 
 if errors:
     for err in errors:
@@ -216,7 +260,7 @@ else
   hits="$(printf '%s\n' "$pkg_list" | grep -iE 'androidx\.compose|mozilla\.components|org\.mozilla\.fenix|glean|nimbus|com\.google\.android\.gms|com\.google\.firebase' || true)"
   if [[ -n "$hits" ]]; then
     echo "FAIL: forbidden package/class entry found in DEX:" >&2
-    printf '%s\n' "$hits" | head -n 40 >&2
+    printf '%s' "$hits" | head -n 40 >&2
     failed=1
   fi
 fi

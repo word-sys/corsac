@@ -10,22 +10,24 @@ set -a
 source "$REPO_ROOT/upstream.env"
 set +a
 
+upload_abi="${TARGET_ABI:-armeabi-v7a}"
 engine_tag="engine-${ESR_BRANCH}-${ESR_COMMIT:0:12}"
-aar_path="app/libs/${GECKOVIEW_AAR_NAME}"
+aar_path=""
 skip_audit=0
 dry_run=0
 
 usage() {
   cat <<EOF
-Usage: $0 [--tag <engine-tag>] [--aar <path>] [--skip-audit] [--dry-run]
+Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--tag <engine-tag>] [--aar <path>] [--skip-audit] [--dry-run]
 
-Audit and upload the locally compiled prebuilt GeckoView AAR as a dedicated
+Audit and upload a locally compiled prebuilt GeckoView AAR as a dedicated
 GitHub pre-release asset (so CI never compiles GeckoView from scratch), then
-print the exact ENGINE_RELEASE_TAG and GECKOVIEW_AAR_SHA256 pins for upstream.env.
+print the exact ENGINE_RELEASE_TAG and GECKOVIEW_AAR_SHA256* pin for upstream.env.
 
 Options:
+  --abi=ABI           Target ABI: armeabi-v7a or arm64-v8a (default: $upload_abi)
   --tag <engine-tag>  Pre-release tag (default: $engine_tag)
-  --aar <path>        Path to AAR file (default: $aar_path)
+  --aar <path>        Path to AAR file (default: app/libs/<aar-for-abi>)
   --skip-audit        Skip running engine audit scripts before upload
   --dry-run           Print command, size, SHA-256, and upstream.env pin snippet without uploading
   -h, --help          Show this help message
@@ -37,6 +39,10 @@ while [[ "$#" -gt 0 ]]; do
     -h|--help)
       usage
       exit 0
+      ;;
+    --abi=armeabi-v7a|--abi=arm64-v8a)
+      upload_abi="${1#--abi=}"
+      shift
       ;;
     --tag)
       if [[ "$#" -lt 2 || -z "$2" ]]; then
@@ -86,6 +92,20 @@ while [[ "$#" -gt 0 ]]; do
   esac
 done
 
+if [[ -z "$aar_path" ]]; then
+  if [[ "$upload_abi" == "arm64-v8a" ]]; then
+    aar_path="app/libs/${GECKOVIEW_AAR_NAME_ARM64:-geckoview-corsac-arm64.aar}"
+  else
+    aar_path="app/libs/${GECKOVIEW_AAR_NAME}"
+  fi
+fi
+
+if [[ "$upload_abi" == "arm64-v8a" ]]; then
+  sha_env_key="GECKOVIEW_AAR_SHA256_ARM64"
+else
+  sha_env_key="GECKOVIEW_AAR_SHA256"
+fi
+
 if [[ ! -f "$aar_path" ]]; then
   echo "ERROR: GeckoView AAR not found: $aar_path" >&2
   exit 1
@@ -96,20 +116,20 @@ aar_sha="$(sha256sum "$aar_path" | awk '{print $1}')"
 
 if [[ "$skip_audit" -eq 0 ]]; then
   if [[ "$dry_run" -eq 1 ]]; then
-    ./scripts/audit-aar.sh "$aar_path"
+    ./scripts/audit-aar.sh --abi="$upload_abi" "$aar_path"
   else
-    ./scripts/audit-aar.sh "$aar_path"
-    ./scripts/audit-symbols.sh "$aar_path"
+    ./scripts/audit-aar.sh --abi="$upload_abi" "$aar_path"
+    ./scripts/audit-symbols.sh --abi="$upload_abi" "$aar_path"
     ./scripts/audit-dex-api23.sh "$aar_path"
   fi
 fi
 
 release_notes="$(cat <<EOF
-Prebuilt API-23-patched single-ABI (\`${TARGET_ABI}\`) GeckoView engine artifact for Corsac CI release builds.
+Prebuilt API-23-patched GeckoView engine artifacts (\`armeabi-v7a\` / \`arm64-v8a\`) for Corsac CI release builds.
 
 - **Upstream base:** \`${ESR_TAG}\` (\`${ESR_COMMIT}\`)
-- **Artifact:** \`$(basename "$aar_path")\` (\`${aar_size}\` bytes)
-- **SHA-256:** \`${aar_sha}\`
+- **Latest uploaded ABI:** \`${upload_abi}\` — \`$(basename "$aar_path")\` (\`${aar_size}\` bytes)
+- **SHA-256 (\`${upload_abi}\`):** \`${aar_sha}\`
 - **Toolchains:** NDK \`${ANDROID_NDK_VERSION}\`, Rust \`${RUST_VERSION}\`, JDK \`${JDK_MAJOR}\`
 EOF
 )"
@@ -122,7 +142,7 @@ gh_cmd=(
 )
 
 if [[ "$dry_run" -eq 1 ]]; then
-  echo "=== Engine AAR ==="
+  echo "=== Engine AAR ($upload_abi) ==="
   echo "  path:   $aar_path"
   echo "  size:   $aar_size bytes"
   echo "  sha256: $aar_sha"
@@ -133,7 +153,7 @@ if [[ "$dry_run" -eq 1 ]]; then
   echo ""
   echo "=== Pin these values in upstream.env ==="
   echo "ENGINE_RELEASE_TAG=$engine_tag"
-  echo "GECKOVIEW_AAR_SHA256=$aar_sha"
+  echo "${sha_env_key}=$aar_sha"
   echo ""
   echo "upload-engine-aar: dry-run OK (no remote changes made)"
   exit 0
@@ -188,13 +208,13 @@ if [[ -n "$release_id" ]]; then
     -f name="Corsac Engine $engine_tag ($ESR_TAG)" \
     -f body="$release_notes" \
     -F prerelease=true >/dev/null
-  echo "upload-engine-aar: updated pre-release $engine_tag"
+  echo "upload-engine-aar: updated pre-release $engine_tag ($upload_abi)"
 else
   "${gh_cmd[@]}"
-  echo "upload-engine-aar: created pre-release $engine_tag"
+  echo "upload-engine-aar: created pre-release $engine_tag ($upload_abi)"
 fi
 
 echo ""
 echo "=== Pin these values in upstream.env ==="
 echo "ENGINE_RELEASE_TAG=$engine_tag"
-echo "GECKOVIEW_AAR_SHA256=$aar_sha"
+echo "${sha_env_key}=$aar_sha"

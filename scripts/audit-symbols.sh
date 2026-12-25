@@ -8,12 +8,48 @@ set -a
 source "$REPO_ROOT/upstream.env"
 set +a
 
-if [[ "$#" -gt 1 ]]; then
-  echo "Usage: $0 [path-to-aar-or-dir-or-so]" >&2
-  exit 2
+explicit_abi=""
+target_arg=""
+for arg in "$@"; do
+  case "$arg" in
+    --abi=armeabi-v7a|--abi=arm64-v8a)
+      explicit_abi="${arg#--abi=}"
+      ;;
+    -h|--help)
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [path-to-aar-or-dir-or-so]"
+      exit 0
+      ;;
+    -*)
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [path-to-aar-or-dir-or-so]" >&2
+      exit 2
+      ;;
+    *)
+      if [[ -n "$target_arg" ]]; then
+        echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [path-to-aar-or-dir-or-so]" >&2
+        exit 2
+      fi
+      target_arg="$arg"
+      ;;
+  esac
+done
+
+expected_abi="$explicit_abi"
+if [[ -z "$expected_abi" ]]; then
+  if [[ "$target_arg" == *arm64* ]]; then
+    expected_abi="arm64-v8a"
+  else
+    expected_abi="${TARGET_ABI:-armeabi-v7a}"
+  fi
 fi
 
-TARGET="${1:-$REPO_ROOT/app/libs/$GECKOVIEW_AAR_NAME}"
+if [[ -n "$target_arg" ]]; then
+  TARGET="$target_arg"
+elif [[ "$expected_abi" == "arm64-v8a" ]]; then
+  TARGET="$REPO_ROOT/app/libs/${GECKOVIEW_AAR_NAME_ARM64:-geckoview-corsac-arm64.aar}"
+else
+  TARGET="$REPO_ROOT/app/libs/$GECKOVIEW_AAR_NAME"
+fi
+
 if [[ ! -e "$TARGET" ]]; then
   echo "Target not found: $TARGET" >&2
   exit 1
@@ -22,7 +58,11 @@ fi
 export MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
 export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-$MOZBUILD_STATE_PATH/android-ndk-$ANDROID_NDK_VERSION}"
 NDK_PREBUILT="$ANDROID_NDK_ROOT/toolchains/llvm/prebuilt/linux-x86_64"
-API23_LIB_DIR="$NDK_PREBUILT/sysroot/usr/lib/arm-linux-androideabi/23"
+if [[ "$expected_abi" == "arm64-v8a" ]]; then
+  API23_LIB_DIR="$NDK_PREBUILT/sysroot/usr/lib/aarch64-linux-android/23"
+else
+  API23_LIB_DIR="$NDK_PREBUILT/sysroot/usr/lib/arm-linux-androideabi/23"
+fi
 
 if [[ ! -d "$API23_LIB_DIR" ]]; then
   echo "NDK API 23 sysroot lib dir not found: $API23_LIB_DIR" >&2
@@ -46,7 +86,7 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 if [[ -f "$TARGET" ]]; then
   case "$TARGET" in
     *.aar|*.zip)
-      unzip -q -j "$TARGET" 'jni/armeabi-v7a/*.so' -d "$WORK_DIR"
+      unzip -q -j "$TARGET" "jni/${expected_abi}/*.so" -d "$WORK_DIR"
       ;;
     *.so)
       cp "$TARGET" "$WORK_DIR/$(basename "$TARGET")"
@@ -65,7 +105,7 @@ if ! find "$WORK_DIR" -maxdepth 1 -type f -name '*.so' | grep -q .; then
   exit 1
 fi
 
-python3 - "$READELF_BIN" "$API23_LIB_DIR" "$WORK_DIR" <<'PY'
+python3 - "$READELF_BIN" "$API23_LIB_DIR" "$WORK_DIR" "$expected_abi" <<'PY'
 import pathlib
 import re
 import subprocess
@@ -74,6 +114,7 @@ import sys
 readelf_bin = sys.argv[1]
 api23_dir = pathlib.Path(sys.argv[2])
 work_dir = pathlib.Path(sys.argv[3])
+expected_abi = sys.argv[4]
 
 FORBIDDEN_LIBS = {
     "libaaudio.so",
@@ -194,5 +235,5 @@ for name in sorted(target_meta):
 if failed:
     sys.exit(1)
 
-print(f"audit-symbols: PASS ({len(target_sos)} libraries checked)")
+print(f"audit-symbols: PASS ({expected_abi}, {len(target_sos)} libraries checked)")
 PY

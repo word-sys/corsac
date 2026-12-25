@@ -147,38 +147,42 @@ if [[ "$skip_build" -eq 0 ]]; then
   fi
 fi
 
-# Stage 2: Dynamically locate & verify dist/ artifacts.
-apks=()
+# Stage 2: Dynamically locate & verify dist/ per-ABI artifacts.
+declare -a supported_abis=("armeabi-v7a" "arm64-v8a")
+apk_paths=()
+apk_rels=()
 if [[ -d "$DIST_DIR" ]]; then
-  mapfile -t apks < <(find "$DIST_DIR" -maxdepth 1 -type f -name "corsac-*-${TARGET_ABI}-release.apk" | sort)
+  for abi in "${supported_abis[@]}"; do
+    mapfile -t abi_apks < <(find "$DIST_DIR" -maxdepth 1 -type f -name "corsac-*-${abi}-release.apk" | sort)
+    if [[ "${#abi_apks[@]}" -gt 1 ]]; then
+      echo "ERROR: Multiple release APKs found for ABI '${abi}' in dist/; remove stale files first:" >&2
+      printf '  %s\n' "${abi_apks[@]}" >&2
+      exit 1
+    fi
+    if [[ "${#abi_apks[@]}" -eq 1 ]]; then
+      apk_paths+=("${abi_apks[0]}")
+      apk_rels+=("dist/$(basename "${abi_apks[0]}")")
+    fi
+  done
 fi
 
-if [[ "${#apks[@]}" -gt 1 ]]; then
-  echo "ERROR: Multiple release APKs found in dist/; remove stale files first:" >&2
-  printf '  %s\n' "${apks[@]}" >&2
-  exit 1
-fi
-
-apk_path=""
-apk_rel=""
-if [[ "${#apks[@]}" -eq 1 ]]; then
-  apk_path="${apks[0]}"
-  apk_rel="dist/$(basename "$apk_path")"
-elif [[ "$dry_run" -eq 1 && "$skip_build" -eq 0 ]]; then
-  gradle_file="$REPO_ROOT/app/build.gradle.kts"
-  version_name="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' "$gradle_file" | head -n 1)"
-  if [[ -z "$version_name" ]]; then
-    echo "ERROR: Could not determine versionName from $gradle_file." >&2
+if [[ "${#apk_paths[@]}" -eq 0 ]]; then
+  if [[ "$dry_run" -eq 1 && "$skip_build" -eq 0 ]]; then
+    gradle_file="$REPO_ROOT/app/build.gradle.kts"
+    version_name="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)"[[:space:]]*$/\1/p' "$gradle_file" | head -n 1)"
+    if [[ -z "$version_name" ]]; then
+      echo "ERROR: Could not determine versionName from $gradle_file." >&2
+      exit 1
+    fi
+    apk_rels+=("dist/corsac-${version_name}-${TARGET_ABI}-release.apk")
+    echo "[dry-run] Staged APK not yet built; would stage ${apk_rels[0]}"
+  else
+    echo "ERROR: No release APK matching dist/corsac-*-<abi>-release.apk found." >&2
     exit 1
   fi
-  apk_rel="dist/corsac-${version_name}-${TARGET_ABI}-release.apk"
-  echo "[dry-run] Staged APK not yet built; would stage $apk_rel"
-else
-  echo "ERROR: No release APK matching dist/corsac-*-${TARGET_ABI}-release.apk found." >&2
-  exit 1
 fi
 
-if [[ -n "$apk_path" ]]; then
+if [[ "${#apk_paths[@]}" -gt 0 ]]; then
   if [[ ! -f "$DIST_DIR/SHA256SUMS" ]]; then
     echo "ERROR: Missing dist/SHA256SUMS." >&2
     exit 1
@@ -190,14 +194,16 @@ if [[ -n "$apk_path" ]]; then
     exit 1
   fi
 
-  is_signed=0
-  if unzip -Z1 "$apk_path" | grep -qE '^META-INF/.*\.(RSA|DSA|EC|SF)$'; then
-    is_signed=1
-  fi
-  if [[ "$is_signed" -eq 0 && "$allow_unsigned" -eq 0 ]]; then
-    echo "ERROR: Refusing to upload unsigned APK ($apk_rel); sign the release or pass --allow-unsigned." >&2
-    exit 1
-  fi
+  for idx in "${!apk_paths[@]}"; do
+    is_signed=0
+    if unzip -Z1 "${apk_paths[$idx]}" | grep -qE '^META-INF/.*\.(RSA|DSA|EC|SF)$'; then
+      is_signed=1
+    fi
+    if [[ "$is_signed" -eq 0 && "$allow_unsigned" -eq 0 ]]; then
+      echo "ERROR: Refusing to upload unsigned APK (${apk_rels[$idx]}); sign the release or pass --allow-unsigned." >&2
+      exit 1
+    fi
+  done
 fi
 
 # Stage 3: Extract release notes.
@@ -258,7 +264,7 @@ for rel in json.load(sys.stdin):
 }
 
 # Stage 4: Build gh release command.
-assets=("$apk_rel" "dist/SHA256SUMS" "dist/MPL-2.0-SOURCE-OFFER.txt")
+assets=("${apk_rels[@]}" "dist/SHA256SUMS" "dist/MPL-2.0-SOURCE-OFFER.txt")
 gh_supports_verify_tag=0
 if gh release create --help 2>/dev/null | grep -q -- '--verify-tag'; then
   gh_supports_verify_tag=1

@@ -1,0 +1,40 @@
+# SPDX-License-Identifier: MPL-2.0
+ac_add_options --enable-application=mobile/android
+ac_add_options --target=aarch64-linux-android
+ac_add_options --disable-artifact-builds
+
+mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-corsac-arm64
+
+ac_add_options --with-android-sdk="${ANDROID_SDK_ROOT:-$HOME/.mozbuild/android-sdk-linux}"
+ac_add_options --with-android-ndk="${ANDROID_NDK_ROOT:-$HOME/.mozbuild/android-ndk-r29}"
+
+ac_add_options --with-branding=mobile/android/branding/unofficial
+ac_add_options --disable-official-branding
+ac_add_options --disable-crashreporter
+ac_add_options --disable-updater
+ac_add_options --disable-tests
+ac_add_options --disable-geckodriver
+ac_add_options --disable-debug-js-modules
+
+export MOZ_TELEMETRY_REPORTING=
+export MOZ_APP_DISPLAYNAME=Corsac
+
+ac_add_options --enable-release
+ac_add_options --disable-debug
+ac_add_options --enable-optimize="-O2"
+ac_add_options --enable-linker=lld
+ac_add_options --enable-strip
+ac_add_options --disable-debug-symbols
+ac_add_options --with-android-min-sdk=23
+ac_add_options --with-android-version=23
+# Android 15+ requires 16 KB ELF PT_LOAD page alignment for arm64-v8a shared libraries.
+export LDFLAGS="-Wl,-z,max-page-size=16384"
+
+export RUSTC_OPT_LEVEL=2
+export MOZ_RUST_DEFAULT_FLAGS="-C opt-level=2"
+export CARGO_BUILD_JOBS=4
+jobs="$(nproc)"
+if [ "$jobs" -gt 6 ]; then
+  jobs=6
+fi
+mk_add_options MOZ_MAKE_FLAGS="-j$jobs"

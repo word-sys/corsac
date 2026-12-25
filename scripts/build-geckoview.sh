@@ -12,25 +12,52 @@ GECKO_DIR="$REPO_ROOT/upstream/gecko"
 export MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
 
 no_build=0
+build_abi="${TARGET_ABI:-armeabi-v7a}"
 for arg in "$@"; do
   case "$arg" in
     --no-build)
       no_build=1
       ;;
+    --abi=armeabi-v7a|--abi=arm64-v8a)
+      build_abi="${arg#--abi=}"
+      ;;
+    -h|--help)
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--no-build]"
+      exit 0
+      ;;
     *)
-      echo "Usage: $0 [--no-build]" >&2
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--no-build]" >&2
       exit 2
       ;;
   esac
 done
+
+case "$build_abi" in
+  armeabi-v7a)
+    mozconfig_src="$REPO_ROOT/mozconfig"
+    obj_dir="$REPO_ROOT/upstream/obj-corsac-armv7"
+    aar_name="${GECKOVIEW_AAR_NAME:-geckoview-corsac-armv7.aar}"
+    forbidden_re='^jni/(arm64-v8a|x86|x86_64)/'
+    ;;
+  arm64-v8a)
+    mozconfig_src="$REPO_ROOT/mozconfig-arm64"
+    obj_dir="$REPO_ROOT/upstream/obj-corsac-arm64"
+    aar_name="${GECKOVIEW_AAR_NAME_ARM64:-geckoview-corsac-arm64.aar}"
+    forbidden_re='^jni/(armeabi-v7a|x86|x86_64)/'
+    ;;
+  *)
+    echo "Unsupported ABI: $build_abi" >&2
+    exit 2
+    ;;
+esac
 
 if [[ ! -x "$GECKO_DIR/mach" ]]; then
   echo "Missing $GECKO_DIR/mach; run ./scripts/fetch-esr153.sh first." >&2
   exit 1
 fi
 
-if [[ ! -f "$REPO_ROOT/mozconfig" ]]; then
-  echo "Missing $REPO_ROOT/mozconfig." >&2
+if [[ ! -f "$mozconfig_src" ]]; then
+  echo "Missing $mozconfig_src." >&2
   exit 1
 fi
 
@@ -46,7 +73,7 @@ if [[ -z "${JAVA_HOME:-}" ]]; then
 fi
 
 mkdir -p "$REPO_ROOT/upstream"
-cp "$REPO_ROOT/mozconfig" "$GECKO_DIR/mozconfig"
+cp "$mozconfig_src" "$GECKO_DIR/mozconfig"
 
 (
   cd "$GECKO_DIR"
@@ -57,7 +84,7 @@ cp "$REPO_ROOT/mozconfig" "$GECKO_DIR/mozconfig"
   ./mach gradle :geckoview:assembleRelease
 )
 
-AAR_OUT_DIR="$REPO_ROOT/upstream/obj-corsac-armv7/gradle/build/mobile/android/geckoview/outputs/aar"
+AAR_OUT_DIR="$obj_dir/gradle/build/mobile/android/geckoview/outputs/aar"
 aar_src="$(find "$AAR_OUT_DIR" -maxdepth 1 -type f -name 'geckoview-*release*.aar' 2>/dev/null | sort | tail -n 1 || true)"
 if [[ -z "$aar_src" ]]; then
   aar_src="$(find "$AAR_OUT_DIR" -maxdepth 1 -type f -name 'geckoview-*.aar' 2>/dev/null | sort | tail -n 1 || true)"
@@ -68,21 +95,22 @@ if [[ -z "$aar_src" || ! -f "$aar_src" ]]; then
 fi
 
 mkdir -p "$REPO_ROOT/app/libs"
-aar_dst="$REPO_ROOT/app/libs/$GECKOVIEW_AAR_NAME"
+aar_dst="$REPO_ROOT/app/libs/$aar_name"
 cp "$aar_src" "$aar_dst"
 
 zip_entries="$(unzip -Z1 "$aar_dst")"
-if ! printf '%s\n' "$zip_entries" | grep -qx 'jni/armeabi-v7a/libxul.so'; then
-  echo "Missing jni/armeabi-v7a/libxul.so in $aar_dst" >&2
+if ! printf '%s\n' "$zip_entries" | grep -qx "jni/${build_abi}/libxul.so"; then
+  echo "Missing jni/${build_abi}/libxul.so in $aar_dst" >&2
   exit 1
 fi
-if printf '%s\n' "$zip_entries" | grep -qE '^jni/(arm64-v8a|x86|x86_64)/'; then
-  echo "Forbidden non-armeabi-v7a ABI detected in $aar_dst" >&2
+if printf '%s\n' "$zip_entries" | grep -qE "$forbidden_re"; then
+  echo "Forbidden non-${build_abi} ABI detected in $aar_dst" >&2
   exit 1
 fi
 
 aar_size="$(stat -c '%s' "$aar_dst")"
 aar_sha="$(sha256sum "$aar_dst" | awk '{print $1}')"
+echo "EXPORTED_ABI=$build_abi"
 echo "EXPORTED_AAR=$aar_dst"
 echo "AAR_SIZE_BYTES=$aar_size"
 echo "AAR_SHA256=$aar_sha"

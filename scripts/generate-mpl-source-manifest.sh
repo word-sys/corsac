@@ -56,9 +56,12 @@ source "$REPO_ROOT/upstream.env"
 set +a
 
 MOZCONFIG_PATH="$REPO_ROOT/mozconfig"
+MOZCONFIG_ARM64_PATH="$REPO_ROOT/mozconfig-arm64"
 SERIES_FILE="$REPO_ROOT/patches/series"
 AAR_REL_PATH="app/libs/$GECKOVIEW_AAR_NAME"
 AAR_PATH="$REPO_ROOT/$AAR_REL_PATH"
+AAR_ARM64_REL_PATH="app/libs/${GECKOVIEW_AAR_NAME_ARM64:-geckoview-corsac-arm64.aar}"
+AAR_ARM64_PATH="$REPO_ROOT/$AAR_ARM64_REL_PATH"
 
 if [[ ! -f "$MOZCONFIG_PATH" ]]; then
   echo "Missing mozconfig: $MOZCONFIG_PATH" >&2
@@ -86,6 +89,16 @@ if [[ -f "$AAR_PATH" ]]; then
 else
   echo "WARN: $AAR_REL_PATH not found locally; recording NOT_PRESENT_LOCALLY." >&2
   aar_hash="NOT_PRESENT_LOCALLY  $AAR_REL_PATH"
+fi
+
+mozconfig_arm64_hash=""
+if [[ -f "$MOZCONFIG_ARM64_PATH" ]]; then
+  mozconfig_arm64_hash="$(sha256sum mozconfig-arm64)"
+fi
+
+aar_arm64_hash=""
+if [[ -f "$AAR_ARM64_PATH" ]]; then
+  aar_arm64_hash="$(sha256sum "$AAR_ARM64_REL_PATH")"
 fi
 
 patch_hashes=()
@@ -136,6 +149,14 @@ JDK_MAJOR:           $JDK_MAJOR
 $mozconfig_hash
 $aar_hash
 $series_hash
+EOF
+  if [[ -n "$mozconfig_arm64_hash" ]]; then
+    printf '%s\n' "$mozconfig_arm64_hash"
+  fi
+  if [[ -n "$aar_arm64_hash" ]]; then
+    printf '%s\n' "$aar_arm64_hash"
+  fi
+  cat <<EOF
 
 [Patch Series SHA-256 (patches/series order)]
 EOF

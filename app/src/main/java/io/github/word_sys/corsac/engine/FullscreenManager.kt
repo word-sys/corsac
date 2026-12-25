@@ -25,6 +25,7 @@ class FullscreenManager(
     @Suppress("DEPRECATION")
     private var savedSystemUiVisibility: Int = View.SYSTEM_UI_FLAG_VISIBLE
     private var savedToolbarVisibility: Int = View.VISIBLE
+    private var savedDisplayCutoutMode: Int = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
 
     fun onFullScreenChanged(fullScreen: Boolean) {
         if (fullScreen == isFullscreen) return
@@ -72,6 +73,13 @@ class FullscreenManager(
             @Suppress("DEPRECATION")
             savedSystemUiVisibility = activity.window.decorView.systemUiVisibility
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val attrs = activity.window.attributes
+            savedDisplayCutoutMode = attrs.layoutInDisplayCutoutMode
+            attrs.layoutInDisplayCutoutMode =
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            activity.window.attributes = attrs
+        }
         applyImmersiveSystemUi(activity)
         activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     }
@@ -81,6 +89,11 @@ class FullscreenManager(
         val activity = activityRef.get() ?: return
         activity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val attrs = activity.window.attributes
+            attrs.layoutInDisplayCutoutMode = savedDisplayCutoutMode
+            activity.window.attributes = attrs
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             activity.window.insetsController?.show(WindowInsets.Type.systemBars())
         } else {

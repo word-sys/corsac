@@ -23,7 +23,16 @@ fun escapeBuildConfigString(value: String): String =
 val upstreamEnv = readUpstreamEnv()
 val esrCommit = upstreamEnv["ESR_COMMIT"].orEmpty().ifBlank { "unknown" }
 val esrTag = upstreamEnv["ESR_TAG"].orEmpty().ifBlank { "unknown" }
-val targetAbi = upstreamEnv["TARGET_ABI"].orEmpty().ifBlank { "armeabi-v7a" }
+val targetAbi = (findProperty("corsacTargetAbi") as? String)?.takeIf { it.isNotBlank() }
+    ?: upstreamEnv["TARGET_ABI"].orEmpty().ifBlank { "armeabi-v7a" }
+require(targetAbi == "armeabi-v7a" || targetAbi == "arm64-v8a") {
+    "Unsupported corsacTargetAbi '$targetAbi' (expected armeabi-v7a or arm64-v8a)"
+}
+val geckoViewAarName = if (targetAbi == "arm64-v8a") {
+    upstreamEnv["GECKOVIEW_AAR_NAME_ARM64"].orEmpty().ifBlank { "geckoview-corsac-arm64.aar" }
+} else {
+    upstreamEnv["GECKOVIEW_AAR_NAME"].orEmpty().ifBlank { "geckoview-corsac-armv7.aar" }
+}
 val generatedNoticesDir = layout.buildDirectory.dir("generated/assets/thirdPartyNotices")
 
 val releaseKeystorePath = System.getenv("CORSAC_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
@@ -56,7 +65,7 @@ android {
         buildConfigField("String", "TARGET_ABI", "\"${escapeBuildConfigString(targetAbi)}\"")
 
         ndk {
-            abiFilters += "armeabi-v7a"
+            abiFilters += targetAbi
         }
 
         resourceConfigurations += listOf("en")
@@ -156,7 +165,7 @@ tasks.matching {
 }
 
 dependencies {
-    implementation(files("libs/geckoview-corsac-armv7.aar"))
+    implementation(files("libs/$geckoViewAarName"))
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.recyclerview)
