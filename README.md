@@ -12,7 +12,7 @@
 <p align="center">
   <code>Android 6.0+ (API 23)</code> &middot;
   <code>Firefox ESR 153</code> &middot;
-  <code>armeabi-v7a</code> &middot;
+  <code>armeabi-v7a &amp; arm64-v8a (16 KB)</code> &middot;
   <code>MPL-2.0</code> &middot;
   <code>Zero GMS / Zero Compose / Zero Telemetry</code>
 </p>
@@ -24,8 +24,9 @@
 Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0esr_RELEASE`, supported upstream through September 2027) with a compact, classic Android XML Views shell built specifically to stay fast and lean on memory-constrained hardware such as the Samsung Galaxy Note 4 (`SM-N910C`, 3 GB RAM, Android 6.0.1).
 
 - **Custom API 23 Engine:** Upstream `esr153` is kept out of Git (`upstream/gecko/`, gitignored) and patched via an ordered 13-patch `MPL-2.0` stack ([patches/series](patches/series)) covering API 24–26+ Java/NDK/Rust guards, WebRender/GPU compatibility on Android 6.0.1, and runtime memory defaults.
-- **Zero-Bloat Shell:** Standalone Android XML Views (`ViewBinding`, `RecyclerView`, `Room`, `PreferenceFragmentCompat`) with strict **`0dp` ultra-sharp styling** (`0dp` corners/elevation, `1dp` dividers, `miter`/`square` icons, Light/Dark/System themes, and crisp `110–180 ms` motion tokens).
+- **Zero-Bloat Shell:** Standalone Android XML Views (`ViewBinding`, `RecyclerView`, `Room`, `PreferenceFragmentCompat`) with strict **`0dp` ultra-sharp styling** (`0dp` corners/elevation, `1dp` dividers, `miter`/`square` icons, selectable **Ultra-Sharp Light**, **Ultra-Sharp Dark**, **AMOLED Pure Black**, **Classic Gray**, and **Follow system** themes, and crisp `110–180 ms` motion tokens).
 - **Zero Telemetry & Zero GMS:** No Jetpack Compose, no `android-components`, no Fenix code, no Glean/Nimbus/Pocket/FxA/WebAuthn-FIDO2, no Google Play Services, and no Firebase.
+- **Dual-ABI Per-ABI Builds:** Separate lean APKs for both **32-bit `armeabi-v7a`** (legacy/3 GB RAM devices) and **64-bit `arm64-v8a`** (16 KB ELF page-aligned for Android 15+ and modern devices).
 
 ## Features
 
@@ -48,8 +49,9 @@ Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0es
 - Isolated Private Browsing context with a persistent close-all notification and zero disk persistence of tabs, history, or site permission overrides.
 
 ### Privacy, Site Permissions & Reader Mode
-- **Privacy Controls:** Tracking Protection (`Off` / `Standard` / `Strict`), Cookie Policy, HTTPS-Only Mode (`Off` / `Private Only` / `Always`), Global Privacy Control (`GPC`), Do Not Track (`DNT`), Clear Browsing Data, and Clear Data on Quit.
-- **Default Site Permissions:** Global policies (Notifications default to **Block**) backed by Room `site_permissions`, `"Remember this choice"` prompts (skipped in Private Browsing), and per-site overrides in the padlock dialog.
+- **Privacy & Network Hardening:** Tracking Protection (`Off` / `Standard` / `Strict` aligned with Firefox Android ETP flags), Cookie Policy, Query Parameter Stripping, Bounce Tracking Protection, Fingerprinting Protection + opt-in `resistFingerprinting`, DNS-over-HTTPS (DoH/TRR with Quad9, Cloudflare, AdGuard, custom HTTPS URL, and excluded domains), HTTPS-Only Mode (`Off` / `Private Only` / `Always` with per-site session bypass & revoke), Safe Browsing opt-in (off by default), Private `FLAG_SECURE`, WebRTC IP policy, cross-origin Referer trimming, Global Privacy Control (`GPC`), Do Not Track (`DNT`), Clear Browsing Data, and Clear Data on Quit.
+- **Default Site Permissions & Per-Site JavaScript:** Global policies (Notifications default to **Block**) backed by Room `site_permissions`, `"Remember this choice"` prompts (skipped in Private Browsing), per-origin JavaScript toggle, and padlock overrides.
+- **Modern Android Compatibility:** Fullscreen HTML5 video display cutout handling (`shortEdges` on API 28+), API 33+ once-only `POST_NOTIFICATIONS` gating, explicit `android:exported` declarations, and `FLAG_IMMUTABLE` `PendingIntent`s.
 - **Offline Data & Downloads:** Hierarchical Bookmarks with Netscape HTML export/import via SAF, History, Downloads with `FileProvider` open and `<input type="file">` picker, and `about:config` (with warning dialog).
 - **Reader Mode:** Built-in `Readability.js` Reader Mode with `Light`, `Sepia`, and `Dark` themes and font/size controls.
 - **Modern TLS:** Verified TLS 1.3 and bundled NSS root certificates on Android 6.0.1.
@@ -59,13 +61,13 @@ Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0es
 | Key | Value |
 | :--- | :--- |
 | Application ID | `io.github.word_sys.corsac` |
-| Current Release | `0.1.0-esr153` (`versionCode = 1`) |
+| Current Release | `0.2.0-esr153` (`versionCode = 3`) |
 | License | `MPL-2.0` ([LICENSE](LICENSE)) |
 | Engine Base | Firefox ESR 153 (`FIREFOX_153_9_0esr_RELEASE`, commit `ddb95fa1bb32`) |
 | Android SDK | `minSdk 23` / `targetSdk 34` / `compileSdk 35` |
-| Target ABI | `armeabi-v7a` (`arm-linux-androideabi`) |
+| Target ABIs | `armeabi-v7a` (`arm-linux-androideabi`) &middot; `arm64-v8a` (`aarch64-linux-android`, 16 KB ELF aligned) |
 | Build Toolchains | Android NDK `r29` · Rust `1.96.1` · JDK `17` |
-| Reference Hardware | Samsung Galaxy Note 4 (`SM-N910C`, Exynos 5433 8-core, Mali-T760, 3 GB RAM, Android `6.0.1` / API `23`) |
+| Reference Hardware | Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`) &middot; Samsung Galaxy S10+ (`SM-G975F`, Android `12` / API `31`, `arm64-v8a`) |
 | UI Stack | Pure Android XML Views, `ViewBinding`, `RecyclerView`, `Room`, `0dp` Ultra-Sharp design |
 
 ## Verified Benchmarks (Galaxy Note 4, `SM-N910C`, Android 6.0.1 / API 23)
@@ -92,22 +94,29 @@ See [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), [docs/RELEASE_QA_v
 
 ## Installing a Release APK (`adb install`)
 
-For Android 6.0+ (`API 23+`, `armeabi-v7a`), verify checksums before installing:
+Choose the APK matching your device architecture (no universal APK — downloads stay lean):
+- **`arm64-v8a`** — modern 64-bit Android phones and tablets (16 KB ELF aligned for Android 15+)
+- **`armeabi-v7a`** — legacy 32-bit Android 6.0+ devices (e.g., Galaxy Note 4)
+
+Verify checksums before installing:
 
 ```bash
 sha256sum -c SHA256SUMS
 # Optional signature check:
-apksigner verify --verbose --print-certs corsac-0.1.0-esr153-armeabi-v7a-release.apk
+apksigner verify --verbose --print-certs corsac-0.2.0-esr153-arm64-v8a-release.apk
 ```
 
 Install over ADB:
 
 ```bash
-# Fresh install
-adb install corsac-0.1.0-esr153-armeabi-v7a-release.apk
+# Modern 64-bit device (fresh install)
+adb install corsac-0.2.0-esr153-arm64-v8a-release.apk
+
+# Legacy 32-bit device (fresh install)
+adb install corsac-0.2.0-esr153-armeabi-v7a-release.apk
 
 # In-place upgrade of an existing release install (same signing key)
-adb install -r corsac-0.1.0-esr153-armeabi-v7a-release.apk
+adb install -r corsac-0.2.0-esr153-arm64-v8a-release.apk
 ```
 
 > **Note:** Switching from a debug build to a signed release build requires `adb uninstall io.github.word_sys.corsac` first because the signing keys differ.
@@ -122,8 +131,9 @@ corsac/
 ├── LICENSE                 # MPL-2.0 license text
 ├── README.md               # Project overview, features, benchmarks, and install guide
 ├── CHANGELOG.md            # Release history (Keep a Changelog)
-├── upstream.env            # Pinned esr153 commit/tag and toolchain versions
+├── upstream.env            # Pinned esr153 commit/tag, engine AAR hashes, and toolchain versions
 ├── mozconfig               # Single-ABI armeabi-v7a GeckoView-only build config
+├── mozconfig-arm64         # Single-ABI arm64-v8a (16 KB aligned) GeckoView-only build config
 ├── patches/                # Ordered API 23 patch series (0001-*.patch + series)
 ├── scripts/                # Hygiene, fetch, patch, rebase, build, release, and audit scripts
 ├── docs/                   # Architecture, legal notices, build/release guides, and QA reports
@@ -136,11 +146,13 @@ corsac/
 ./scripts/verify-host-env.sh
 ./scripts/fetch-esr153.sh
 ./scripts/apply-patches.sh
-./scripts/build-geckoview.sh
-./scripts/audit-symbols.sh app/libs/geckoview-corsac-armv7.aar
-./gradlew :app:assembleDebug
+./scripts/build-geckoview.sh --abi=armeabi-v7a
+./scripts/build-geckoview.sh --abi=arm64-v8a
+./scripts/audit-symbols.sh --abi=armeabi-v7a app/libs/geckoview-corsac-armv7.aar
+./scripts/audit-symbols.sh --abi=arm64-v8a app/libs/geckoview-corsac-arm64.aar
+./gradlew -PcorsacTargetAbi=arm64-v8a :app:assembleDebug
 
-# Full signed release pipeline (writes APK, SHA256SUMS, and MPL-2.0-SOURCE-OFFER.txt to dist/)
+# Full signed per-ABI release pipeline (writes both APKs, SHA256SUMS, and MPL-2.0-SOURCE-OFFER.txt to dist/)
 ./scripts/build-release.sh
 ```
 
@@ -151,6 +163,7 @@ See [docs/BUILDING.md](docs/BUILDING.md) for prerequisites, environment variable
 - [docs/BUILDING.md](docs/BUILDING.md) — Reproducible Linux build guide from scratch
 - [docs/REBASING_ESR153.md](docs/REBASING_ESR153.md) — Biweekly `esr153` security point-release rebase runbook
 - [docs/PATCH_SERIES.md](docs/PATCH_SERIES.md) — Ordered API 23 GeckoView patch series reference
+- [docs/PRIVACY_AUDIT.md](docs/PRIVACY_AUDIT.md) — Safe Browsing, zero-Google, and Note 4 network verification audit
 - [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md) — Note 4 profiling, RAM, APK size, and leak audit
 - [docs/RELEASE_QA_v0.1.0.md](docs/RELEASE_QA_v0.1.0.md) — `v0.1.0` Release Candidate matrix, signatures, and `MPL-2.0` verification
 - [docs/EXTENSIONS_QA.md](docs/EXTENSIONS_QA.md) — WebExtensions QA (uBlock Origin, Dark Reader, sideload, private isolation)

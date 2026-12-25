@@ -9,6 +9,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-25
+
+### Added
+
+#### Dual-ABI Per-ABI Releases (`arm64-v8a` + `armeabi-v7a`) & 16 KB Alignment
+- Built matching `geckoview-corsac-arm64.aar` (`81,916,862` B) from the exact same `esr153` patch series (`patches/series`) with Android 15+ 16 KB ELF `PT_LOAD` page alignment (`-Wl,-z,max-page-size=16384`, `minSdk = 23`).
+- Added automated 16 KB ELF64 `PT_LOAD` alignment checks in `scripts/audit-aar.sh` and `scripts/audit-apk.sh`, plus AArch64 API 23 sysroot checks in `scripts/audit-symbols.sh`.
+- Extended `scripts/build-release.sh`, `scripts/publish-release.sh`, `scripts/generate-mpl-source-manifest.sh`, and `.github/workflows/release.yml` to build, sign, audit, and publish separate lean per-ABI APKs (`armeabi-v7a` and `arm64-v8a`) instead of an oversized universal APK.
+
+#### Selectable Lightweight Themes
+- Migrated all chrome surfaces, drawables, and layouts to pure-XML semantic theme attributes (`?attr/corsacChrome*`) and lightweight theme overlays — zero Compose or extra dependencies, strict `0dp` Ultra-Sharp design system preserved.
+- Added selectable **Ultra-Sharp Light**, **Ultra-Sharp Dark**, **AMOLED Pure Black** (`#000000`), **Classic Gray** (`#DCDCD8`), and **Follow system** palettes in Settings → Appearance & general with instant same-polarity and `Follow system` Activity recreation.
+
+#### Modern Android Compatibility (API 28–35)
+- Added fullscreen HTML5 video display cutout handling (`LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES` on API 28+, restored on exit) in `FullscreenManager`.
+- Added API 33+ once-only `POST_NOTIFICATIONS` runtime permission gating (`NotificationPermissionHelper`) for Private tabs and downloads.
+- Added `ModernAndroidCompatibilityTest` verifying explicit `android:exported` on every manifest component, `FLAG_IMMUTABLE` `PendingIntent` usage on API 31+, display cutout transitions on API 28+, and `POST_NOTIFICATIONS` gating on API 33+.
+
+#### Release & CI Tooling
+- Pinned both prebuilt engine AARs (`geckoview-corsac-armv7.aar` and `geckoview-corsac-arm64.aar`) on pre-release `engine-esr153-ddb95fa1bb32` in `upstream.env`.
+- Added Ubuntu `gh 2.4.0` compatibility to `scripts/publish-release.sh` and `scripts/upload-engine-aar.sh` (capability check for `--verify-tag` + `gh api` lookup/`PATCH`).
+- Updated `.github/workflows/release.yml` to skip cleanly with a `::notice::` on tag pushes when cloud signing secrets are absent, while keeping `workflow_dispatch` strict.
+
+### Fixed
+- Aligned `Standard` and `Strict` Enhanced Tracking Protection presets with Firefox Android (`EtpCategory`, `STP`, `CRYPTOMINING`, `FINGERPRINTING`, `EMAIL`, `strictSocialTrackingProtection`, `cookiePurging`) and dropped `AntiTracking.CONTENT` (`content-track-digest256`) from `Strict` so third-party WebGL2 and CDN assets work cleanly.
+- Preloaded legacy `corsac_theme` preferences on the background `CorsacPrefsIO` thread, eliminating the cold-start `ThemeController.readLegacyThemeValue` `StrictModeDiskReadViolation`.
+
+### Verified
+- Verified on **Samsung Galaxy S10+ (`SM-G975F`, Android 12 / API 31)** running native 64-bit `arm64-v8a` (`primaryCpuAbi=arm64-v8a`, `ELF64_16KB_ALIGNMENT=PASS`, `WebGL2` on `ARM -- Mali-G76`, all 5 themes including `#000000` AMOLED and `#DCDCD8` Classic Gray, `0` crashes) alongside `208/208` unit tests, `0` `lintRelease` errors, and both `armeabi-v7a` and `arm64-v8a` API 23 engine audits.
+
 ## [0.1.1] - 2026-12-25
 
 ### Added
@@ -68,6 +98,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stability & quality gates:** `LeakWatch` `24/24` collected (`0` leaks), background idle CPU `0%` in `top`/`dumpsys cpuinfo` (`~0.24%` of 8 cores via `/proc/stat`), debug `StrictMode` clean, `8/8` API 23 instrumentation smoke tests, `179/179` unit tests, `0` `lintRelease` errors, and SPDX/hygiene checks (`162/162` OK).
 - **Reproducible release & rebase tooling:** `scripts/rebase-esr.sh` (with `--dry-run`), `scripts/bump-version.sh`, env-var-only release signing, `scripts/build-release.sh` (with v1/v2 `apksigner verify` and `SHA256SUMS`), and `scripts/generate-mpl-source-manifest.sh`.
 
-[Unreleased]: https://github.com/word-sys/corsac/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/word-sys/corsac/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/word-sys/corsac/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/word-sys/corsac/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/word-sys/corsac/releases/tag/v0.1.0
