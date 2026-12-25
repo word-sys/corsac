@@ -28,6 +28,7 @@ Commands:
   build-app
   test
   release
+  publish-release
 EOF
 }
 
@@ -78,6 +79,10 @@ case "$cmd" in
   release)
     require_exec ./scripts/build-release.sh
     exec ./scripts/build-release.sh "$@"
+    ;;
+  publish-release)
+    require_exec ./scripts/publish-release.sh
+    exec ./scripts/publish-release.sh "$@"
     ;;
   *)
     usage
