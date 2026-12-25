@@ -26,6 +26,15 @@ val esrTag = upstreamEnv["ESR_TAG"].orEmpty().ifBlank { "unknown" }
 val targetAbi = upstreamEnv["TARGET_ABI"].orEmpty().ifBlank { "armeabi-v7a" }
 val generatedNoticesDir = layout.buildDirectory.dir("generated/assets/thirdPartyNotices")
 
+val releaseKeystorePath = System.getenv("CORSAC_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }
+val releaseKeystorePassword = System.getenv("CORSAC_KEYSTORE_PASSWORD")?.takeIf { it.isNotBlank() }
+val releaseKeyAlias = System.getenv("CORSAC_KEY_ALIAS")?.takeIf { it.isNotBlank() }
+val releaseKeyPassword = System.getenv("CORSAC_KEY_PASSWORD")?.takeIf { it.isNotBlank() }
+val hasReleaseSigning = releaseKeystorePath != null &&
+    releaseKeystorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
+
 val syncThirdPartyNotices = tasks.register<Copy>("syncThirdPartyNotices") {
     from(rootProject.file("docs/THIRD_PARTY_NOTICES.md"))
     into(generatedNoticesDir)
@@ -56,10 +65,26 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        create("release") {
+            if (hasReleaseSigning) {
+                storeFile = rootProject.file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+            enableV1Signing = true
+            enableV2Signing = true
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
