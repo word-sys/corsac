@@ -10,13 +10,15 @@ SERIES_FILE="$PATCH_DIR/series"
 
 usage() {
   cat <<EOF
-Usage: $0 [--depth=N] <new-esr153-tag-or-commit>
+Usage: $0 [--dry-run] [--depth=N] <new-esr153-tag-or-commit>
 
 Fetch a new upstream esr153 tag or commit in upstream/gecko, check out detached
 HEAD, apply patches/series with git am --3way, update upstream.env, and
 re-export normalized patches via scripts/export-patches.sh.
 
 Options:
+  --dry-run   Test patch stack in a temporary worktree under /tmp/corsac-rebase-dryrun
+              without modifying upstream/gecko, upstream.env, or patches/
   --depth=N   Fetch depth for remote git fetch (default: 1)
   -h, --help  Show this help message
 EOF
@@ -50,6 +52,7 @@ update_upstream_env() {
   mv "$tmp_env" "$UPSTREAM_ENV"
 }
 
+dry_run=0
 depth=1
 target=""
 
@@ -58,6 +61,9 @@ for arg in "$@"; do
     -h|--help)
       usage
       exit 0
+      ;;
+    --dry-run)
+      dry_run=1
       ;;
     --depth=*)
       depth="${arg#--depth=}"
@@ -107,15 +113,17 @@ if [[ ! -f "$SERIES_FILE" ]]; then
   exit 1
 fi
 
-if [[ -d "$GECKO_DIR/.git/rebase-apply" || -d "$GECKO_DIR/.git/rebase-merge" ]]; then
-  echo "A git am/rebase operation is already in progress in $GECKO_DIR." >&2
-  echo "Finish it with 'git -C upstream/gecko am --continue' or abort with 'git -C upstream/gecko am --abort'." >&2
-  exit 1
-fi
+if [[ "$dry_run" -eq 0 ]]; then
+  if [[ -d "$GECKO_DIR/.git/rebase-apply" || -d "$GECKO_DIR/.git/rebase-merge" ]]; then
+    echo "A git am/rebase operation is already in progress in $GECKO_DIR." >&2
+    echo "Finish it with 'git -C upstream/gecko am --continue' or abort with 'git -C upstream/gecko am --abort'." >&2
+    exit 1
+  fi
 
-if [[ -n "$(git -C "$GECKO_DIR" status --porcelain --untracked-files=no)" ]]; then
-  echo "Uncommitted tracked changes present in $GECKO_DIR; commit or discard before rebasing." >&2
-  exit 1
+  if [[ -n "$(git -C "$GECKO_DIR" status --porcelain --untracked-files=no)" ]]; then
+    echo "Uncommitted tracked changes present in $GECKO_DIR; commit or discard before rebasing." >&2
+    exit 1
+  fi
 fi
 
 patches=()
@@ -129,8 +137,6 @@ while IFS= read -r raw || [[ -n "$raw" ]]; do
   patches+=("$line")
 done < "$SERIES_FILE"
 
-git -C "$GECKO_DIR" remote set-url origin "$ESR_REPO"
-
 is_tag=0
 new_commit=""
 if git -C "$GECKO_DIR" rev-parse --verify --quiet "refs/tags/${target}^{commit}" >/dev/null; then
@@ -139,6 +145,7 @@ if git -C "$GECKO_DIR" rev-parse --verify --quiet "refs/tags/${target}^{commit}"
 elif git -C "$GECKO_DIR" rev-parse --verify --quiet "${target}^{commit}" >/dev/null; then
   new_commit="$(git -C "$GECKO_DIR" rev-parse --verify "${target}^{commit}")"
 else
+  git -C "$GECKO_DIR" remote set-url origin "$ESR_REPO"
   if git -C "$GECKO_DIR" fetch --depth="$depth" --no-tags origin "refs/tags/${target}:refs/tags/${target}" 2>/dev/null; then
     is_tag=1
     new_commit="$(git -C "$GECKO_DIR" rev-parse --verify "refs/tags/${target}^{commit}")"
@@ -161,9 +168,39 @@ else
   fi
 fi
 
+total="${#patches[@]}"
+
+if [[ "$dry_run" -eq 1 ]]; then
+  dryrun_base="/tmp/corsac-rebase-dryrun"
+  mkdir -p "$dryrun_base"
+  tmp_wt="$(mktemp -d "$dryrun_base/wt.XXXXXX")"
+  cleanup_dryrun() {
+    git -C "$GECKO_DIR" worktree remove --force "$tmp_wt" >/dev/null 2>&1 || rm -rf "$tmp_wt"
+    git -C "$GECKO_DIR" worktree prune >/dev/null 2>&1 || true
+    rmdir "$dryrun_base" 2>/dev/null || true
+  }
+  trap cleanup_dryrun EXIT
+
+  git -C "$GECKO_DIR" worktree add --quiet --detach "$tmp_wt" "$new_commit"
+  for ((i = 0; i < total; i++)); do
+    p="${patches[$i]}"
+    if ! git -C "$tmp_wt" -c user.name="Corsac Patch" -c user.email="corsac@local" \
+      am --3way --whitespace=nowarn "$PATCH_DIR/$p"; then
+      echo "" >&2
+      echo "FAILED PATCH (dry-run $((i + 1))/$total): $p" >&2
+      echo "Target revision: $target ($new_commit, ESR_TAG=$new_tag)" >&2
+      git -C "$tmp_wt" status --short >&2 || true
+      git -C "$tmp_wt" am --abort >/dev/null 2>&1 || true
+      exit 1
+    fi
+  done
+
+  echo "rebase-esr: dry-run OK ($total patches apply cleanly onto $new_commit, ESR_TAG=$new_tag; no files modified)"
+  exit 0
+fi
+
 git -C "$GECKO_DIR" checkout --detach "$new_commit"
 
-total="${#patches[@]}"
 for ((i = 0; i < total; i++)); do
   p="${patches[$i]}"
   if ! git -C "$GECKO_DIR" -c user.name="Corsac Patch" -c user.email="corsac@local" \
