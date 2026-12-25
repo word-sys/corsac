@@ -20,6 +20,9 @@ class GeckoRuntimeManager(context: Context) {
         val etpLevel: Int? = null,
         val cookieBehavior: Int? = null,
         val cookieBehaviorPrivateMode: Int? = null,
+        val queryParameterStrippingEnabled: Boolean? = null,
+        val queryParameterStrippingPrivateBrowsingEnabled: Boolean? = null,
+        val bounceTrackingProtectionMode: Int? = null,
         val allowInsecureConnections: Int? = null,
         val trrMode: Int? = null,
         val trrUri: String? = null,
@@ -77,6 +80,10 @@ class GeckoRuntimeManager(context: Context) {
                 etpLevel = update.etpLevel,
                 cookieBehavior = update.cookieBehavior,
                 cookieBehaviorPrivateMode = update.cookieBehaviorPrivateMode,
+                queryParameterStrippingEnabled = update.queryParameterStrippingEnabled,
+                queryParameterStrippingPrivateBrowsingEnabled =
+                    update.queryParameterStrippingPrivateBrowsingEnabled,
+                bounceTrackingProtectionMode = update.bounceTrackingProtectionMode,
                 allowInsecureConnections = update.allowInsecureConnections,
                 trrMode = update.trrMode,
                 trrUri = update.trrUri,
@@ -96,11 +103,17 @@ class GeckoRuntimeManager(context: Context) {
             val prefs = CorsacPreferences(appContext)
             val (etpLevel, antiTracking) = mapTrackingProtection(prefs.trackingProtectionLevel)
             val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
+            val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
+            val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
             val defaultBlockingSettings = ContentBlocking.Settings.Builder()
                 .antiTracking(antiTracking)
                 .safeBrowsing(ContentBlocking.SafeBrowsing.DEFAULT)
                 .cookieBehavior(cookieBehavior)
                 .cookieBehaviorPrivateMode(cookieBehavior)
+                .queryParameterStrippingEnabled(qpsNormal)
+                .queryParameterStrippingPrivateBrowsingEnabled(qpsPrivate)
+                .queryParameterStrippingStripList(DEFAULT_QUERY_STRIP_LIST)
+                .bounceTrackingProtectionMode(btpMode)
                 .enhancedTrackingProtectionLevel(etpLevel)
                 .build()
 
@@ -150,6 +163,9 @@ class GeckoRuntimeManager(context: Context) {
         etpLevel: Int? = null,
         cookieBehavior: Int? = null,
         cookieBehaviorPrivateMode: Int? = null,
+        queryParameterStrippingEnabled: Boolean? = null,
+        queryParameterStrippingPrivateBrowsingEnabled: Boolean? = null,
+        bounceTrackingProtectionMode: Int? = null,
         allowInsecureConnections: Int? = null,
         trrMode: Int? = null,
         trrUri: String? = null,
@@ -181,6 +197,14 @@ class GeckoRuntimeManager(context: Context) {
         etpLevel?.let { blocking.setEnhancedTrackingProtectionLevel(it) }
         cookieBehavior?.let { blocking.setCookieBehavior(it) }
         cookieBehaviorPrivateMode?.let { blocking.setCookieBehaviorPrivateMode(it) }
+        queryParameterStrippingEnabled?.let { blocking.setQueryParameterStrippingEnabled(it) }
+        queryParameterStrippingPrivateBrowsingEnabled?.let {
+            blocking.setQueryParameterStrippingPrivateBrowsingEnabled(it)
+        }
+        if (queryParameterStrippingEnabled == true || queryParameterStrippingPrivateBrowsingEnabled == true) {
+            blocking.setQueryParameterStrippingStripList(DEFAULT_QUERY_STRIP_LIST)
+        }
+        bounceTrackingProtectionMode?.let { blocking.setBounceTrackingProtectionMode(it) }
     }
 
     fun applyPrivacyPreferences(prefs: CorsacPreferences) {
@@ -188,12 +212,17 @@ class GeckoRuntimeManager(context: Context) {
         if (!isInitialized) return
         val (etpLevel, antiTracking) = mapTrackingProtection(prefs.trackingProtectionLevel)
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
+        val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
+        val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
         val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
         updateSettings(
             contentBlockingAntiTracking = antiTracking,
             etpLevel = etpLevel,
             cookieBehavior = cookieBehavior,
             cookieBehaviorPrivateMode = cookieBehavior,
+            queryParameterStrippingEnabled = qpsNormal,
+            queryParameterStrippingPrivateBrowsingEnabled = qpsPrivate,
+            bounceTrackingProtectionMode = btpMode,
             allowInsecureConnections = mapHttpsOnlyMode(prefs.httpsOnlyMode),
             trrMode = trrMode,
             trrUri = trrUri,
@@ -239,6 +268,13 @@ class GeckoRuntimeManager(context: Context) {
         internal const val PREF_IMAGE_SURFACE_CACHE_MAX_KB = 32768
         internal const val PREF_MEDIA_MEMORY_CACHE_MAX_KB = 8192
 
+        // Single space-delimited string: ContentBlocking.listsToPref rejects commas while
+        // URLQueryStrippingListService splits privacy.query_stripping.strip_list on spaces.
+        internal const val DEFAULT_QUERY_STRIP_LIST =
+            "fbclid gclid dclid gbraid wbraid msclkid yclid mc_eid oly_enc_id oly_anon_id " +
+                "_hsenc _hsmi mkt_tok igshid twclid ttclid utm_source utm_medium utm_campaign " +
+                "utm_term utm_content utm_id vero_id s_cid wickedid rb_clickid"
+
         // Gecko esr153 attaches kBaselineSystemCSP to Android about:config (config.xhtml),
         // blocking its inline onload/onclick handlers unless baseline CSP is disabled.
         internal fun buildRuntimeConfigYaml(sendDoNotTrack: Boolean): String =
@@ -280,6 +316,21 @@ class GeckoRuntimeManager(context: Context) {
             CorsacPreferences.HTTPS_ONLY_PRIVATE -> GeckoRuntimeSettings.HTTPS_ONLY_PRIVATE
             CorsacPreferences.HTTPS_ONLY_ALWAYS -> GeckoRuntimeSettings.HTTPS_ONLY
             else -> GeckoRuntimeSettings.ALLOW_ALL
+        }
+
+        fun mapQueryParameterStripping(mode: String): Pair<Boolean, Boolean> = when (mode) {
+            CorsacPreferences.QUERY_STRIPPING_ALWAYS -> true to true
+            CorsacPreferences.QUERY_STRIPPING_PRIVATE -> false to true
+            else -> false to false
+        }
+
+        fun mapBounceTrackingProtectionMode(mode: String): Int = when (mode) {
+            CorsacPreferences.BOUNCE_TRACKING_ENABLED ->
+                ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED
+            CorsacPreferences.BOUNCE_TRACKING_STANDBY ->
+                ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED_STANDBY
+            else ->
+                ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_DISABLED
         }
 
         fun mapDohMode(mode: String): Int = when (mode) {
@@ -333,6 +384,18 @@ class GeckoRuntimeManager(context: Context) {
                     cookieBehaviorPrivateMode = behavior,
                 )
             }
+            CorsacPreferences.KEY_QUERY_PARAM_STRIPPING -> {
+                val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
+                RuntimeSettingUpdate(
+                    queryParameterStrippingEnabled = qpsNormal,
+                    queryParameterStrippingPrivateBrowsingEnabled = qpsPrivate,
+                )
+            }
+            CorsacPreferences.KEY_BOUNCE_TRACKING_PROTECTION -> RuntimeSettingUpdate(
+                bounceTrackingProtectionMode = mapBounceTrackingProtectionMode(
+                    prefs.bounceTrackingProtectionMode,
+                ),
+            )
             CorsacPreferences.KEY_HTTPS_ONLY_MODE -> RuntimeSettingUpdate(
                 allowInsecureConnections = mapHttpsOnlyMode(prefs.httpsOnlyMode),
             )

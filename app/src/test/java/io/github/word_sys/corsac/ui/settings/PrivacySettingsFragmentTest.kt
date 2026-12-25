@@ -60,6 +60,8 @@ class PrivacySettingsFragmentTest {
             .findFragmentById(R.id.settings_container) as PrivacySettingsFragment
         val tracking = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_TRACKING_PROTECTION)
         val cookies = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_COOKIE_POLICY)
+        val qps = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_QUERY_PARAM_STRIPPING)
+        val btp = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_BOUNCE_TRACKING_PROTECTION)
         val httpsOnly = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_HTTPS_ONLY_MODE)
         val gpc = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_GLOBAL_PRIVACY_CONTROL)
         val dnt = fragment.findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_SEND_DNT)
@@ -71,6 +73,8 @@ class PrivacySettingsFragmentTest {
 
         assertEquals("standard", tracking?.value)
         assertEquals("isolate_trackers", cookies?.value)
+        assertEquals("off", qps?.value)
+        assertEquals("off", btp?.value)
         assertEquals("off", httpsOnly?.value)
         assertEquals(true, gpc?.isChecked)
         assertEquals(false, dnt?.isChecked)
@@ -281,6 +285,48 @@ class PrivacySettingsFragmentTest {
             GeckoRuntimeSettings.HTTPS_ONLY,
             GeckoRuntimeManager.mapHttpsOnlyMode(CorsacPreferences.HTTPS_ONLY_ALWAYS),
         )
+
+        assertEquals(
+            false to false,
+            GeckoRuntimeManager.mapQueryParameterStripping(CorsacPreferences.QUERY_STRIPPING_OFF),
+        )
+        assertEquals(
+            false to true,
+            GeckoRuntimeManager.mapQueryParameterStripping(CorsacPreferences.QUERY_STRIPPING_PRIVATE),
+        )
+        assertEquals(
+            true to true,
+            GeckoRuntimeManager.mapQueryParameterStripping(CorsacPreferences.QUERY_STRIPPING_ALWAYS),
+        )
+        assertEquals(
+            false to false,
+            GeckoRuntimeManager.mapQueryParameterStripping("unknown"),
+        )
+
+        assertEquals(
+            ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_DISABLED,
+            GeckoRuntimeManager.mapBounceTrackingProtectionMode(CorsacPreferences.BOUNCE_TRACKING_OFF),
+        )
+        assertEquals(
+            ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED_STANDBY,
+            GeckoRuntimeManager.mapBounceTrackingProtectionMode(CorsacPreferences.BOUNCE_TRACKING_STANDBY),
+        )
+        assertEquals(
+            ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED,
+            GeckoRuntimeManager.mapBounceTrackingProtectionMode(CorsacPreferences.BOUNCE_TRACKING_ENABLED),
+        )
+        assertEquals(
+            ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_DISABLED,
+            GeckoRuntimeManager.mapBounceTrackingProtectionMode("unknown"),
+        )
+
+        // ContentBlocking.listsToPref forbids commas and URLQueryStrippingListService splits on spaces.
+        val stripList = GeckoRuntimeManager.DEFAULT_QUERY_STRIP_LIST
+        assertFalse(stripList.contains(','))
+        val stripTokens = stripList.split(' ').toSet()
+        assertTrue(stripTokens.contains("fbclid"))
+        assertTrue(stripTokens.contains("gclid"))
+        assertTrue(stripTokens.contains("utm_source"))
     }
 
     @Test

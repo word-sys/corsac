@@ -75,6 +75,36 @@ class CorsacPreferencesListenerTest {
         assertEquals(ContentBlocking.CookieBehavior.ACCEPT_NONE, updates.last().cookieBehavior)
         assertEquals(ContentBlocking.CookieBehavior.ACCEPT_NONE, updates.last().cookieBehaviorPrivateMode)
 
+        prefs.queryParameterStrippingMode = CorsacPreferences.QUERY_STRIPPING_PRIVATE
+        assertEquals(false, updates.last().queryParameterStrippingEnabled)
+        assertEquals(true, updates.last().queryParameterStrippingPrivateBrowsingEnabled)
+
+        prefs.queryParameterStrippingMode = CorsacPreferences.QUERY_STRIPPING_ALWAYS
+        assertEquals(true, updates.last().queryParameterStrippingEnabled)
+        assertEquals(true, updates.last().queryParameterStrippingPrivateBrowsingEnabled)
+
+        prefs.queryParameterStrippingMode = CorsacPreferences.QUERY_STRIPPING_OFF
+        assertEquals(false, updates.last().queryParameterStrippingEnabled)
+        assertEquals(false, updates.last().queryParameterStrippingPrivateBrowsingEnabled)
+
+        prefs.bounceTrackingProtectionMode = CorsacPreferences.BOUNCE_TRACKING_STANDBY
+        assertEquals(
+            ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED_STANDBY,
+            updates.last().bounceTrackingProtectionMode,
+        )
+
+        prefs.bounceTrackingProtectionMode = CorsacPreferences.BOUNCE_TRACKING_ENABLED
+        assertEquals(
+            ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_ENABLED,
+            updates.last().bounceTrackingProtectionMode,
+        )
+
+        prefs.bounceTrackingProtectionMode = CorsacPreferences.BOUNCE_TRACKING_OFF
+        assertEquals(
+            ContentBlocking.BounceTrackingProtectionMode.BOUNCE_TRACKING_PROTECTION_MODE_DISABLED,
+            updates.last().bounceTrackingProtectionMode,
+        )
+
         prefs.httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_ALWAYS
         assertEquals(GeckoRuntimeSettings.HTTPS_ONLY, updates.last().allowInsecureConnections)
 

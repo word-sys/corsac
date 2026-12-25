@@ -214,6 +214,36 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putString(KEY_COOKIE_POLICY, normalized).apply()
         }
 
+    var queryParameterStrippingMode: String
+        get() = when (prefs.getString(KEY_QUERY_PARAM_STRIPPING, QUERY_STRIPPING_OFF)) {
+            QUERY_STRIPPING_PRIVATE -> QUERY_STRIPPING_PRIVATE
+            QUERY_STRIPPING_ALWAYS -> QUERY_STRIPPING_ALWAYS
+            else -> QUERY_STRIPPING_OFF
+        }
+        set(value) {
+            val normalized = when (value) {
+                QUERY_STRIPPING_PRIVATE -> QUERY_STRIPPING_PRIVATE
+                QUERY_STRIPPING_ALWAYS -> QUERY_STRIPPING_ALWAYS
+                else -> QUERY_STRIPPING_OFF
+            }
+            prefs.edit().putString(KEY_QUERY_PARAM_STRIPPING, normalized).apply()
+        }
+
+    var bounceTrackingProtectionMode: String
+        get() = when (prefs.getString(KEY_BOUNCE_TRACKING_PROTECTION, BOUNCE_TRACKING_OFF)) {
+            BOUNCE_TRACKING_STANDBY -> BOUNCE_TRACKING_STANDBY
+            BOUNCE_TRACKING_ENABLED -> BOUNCE_TRACKING_ENABLED
+            else -> BOUNCE_TRACKING_OFF
+        }
+        set(value) {
+            val normalized = when (value) {
+                BOUNCE_TRACKING_STANDBY -> BOUNCE_TRACKING_STANDBY
+                BOUNCE_TRACKING_ENABLED -> BOUNCE_TRACKING_ENABLED
+                else -> BOUNCE_TRACKING_OFF
+            }
+            prefs.edit().putString(KEY_BOUNCE_TRACKING_PROTECTION, normalized).apply()
+        }
+
     var httpsOnlyMode: String
         get() = when (prefs.getString(KEY_HTTPS_ONLY_MODE, HTTPS_ONLY_OFF)) {
             HTTPS_ONLY_PRIVATE -> HTTPS_ONLY_PRIVATE
@@ -421,6 +451,8 @@ class CorsacPreferences(context: Context) {
         const val KEY_SEARCH_SUGGESTIONS_PRIVATE = "pref_search_suggestions_private"
         const val KEY_TRACKING_PROTECTION = "pref_tracking_protection"
         const val KEY_COOKIE_POLICY = "pref_cookie_policy"
+        const val KEY_QUERY_PARAM_STRIPPING = "pref_query_param_stripping"
+        const val KEY_BOUNCE_TRACKING_PROTECTION = "pref_bounce_tracking_protection"
         const val KEY_HTTPS_ONLY_MODE = "pref_https_only_mode"
         const val KEY_DOH_MODE = "pref_doh_mode"
         const val KEY_DOH_PROVIDER = "pref_doh_provider"
@@ -437,6 +469,8 @@ class CorsacPreferences(context: Context) {
         val RUNTIME_SETTING_KEYS: Set<String> = setOf(
             KEY_TRACKING_PROTECTION,
             KEY_COOKIE_POLICY,
+            KEY_QUERY_PARAM_STRIPPING,
+            KEY_BOUNCE_TRACKING_PROTECTION,
             KEY_HTTPS_ONLY_MODE,
             KEY_DOH_MODE,
             KEY_DOH_PROVIDER,
@@ -466,6 +500,12 @@ class CorsacPreferences(context: Context) {
         const val COOKIE_ISOLATE_TRACKERS = "isolate_trackers"
         const val COOKIE_BLOCK_THIRD_PARTY = "block_third_party"
         const val COOKIE_BLOCK_ALL = "block_all"
+        const val QUERY_STRIPPING_OFF = "off"
+        const val QUERY_STRIPPING_PRIVATE = "private_only"
+        const val QUERY_STRIPPING_ALWAYS = "always"
+        const val BOUNCE_TRACKING_OFF = "off"
+        const val BOUNCE_TRACKING_STANDBY = "standby"
+        const val BOUNCE_TRACKING_ENABLED = "enabled"
         const val HTTPS_ONLY_OFF = "off"
         const val HTTPS_ONLY_PRIVATE = "private_only"
         const val HTTPS_ONLY_ALWAYS = "always"

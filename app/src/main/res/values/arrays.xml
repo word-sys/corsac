@@ -45,6 +45,28 @@
         <item>block_all</item>
     </string-array>
 
+    <string-array name="pref_query_param_stripping_entries">
+        <item>Off</item>
+        <item>Private tabs only</item>
+        <item>Always</item>
+    </string-array>
+    <string-array name="pref_query_param_stripping_values">
+        <item>off</item>
+        <item>private_only</item>
+        <item>always</item>
+    </string-array>
+
+    <string-array name="pref_bounce_tracking_entries">
+        <item>Off</item>
+        <item>Standby (record interactions only)</item>
+        <item>Enabled (purge bounce trackers)</item>
+    </string-array>
+    <string-array name="pref_bounce_tracking_values">
+        <item>off</item>
+        <item>standby</item>
+        <item>enabled</item>
+    </string-array>
+
     <string-array name="pref_https_only_entries">
         <item>Off</item>
         <item>Private tabs only</item>

@@ -24,6 +24,24 @@
             app:title="@string/pref_cookie_policy_title"
             app:useSimpleSummaryProvider="true" />
 
+        <ListPreference
+            app:defaultValue="off"
+            app:entries="@array/pref_query_param_stripping_entries"
+            app:entryValues="@array/pref_query_param_stripping_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_query_param_stripping"
+            app:title="@string/pref_query_param_stripping_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <ListPreference
+            app:defaultValue="off"
+            app:entries="@array/pref_bounce_tracking_entries"
+            app:entryValues="@array/pref_bounce_tracking_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_bounce_tracking_protection"
+            app:title="@string/pref_bounce_tracking_title"
+            app:useSimpleSummaryProvider="true" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

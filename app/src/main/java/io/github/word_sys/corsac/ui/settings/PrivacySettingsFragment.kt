@@ -51,6 +51,31 @@ class PrivacySettingsFragment :
                 true
             }
 
+        findPreference<ListPreference>(CorsacPreferences.KEY_QUERY_PARAM_STRIPPING)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
+                if (runtimeManager != null && runtimeManager.isInitialized) {
+                    val (qpsNormal, qpsPrivate) = GeckoRuntimeManager.mapQueryParameterStripping(mode)
+                    runtimeManager.updateSettings(
+                        queryParameterStrippingEnabled = qpsNormal,
+                        queryParameterStrippingPrivateBrowsingEnabled = qpsPrivate,
+                    )
+                }
+                true
+            }
+
+        findPreference<ListPreference>(CorsacPreferences.KEY_BOUNCE_TRACKING_PROTECTION)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
+                if (runtimeManager != null && runtimeManager.isInitialized) {
+                    runtimeManager.updateSettings(
+                        bounceTrackingProtectionMode =
+                            GeckoRuntimeManager.mapBounceTrackingProtectionMode(mode),
+                    )
+                }
+                true
+            }
+
         findPreference<ListPreference>(CorsacPreferences.KEY_HTTPS_ONLY_MODE)
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
