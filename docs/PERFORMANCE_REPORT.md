@@ -1,5 +1,45 @@
 # Corsac Performance & Verification Report
 
+## Executive Summary — Final Verified Note 4 Metrics (`v0.1.0-esr153`)
+
+- **Report Finalized:** `2026-12-25`
+- **Reference Device:** Samsung Galaxy Note 4 (`SM-N910C`, Exynos 5433 8-core, Mali-T760, 3 GB RAM / `2,896,008 kB`, Android `6.0.1` / API `23`, `armeabi-v7a`)
+- **Engine Artifact:** Custom API-23-patched Firefox ESR 153 GeckoView (`app/libs/geckoview-corsac-armv7.aar`, `78,396,632 B` / `74.76 MiB`)
+- **Active Extensions During RAM Benchmarks:** `uBlock Origin` `1.78.0` + `Dark Reader` `4.9.138`
+
+| Metric | Final Verified Result | Source Step |
+| :--- | :--- | :--- |
+| Cold-start median (`about:home`) | **`522 ms`** `TotalTime` (`532 ms` `WaitTime`, `-14.4%` vs `610 ms` baseline; `0` Gecko procs, `90,700 KB` RSS) | Step 166 |
+| Cold-start median (restored `https://example.com`) | **`583 ms`** `TotalTime` (`591 ms` `WaitTime`, `-3.6%` vs `605 ms` baseline) | Step 166 |
+| `idle-home` PSS (calibrated `cap = 2`) | `321,405 KB` (`313.87 MiB`, `4` procs, saved homepage; `about:home` cold-start parent-only RSS `90.7 MB`) | Steps 166, 168 |
+| `1-tab` PSS (calibrated `cap = 2`) | `402,618 KB` (`393.18 MiB`, `4` procs) | Step 168 |
+| `5-tabs` PSS (calibrated `cap = 2`) | **`401,163 KB`** (`391.76 MiB`, `5` procs; `-62.98 MiB` / `-13.8%` vs `cap = 3`) | Step 168 |
+| `10-tabs` PSS (calibrated `cap = 2`) | **`397,722 KB`** (`388.40 MiB`, `5` procs; `-29.06 MiB` / `-7.0%` vs `cap = 3`) | Step 168 |
+| `with-extensions` PSS (`uBlock Origin` + `Dark Reader`) | `415,609 KB` (`405.87 MiB`, `5` procs, `0` `lmkd`/OOM kills; max `VSZ` `1,745,904 KB`) | Step 168 |
+| R8 release APK size (`app-release-unsigned.apk`, `useLegacyPackaging = false`) | **`144,376,705 B`** (`137.69 MiB`, `DEX_COUNT = 1`, `audit-apk: PASS`) | Step 174 |
+| Installed `/data/app` flash footprint (`useLegacyPackaging = false`) | **`140.10 MiB`** (`-64.96 MiB` / `-31.7%` vs `205.06 MiB` with `useLegacyPackaging = true`) | Step 161 |
+| `libxul.so` stripped size (`armeabi-v7a`) | `116,620,500 B` (`111.22 MiB` uncompressed in APK & `.aar`; `58,712,380 B` / `55.99 MiB` compressed in `.aar`) | Step 174 |
+| `LeakWatch` verdict | **`Leak Stress Test: PASS`** (`24/24 COLLECTED`, `0 LEAK_SUSPECT`, `Activities: 1 → 1`, `Dalvik Heap: 9,496 → 8,280 KB`) | Step 164 |
+| Background idle CPU (`onStop()`) | **`Background Idle CPU: PASS`** (`0%` in `top -n 1` and `dumpsys cpuinfo`; `1.90%` single-core-equiv / `~0.24%` of 8 cores via `/proc/<pid>/stat`, down from `233.40%` foreground) | Step 170 |
+| R8 `releaseDebuggable` end-to-end verification | **`R8 releaseDebuggable Note 4 Verification: PASS`** (`9/9` flows, `0` R8/fatal hits in `11,048` logcat lines) | Step 159 |
+| Phase 11 automated quality gates | Debug `StrictMode` clean, `connectedDebugAndroidTest` `8/8 PASS` (`SM-N910C - 6.0.1`), `testDebugUnitTest` `179/179 PASS`, `lintRelease` `0` errors (`NewApi`/`InlinedApi`/`ObsoleteSdkInt`/`ExportedReceiver`/`ExportedService`/`SetJavaScriptEnabled` all `0`), SPDX & repo hygiene `158/158 OK` | Steps 169, 171–173 |
+
+### Final R8 Release APK Audit (`scripts/audit-apk.sh`)
+
+- **Artifact:** `app/build/outputs/apk/release/app-release-unsigned.apk` (`assembleRelease`, `minSdkVersion=23`, `targetSdkVersion=34`, `LIB_ABIS=armeabi-v7a`, `DEX_COUNT=1`, `3,943` class descriptors)
+- **Result:** `audit-apk: PASS (app/build/outputs/apk/release/app-release-unsigned.apk)`
+
+| Section | Compressed (B) | Uncompressed (B) | APK MiB |
+| :--- | ---: | ---: | ---: |
+| `lib/` | `129,472,480` | `129,472,480` | `123.47` |
+| `classes*.dex` | `1,894,663` | `4,322,444` | `1.81` |
+| `res/` | `383,744` | `704,743` | `0.37` |
+| `assets/` | `11,981,414` | `12,063,789` | `11.43` |
+| `other` | `493,360` | `557,866` | `0.47` |
+| **`TOTAL APK`** | **`144,376,705`** | — | **`137.69`** |
+
+*(Notable entries: `lib/armeabi-v7a/libxul.so` `116,620,500 B` / `111.22 MiB` uncompressed; `classes.dex` `4,322,444 B` uncompressed / `1,894,663 B` compressed; `resources.arsc` `474,124 B` / `0.45 MiB`.)*
+
 ## Step 159 — R8 Minified APK Verification (`releaseDebuggable`)
 
 - **Date (UTC):** `2026-12-24T09:06:38Z`
