@@ -75,7 +75,7 @@ jobs:
             exit 1
           fi
 
-          missing=0
+          missing_secrets=()
           for secret_name in \
             CORSAC_KEYSTORE_BASE64 \
             CORSAC_KEYSTORE_PASSWORD \
@@ -83,15 +83,23 @@ jobs:
             CORSAC_KEY_PASSWORD
           do
             if [[ -z "${!secret_name:-}" ]]; then
-              echo "::error::Missing required GitHub secret: $secret_name (configure with 'gh secret set $secret_name')."
-              missing=1
+              missing_secrets+=("$secret_name")
             fi
           done
-          if [[ "$missing" -ne 0 ]]; then
+          if [[ "${#missing_secrets[@]}" -ne 0 ]]; then
+            if [[ "${{ github.event_name }}" == "push" ]]; then
+              echo "::notice::Signing secrets (${missing_secrets[*]}) are not configured in GitHub Actions; skipping hosted release build (publish locally via ./scripts/publish-release.sh)."
+              echo "skip_release=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            for secret_name in "${missing_secrets[@]}"; do
+              echo "::error::Missing required GitHub secret: $secret_name (configure with 'gh secret set $secret_name')."
+            done
             exit 1
           fi
 
           {
+            echo "skip_release=false"
             echo "release_tag=$release_tag"
             echo "engine_tag=$engine_tag"
             echo "engine_sha=$engine_sha"
@@ -99,6 +107,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Download and verify pinned prebuilt GeckoView AAR
+        if: steps.preflight.outputs.skip_release != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           ENGINE_TAG: ${{ steps.preflight.outputs.engine_tag }}
@@ -117,6 +126,7 @@ jobs:
           echo "Verified prebuilt AAR: app/libs/$AAR_NAME ($actual_sha)"
 
       - name: Configure Android SDK/NDK paths and decode signing keystore
+        if: steps.preflight.outputs.skip_release != 'true'
         env:
           CORSAC_KEYSTORE_BASE64: ${{ secrets.CORSAC_KEYSTORE_BASE64 }}
         run: |
@@ -139,6 +149,7 @@ jobs:
           echo "CORSAC_KEYSTORE_PATH=$keystore_path" >> "$GITHUB_ENV"
 
       - name: Build, audit, sign, and stage release artifacts
+        if: steps.preflight.outputs.skip_release != 'true'
         env:
           CORSAC_KEYSTORE_PASSWORD: ${{ secrets.CORSAC_KEYSTORE_PASSWORD }}
           CORSAC_KEY_ALIAS: ${{ secrets.CORSAC_KEY_ALIAS }}
@@ -149,6 +160,7 @@ jobs:
           ./gradlew --stop || true
 
       - name: Extract release notes and create GitHub Release
+        if: steps.preflight.outputs.skip_release != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ steps.preflight.outputs.release_tag }}
@@ -213,5 +225,5 @@ jobs:
           "${gh_cmd[@]}"
 
       - name: Clean up temporary keystore and release notes
-        if: always()
+        if: always() && steps.preflight.outputs.skip_release != 'true'
         run: rm -f "$RUNNER_TEMP/corsac-release.keystore" "$RUNNER_TEMP/release-notes.md"

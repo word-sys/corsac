@@ -231,14 +231,48 @@ else
   fi
 fi
 
+resolve_repo_slug() {
+  local remote_url
+  remote_url="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)"
+  remote_url="${remote_url%.git}"
+  if [[ "$remote_url" =~ ^https?://[^/]+/([^/]+/[^/]+)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  elif [[ "$remote_url" =~ ^git@[^:]+:([^/]+/[^/]+)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  elif [[ "$remote_url" =~ ^ssh://[^/]+/([^/]+/[^/]+)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  fi
+}
+
+lookup_release_by_tag() {
+  local slug="$1"
+  local target_tag="$2"
+  gh api "repos/${slug}/releases?per_page=100" | python3 -c '
+import json, sys
+tag = sys.argv[1]
+for rel in json.load(sys.stdin):
+    if rel.get("tag_name") == tag:
+        print(rel["id"], str(bool(rel.get("draft"))).lower())
+        break
+' "$target_tag"
+}
+
 # Stage 4: Build gh release command.
 assets=("$apk_rel" "dist/SHA256SUMS" "dist/MPL-2.0-SOURCE-OFFER.txt")
+gh_supports_verify_tag=0
+if gh release create --help 2>/dev/null | grep -q -- '--verify-tag'; then
+  gh_supports_verify_tag=1
+fi
+
 gh_cmd=(
   gh release create "$tag"
   "${assets[@]}"
   --title "Corsac $tag"
-  --verify-tag
 )
+
+if [[ "$gh_supports_verify_tag" -eq 1 ]]; then
+  gh_cmd+=(--verify-tag)
+fi
 
 if [[ "$use_gh_generated_notes" -eq 1 ]]; then
   gh_cmd+=(--generate-notes --notes-file "$notes_file")
@@ -254,6 +288,9 @@ if [[ "$is_prerelease" -eq 1 ]]; then
 fi
 
 if [[ "$dry_run" -eq 1 ]]; then
+  if [[ "$gh_supports_verify_tag" -eq 0 ]]; then
+    echo "INFO [dry-run]: local gh lacks --verify-tag; real publish will verify remote tag via git ls-remote."
+  fi
   echo ""
   echo "=== Assets ==="
   printf '  - %s\n' "${assets[@]}"
@@ -269,25 +306,40 @@ if [[ "$dry_run" -eq 1 ]]; then
   exit 0
 fi
 
-if gh release view "$tag" >/dev/null 2>&1; then
-  existing_draft="$(gh release view "$tag" --json isDraft --jq .isDraft)"
+if [[ "$gh_supports_verify_tag" -eq 0 ]]; then
+  if ! git -C "$REPO_ROOT" ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+    echo "ERROR: Remote tag 'refs/tags/$tag' not found on origin; push the tag before publishing." >&2
+    exit 1
+  fi
+fi
+
+repo_slug="$(resolve_repo_slug)"
+if [[ -z "$repo_slug" ]]; then
+  echo "ERROR: Could not determine GitHub owner/repo slug from git remote 'origin'." >&2
+  exit 1
+fi
+
+release_info="$(lookup_release_by_tag "$repo_slug" "$tag")"
+if [[ -n "$release_info" ]]; then
+  read -r release_id existing_draft <<< "$release_info"
   if [[ "$existing_draft" != "true" ]]; then
     echo "ERROR: Release '$tag' already exists and is published (immutable release safety)." >&2
     exit 1
   fi
   gh release upload "$tag" "${assets[@]}" --clobber
-  edit_cmd=(
-    gh release edit "$tag"
-    --title "Corsac $tag"
-    --notes-file "$notes_file"
-  )
+  draft_bool="true"
   if [[ "$is_draft" -eq 0 ]]; then
-    edit_cmd+=(--draft=false)
+    draft_bool="false"
   fi
+  prerelease_bool="false"
   if [[ "$is_prerelease" -eq 1 ]]; then
-    edit_cmd+=(--prerelease)
+    prerelease_bool="true"
   fi
-  "${edit_cmd[@]}"
+  gh api -X PATCH "repos/${repo_slug}/releases/${release_id}" \
+    -f name="Corsac $tag" \
+    -F body=@"$notes_file" \
+    -F draft="$draft_bool" \
+    -F prerelease="$prerelease_bool" >/dev/null
   echo "publish-release: updated draft release $tag"
 else
   "${gh_cmd[@]}"

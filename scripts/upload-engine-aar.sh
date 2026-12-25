@@ -149,12 +149,45 @@ if ! gh auth status >/dev/null 2>&1; then
   exit 1
 fi
 
-if gh release view "$engine_tag" >/dev/null 2>&1; then
+resolve_repo_slug() {
+  local remote_url
+  remote_url="$(git -C "$REPO_ROOT" remote get-url origin 2>/dev/null || true)"
+  remote_url="${remote_url%.git}"
+  if [[ "$remote_url" =~ ^https?://[^/]+/([^/]+/[^/]+)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  elif [[ "$remote_url" =~ ^git@[^:]+:([^/]+/[^/]+)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  elif [[ "$remote_url" =~ ^ssh://[^/]+/([^/]+/[^/]+)$ ]]; then
+    printf '%s\n' "${BASH_REMATCH[1]}"
+  fi
+}
+
+lookup_release_id() {
+  local slug="$1"
+  local target_tag="$2"
+  gh api "repos/${slug}/releases?per_page=100" | python3 -c '
+import json, sys
+tag = sys.argv[1]
+for rel in json.load(sys.stdin):
+    if rel.get("tag_name") == tag:
+        print(rel["id"])
+        break
+' "$target_tag"
+}
+
+repo_slug="$(resolve_repo_slug)"
+if [[ -z "$repo_slug" ]]; then
+  echo "ERROR: Could not determine GitHub owner/repo slug from git remote 'origin'." >&2
+  exit 1
+fi
+
+release_id="$(lookup_release_id "$repo_slug" "$engine_tag")"
+if [[ -n "$release_id" ]]; then
   gh release upload "$engine_tag" "$aar_path" --clobber
-  gh release edit "$engine_tag" \
-    --prerelease \
-    --title "Corsac Engine $engine_tag ($ESR_TAG)" \
-    --notes "$release_notes"
+  gh api -X PATCH "repos/${repo_slug}/releases/${release_id}" \
+    -f name="Corsac Engine $engine_tag ($ESR_TAG)" \
+    -f body="$release_notes" \
+    -F prerelease=true >/dev/null
   echo "upload-engine-aar: updated pre-release $engine_tag"
 else
   "${gh_cmd[@]}"
