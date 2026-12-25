@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.engine
 
+import android.app.ActivityManager
 import android.content.Context
+import android.os.Build
 import android.os.Looper
 import io.github.word_sys.corsac.BuildConfig
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.tabs.SessionPool
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import java.io.File
 import java.util.concurrent.Executors
@@ -25,6 +28,16 @@ class GeckoRuntimeManager(context: Context) {
         val v5Enabled: Boolean,
         val globalCacheEnabled: Boolean,
         val realTimeEnabled: Boolean,
+    )
+
+    data class EngineTuningProfile(
+        val domIpcProcessCount: Int,
+        val memoryCacheCapacityKb: Int,
+        val imageSurfaceCacheMaxKb: Int,
+        val mediaMemoryCacheMaxKb: Int,
+        val webRenderOptimizedShaders: Boolean,
+        val webRenderMaxPartialPresentRects: Int,
+        val webRenderAllowPartialPresentBufferAge: Boolean,
     )
 
     data class TrackingProtectionConfig(
@@ -66,6 +79,10 @@ class GeckoRuntimeManager(context: Context) {
     private val appContext = context.applicationContext
     private var attachedPreferences: CorsacPreferences? = null
     private var prefListener: CorsacPreferences.ChangeListener? = null
+    @Volatile
+    private var cachedConfigYaml: String? = null
+    @Volatile
+    private var cachedConfigFile: File? = null
 
     internal var onApplyRuntimeUpdate: ((RuntimeSettingUpdate) -> Unit)? = null
 
@@ -144,7 +161,7 @@ class GeckoRuntimeManager(context: Context) {
         var created: GeckoRuntime? = null
         val runtime = synchronized(lock) {
             runtimeInstance?.let { return@synchronized it }
-            val prefs = CorsacPreferences(appContext)
+            val prefs = attachedPreferences ?: CorsacPreferences(appContext)
             val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
             val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
             val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
@@ -172,7 +189,6 @@ class GeckoRuntimeManager(context: Context) {
 
             val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
             val configFile = ensureRuntimeConfigFile(
-                filesDir = appContext.filesDir,
                 sendDoNotTrack = prefs.sendDoNotTrackEnabled,
                 resistFingerprinting = prefs.resistFingerprintingEnabled,
                 webrtcPolicy = prefs.webrtcPolicy,
@@ -324,6 +340,15 @@ class GeckoRuntimeManager(context: Context) {
         )
     }
 
+    fun prewarmRuntimeConfigOnIo(prefs: CorsacPreferences) {
+        ensureRuntimeConfigFile(
+            sendDoNotTrack = prefs.sendDoNotTrackEnabled,
+            resistFingerprinting = prefs.resistFingerprintingEnabled,
+            webrtcPolicy = prefs.webrtcPolicy,
+            refererTrimmingPolicy = prefs.refererTrimmingPolicy,
+        )
+    }
+
     fun persistRuntimeConfigPrefs(
         prefs: CorsacPreferences,
         sendDoNotTrack: Boolean = prefs.sendDoNotTrackEnabled,
@@ -332,7 +357,6 @@ class GeckoRuntimeManager(context: Context) {
         refererTrimmingPolicy: String = prefs.refererTrimmingPolicy,
     ) {
         ensureRuntimeConfigFile(
-            filesDir = appContext.filesDir,
             sendDoNotTrack = sendDoNotTrack,
             resistFingerprinting = resistFingerprinting,
             webrtcPolicy = webrtcPolicy,
@@ -341,40 +365,48 @@ class GeckoRuntimeManager(context: Context) {
     }
 
     fun persistDoNotTrackPref(enabled: Boolean) {
-        persistRuntimeConfigPrefs(CorsacPreferences(appContext), sendDoNotTrack = enabled)
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), sendDoNotTrack = enabled)
     }
 
     fun persistResistFingerprintingPref(enabled: Boolean) {
-        persistRuntimeConfigPrefs(CorsacPreferences(appContext), resistFingerprinting = enabled)
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), resistFingerprinting = enabled)
     }
 
     fun persistWebRtcPolicyPref(policy: String) {
-        persistRuntimeConfigPrefs(CorsacPreferences(appContext), webrtcPolicy = policy)
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), webrtcPolicy = policy)
     }
 
     fun persistRefererTrimmingPref(policy: String) {
-        persistRuntimeConfigPrefs(CorsacPreferences(appContext), refererTrimmingPolicy = policy)
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), refererTrimmingPolicy = policy)
     }
 
     private fun ensureRuntimeConfigFile(
-        filesDir: File,
         sendDoNotTrack: Boolean,
         resistFingerprinting: Boolean,
         webrtcPolicy: String,
         refererTrimmingPolicy: String,
     ): File {
+        val tuning = resolveDeviceTuningProfile(appContext)
+        val yaml = buildRuntimeConfigYaml(
+            sendDoNotTrack = sendDoNotTrack,
+            resistFingerprinting = resistFingerprinting,
+            webrtcPolicy = webrtcPolicy,
+            refererTrimmingPolicy = refererTrimmingPolicy,
+            tuning = tuning,
+        )
+        val cachedFile = cachedConfigFile
+        if (cachedFile != null && cachedConfigYaml == yaml) {
+            return cachedFile
+        }
         val writeBlock = {
+            val filesDir = appContext.filesDir
             val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
-            val yaml = buildRuntimeConfigYaml(
-                sendDoNotTrack = sendDoNotTrack,
-                resistFingerprinting = resistFingerprinting,
-                webrtcPolicy = webrtcPolicy,
-                refererTrimmingPolicy = refererTrimmingPolicy,
-            )
             if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != yaml) {
                 filesDir.mkdirs()
                 configFile.writeText(yaml, Charsets.UTF_8)
             }
+            cachedConfigFile = configFile
+            cachedConfigYaml = yaml
             configFile
         }
         return if (Looper.myLooper() != null && Looper.myLooper() == Looper.getMainLooper()) {
@@ -399,6 +431,57 @@ class GeckoRuntimeManager(context: Context) {
         internal const val PREF_MEMORY_CACHE_CAPACITY_KB = 16384
         internal const val PREF_IMAGE_SURFACE_CACHE_MAX_KB = 32768
         internal const val PREF_MEDIA_MEMORY_CACHE_MAX_KB = 8192
+
+        internal val LEGACY_LOW_RAM_TUNING = EngineTuningProfile(
+            domIpcProcessCount = PREF_DOM_IPC_PROCESS_COUNT,
+            memoryCacheCapacityKb = PREF_MEMORY_CACHE_CAPACITY_KB,
+            imageSurfaceCacheMaxKb = PREF_IMAGE_SURFACE_CACHE_MAX_KB,
+            mediaMemoryCacheMaxKb = PREF_MEDIA_MEMORY_CACHE_MAX_KB,
+            webRenderOptimizedShaders = false,
+            webRenderMaxPartialPresentRects = 0,
+            webRenderAllowPartialPresentBufferAge = false,
+        )
+
+        internal val MODERN_HIGH_RAM_TUNING = EngineTuningProfile(
+            domIpcProcessCount = 2,
+            memoryCacheCapacityKb = 32768,
+            imageSurfaceCacheMaxKb = 65536,
+            mediaMemoryCacheMaxKb = 16384,
+            webRenderOptimizedShaders = true,
+            webRenderMaxPartialPresentRects = 1,
+            webRenderAllowPartialPresentBufferAge = false,
+        )
+
+        internal fun computeEngineTuningProfile(
+            sdkInt: Int,
+            totalMemBytes: Long,
+            isLowRamDevice: Boolean,
+            targetAbi: String,
+        ): EngineTuningProfile {
+            return if (
+                sdkInt >= Build.VERSION_CODES.P &&
+                !isLowRamDevice &&
+                totalMemBytes > SessionPool.LOW_RAM_THRESHOLD_BYTES &&
+                targetAbi == "arm64-v8a"
+            ) {
+                MODERN_HIGH_RAM_TUNING
+            } else {
+                LEGACY_LOW_RAM_TUNING
+            }
+        }
+
+        internal fun resolveDeviceTuningProfile(context: Context): EngineTuningProfile {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return LEGACY_LOW_RAM_TUNING
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            return computeEngineTuningProfile(
+                sdkInt = Build.VERSION.SDK_INT,
+                totalMemBytes = memInfo.totalMem,
+                isLowRamDevice = am.isLowRamDevice,
+                targetAbi = BuildConfig.TARGET_ABI,
+            )
+        }
 
         // Single space-delimited string: ContentBlocking.listsToPref rejects commas while
         // URLQueryStrippingListService splits privacy.query_stripping.strip_list on spaces.
@@ -441,17 +524,21 @@ class GeckoRuntimeManager(context: Context) {
             resistFingerprinting: Boolean = false,
             webrtcPolicy: String = CorsacPreferences.WEBRTC_ENABLED,
             refererTrimmingPolicy: String = CorsacPreferences.REFERER_FULL,
+            tuning: EngineTuningProfile = LEGACY_LOW_RAM_TUNING,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
             return "prefs:\n" +
                 "  security.chrome_baseline_csp.enabled: false\n" +
                 "  pdfjs.disabled: false\n" +
-                "  dom.ipc.processCount: $PREF_DOM_IPC_PROCESS_COUNT\n" +
+                "  dom.ipc.processCount: ${tuning.domIpcProcessCount}\n" +
                 "  fission.webContentIsolationStrategy: $PREF_WEB_CONTENT_ISOLATION_STRATEGY\n" +
-                "  browser.cache.memory.capacity: $PREF_MEMORY_CACHE_CAPACITY_KB\n" +
-                "  image.mem.surfacecache.max_size_kb: $PREF_IMAGE_SURFACE_CACHE_MAX_KB\n" +
-                "  media.memory_cache_max_size: $PREF_MEDIA_MEMORY_CACHE_MAX_KB\n" +
+                "  browser.cache.memory.capacity: ${tuning.memoryCacheCapacityKb}\n" +
+                "  image.mem.surfacecache.max_size_kb: ${tuning.imageSurfaceCacheMaxKb}\n" +
+                "  media.memory_cache_max_size: ${tuning.mediaMemoryCacheMaxKb}\n" +
+                "  gfx.webrender.use-optimized-shaders: ${tuning.webRenderOptimizedShaders}\n" +
+                "  gfx.webrender.max-partial-present-rects: ${tuning.webRenderMaxPartialPresentRects}\n" +
+                "  gfx.webrender.allow-partial-present-buffer-age: ${tuning.webRenderAllowPartialPresentBufferAge}\n" +
                 "  security.webauth.webauthn: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +

@@ -156,3 +156,11 @@
 -dontwarn com.google.common.base.Predicate
 -dontwarn com.google.common.collect.ImmutableList
 -dontwarn com.google.common.collect.UnmodifiableIterator
+
+# Strip verbose/debug/info Log calls in release builds (preserve Log.w / Log.e).
+-assumenosideeffects class android.util.Log {
+    public static boolean isLoggable(java.lang.String, int);
+    public static int v(...);
+    public static int d(...);
+    public static int i(...);
+}

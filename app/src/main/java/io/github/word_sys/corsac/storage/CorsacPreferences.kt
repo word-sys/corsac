@@ -728,7 +728,7 @@ class CorsacPreferences(context: Context) {
             }
         }
 
-        // Warm SharedPreferencesImpl off the main thread so startup ThemeController reads hit memory.
+        // Warm startup SharedPreferencesImpl files off the main thread so cold-start reads hit memory.
         fun preloadDefaultPrefsOnIo(context: Context) {
             val appContext = context.applicationContext
             runCatching {
@@ -742,6 +742,14 @@ class CorsacPreferences(context: Context) {
                         io.github.word_sys.corsac.ui.settings.ThemeController.LEGACY_KEY_THEME_MODE,
                         null,
                     )
+                    appContext.getSharedPreferences(
+                        TopSitesStore.PREFS_NAME,
+                        Context.MODE_PRIVATE,
+                    ).contains(TopSitesStore.KEY_TOP_SITES)
+                    appContext.getSharedPreferences(
+                        SearchEngineStore.PREFS_NAME,
+                        Context.MODE_PRIVATE,
+                    ).contains(SearchEngineStore.KEY_ACTIVE_ENGINE_ID)
                 }.get()
             }
         }

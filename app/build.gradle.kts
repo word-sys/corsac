@@ -57,8 +57,8 @@ android {
         applicationId = "io.github.word_sys.corsac"
         minSdk = 23
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.2.0-esr153"
+        versionCode = 4
+        versionName = "0.2.1-esr153"
 
         buildConfigField("String", "ESR_COMMIT", "\"${escapeBuildConfigString(esrCommit)}\"")
         buildConfigField("String", "ESR_TAG", "\"${escapeBuildConfigString(esrTag)}\"")
@@ -91,6 +91,9 @@ android {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
+            vcsInfo {
+                include = false
+            }
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
             }
@@ -118,20 +121,29 @@ android {
         noCompress += "ja"
     }
 
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+
     packaging {
         resources {
             excludes += listOf(
                 "META-INF/*.kotlin_module",
+                "META-INF/*.version",
+                "META-INF/com/android/build/gradle/app-metadata.properties",
                 "META-INF/LICENSE*",
                 "META-INF/NOTICE*",
                 "META-INF/**/LICENSE*",
                 "META-INF/**/NOTICE*",
+                "kotlin/**",
+                "kotlin-tooling-metadata.json",
                 "DebugProbesKt.bin",
             )
         }
         jniLibs {
-            // Saves 64.96 MiB installed /data/app flash on API 23 by mmap'ing .so directly from base.apk (see docs/PERFORMANCE_REPORT.md Step 161).
-            useLegacyPackaging = false
+            // v0.2.1: compress .so inside APK (~45-50% smaller downloads per ABI) while keeping ELF64 16 KB alignment.
+            useLegacyPackaging = true
         }
     }
 

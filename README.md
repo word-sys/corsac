@@ -1,6 +1,6 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <p align="center">
-  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" width="128" height="128" alt="Corsac Browser Icon" />
+  <img src="app/src/main/res/mipmap-xxxhdpi/ic_launcher.webp" width="128" height="128" alt="Corsac Browser Icon" />
 </p>
 
 <h1 align="center">Corsac</h1>
@@ -61,7 +61,7 @@ Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0es
 | Key | Value |
 | :--- | :--- |
 | Application ID | `io.github.word_sys.corsac` |
-| Current Release | `0.2.0-esr153` (`versionCode = 3`) |
+| Current Release | `0.2.1-esr153` (`versionCode = 4`) |
 | License | `MPL-2.0` ([LICENSE](LICENSE)) |
 | Engine Base | Firefox ESR 153 (`FIREFOX_153_9_0esr_RELEASE`, commit `ddb95fa1bb32`) |
 | Android SDK | `minSdk 23` / `targetSdk 34` / `compileSdk 35` |
@@ -85,8 +85,9 @@ Measured on the `v0.1.0-esr153` reference device (Exynos 5433 8-core, Mali-T760,
 | RAM — `with-extensions` PSS | `405.87 MiB` | `415,609 KB` (`uBlock Origin` + `Dark Reader`, `5` processes, `0` OOM/`lmkd` kills) |
 | Background idle CPU (`onStop()`) | **`0%`** | `top` / `dumpsys cpuinfo`; `~0.24%` of 8 cores via `/proc/<pid>/stat` |
 | Memory leak stress test (`LeakWatch`) | **`PASS`** | `24/24` closed tabs collected, `0` leak suspects |
-| R8 release APK size (`armeabi-v7a`, `DEX_COUNT = 1`) | **`137.76 MiB`** signed | `144,452,020 B` (`v1` + `v2` signatures; `137.69 MiB` / `144,376,705 B` unsigned) |
-| Installed `/data/app` flash (`useLegacyPackaging = false`) | **`140.10 MiB`** | Saves `64.96 MiB` vs extracted native libs (`205.06 MiB`) |
+| R8 release APK size (`armeabi-v7a`, `v0.1.0`, `useLegacyPackaging = false`) | `137.76 MiB` signed | `144,452,020 B` (`v1` + `v2` signatures; `137.69 MiB` / `144,376,705 B` unsigned) |
+| R8 release APK size (`v0.2.1`, compressed `.so` downloads) | **`76.42 MiB`** / **`79.78 MiB`** | Unsigned: `80,131,821 B` (`armeabi-v7a`, `-44.5%`) &middot; `83,652,167 B` (`arm64-v8a`, `-54.8%`, `16 KB` aligned) |
+| Installed `/data/app` flash (`v0.1.0`, `useLegacyPackaging = false`) | `140.10 MiB` | `v0.2.1` enables `useLegacyPackaging = true` for smaller downloads (`~+65 MiB` extracted flash on API 23) |
 | Verified WebExtensions | **`PASS`** | **uBlock Origin** (`1.78.0` / `1.78.2` from AMO), **Dark Reader** (`4.9.138` from AMO), **Decentraleyes** (`3.0.3` local `.xpi` SAF sideload + clean uninstall); Private Browsing opt-in isolation verified |
 | Automated & Release QA | **`PASS`** | `18/18` Note 4 RC scenarios `PASS`, `MPL-2.0` source-offer (`16/16` checksums) `PASS`, `179/179` unit tests `PASS`, `8/8` Note 4 instrumentation tests `PASS`, `lintRelease` `0` errors |
 
@@ -103,20 +104,20 @@ Verify checksums before installing:
 ```bash
 sha256sum -c SHA256SUMS
 # Optional signature check:
-apksigner verify --verbose --print-certs corsac-0.2.0-esr153-arm64-v8a-release.apk
+apksigner verify --verbose --print-certs corsac-0.2.1-esr153-arm64-v8a-release.apk
 ```
 
 Install over ADB:
 
 ```bash
 # Modern 64-bit device (fresh install)
-adb install corsac-0.2.0-esr153-arm64-v8a-release.apk
+adb install corsac-0.2.1-esr153-arm64-v8a-release.apk
 
 # Legacy 32-bit device (fresh install)
-adb install corsac-0.2.0-esr153-armeabi-v7a-release.apk
+adb install corsac-0.2.1-esr153-armeabi-v7a-release.apk
 
 # In-place upgrade of an existing release install (same signing key)
-adb install -r corsac-0.2.0-esr153-arm64-v8a-release.apk
+adb install -r corsac-0.2.1-esr153-arm64-v8a-release.apk
 ```
 
 > **Note:** Switching from a debug build to a signed release build requires `adb uninstall io.github.word_sys.corsac` first because the signing keys differ.

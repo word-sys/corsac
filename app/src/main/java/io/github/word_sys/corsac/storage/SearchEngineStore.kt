@@ -33,16 +33,28 @@ class SearchEngineStore(
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
     )
 
+    @Volatile
+    private var cachedCustomRaw: String? = null
+    @Volatile
+    private var cachedCustomEngines: List<SearchEngine> = emptyList()
+
     fun getAllEngines(): List<SearchEngine> = BUNDLED_ENGINES + getCustomEngines()
 
     fun getCustomEngines(): List<SearchEngine> {
         val raw = prefs.getString(KEY_CUSTOM_ENGINES, null) ?: return emptyList()
-        return parseCustomEngines(raw)
+        if (raw == cachedCustomRaw) {
+            return cachedCustomEngines
+        }
+        return parseCustomEngines(raw).also { parsed ->
+            cachedCustomEngines = parsed
+            cachedCustomRaw = raw
+        }
     }
 
     fun getActiveEngine(): SearchEngine {
         val activeId = prefs.getString(KEY_ACTIVE_ENGINE_ID, DEFAULT_ENGINE_ID)
-        return getAllEngines().firstOrNull { it.id == activeId } ?: DEFAULT_ENGINE
+        BUNDLED_ENGINES.firstOrNull { it.id == activeId }?.let { return it }
+        return getCustomEngines().firstOrNull { it.id == activeId } ?: DEFAULT_ENGINE
     }
 
     fun setActiveEngine(id: String): Boolean {
@@ -139,7 +151,10 @@ class SearchEngineStore(
             }
             array.put(obj)
         }
-        prefs.edit().putString(KEY_CUSTOM_ENGINES, array.toString()).apply()
+        val json = array.toString()
+        cachedCustomEngines = engines.toList()
+        cachedCustomRaw = json
+        prefs.edit().putString(KEY_CUSTOM_ENGINES, json).apply()
     }
 
     private fun parseCustomEngines(raw: String): List<SearchEngine> {
@@ -171,8 +186,8 @@ class SearchEngineStore(
     }
 
     companion object {
-        private const val PREFS_NAME = "corsac_search_engines"
-        private const val KEY_ACTIVE_ENGINE_ID = "active_engine_id"
+        internal const val PREFS_NAME = "corsac_search_engines"
+        internal const val KEY_ACTIVE_ENGINE_ID = "active_engine_id"
         private const val KEY_CUSTOM_ENGINES = "custom_engines_json"
         const val DEFAULT_ENGINE_ID = "duckduckgo"
 

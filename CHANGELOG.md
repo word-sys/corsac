@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-25
+
+### Changed
+- **APK Size Optimization (`useLegacyPackaging = true`):** Compressed native GeckoView `.so` libraries inside the APK, cutting unsigned APK download size from `137.80 MiB` → **`76.42 MiB`** (`-44.5%`) on `armeabi-v7a` and `176.43 MiB` → **`79.78 MiB`** (`-54.8%`) on `arm64-v8a` with zero engine recompile (`ELF64_16KB_ALIGNMENT=PASS` preserved; trades `~65 MiB` extra installed flash on API 23 for extracted `.so` libs).
+- **Packaging, R8 & Icon Cleanup:** Enabled `android.r8.optimizedResourceShrinking=true`, disabled `vcsInfo` and `dependenciesInfo`, stripped release `Log.v`/`d`/`i` calls (preserving `Log.w`/`e`), excluded `60` `META-INF/*.version` files and `kotlin/**` metadata (keeping `META-INF/services/**` intact for coroutines), and converted all `10/10` `mipmap-*/ic_launcher*.png` icons to lossless WebP (`97,240 B → 51,616 B`, `-46.9%`).
+- **Device-Adaptive GeckoView Tuning:** Added `EngineTuningProfile` in `GeckoRuntimeManager` so `arm64-v8a` API 28+ devices with `> 3.2 GiB` non-low-RAM memory get `dom.ipc.processCount = 2`, `32/64/16 MiB` caches, WebRender optimized shaders, and `max-partial-present-rects = 1`, while keeping verified `LEGACY_LOW_RAM_TUNING` defaults on `armeabi-v7a`, API < 28, and low-RAM devices.
+
+### Improved
+- **Cold-Start I/O Elimination:** Extended `CorsacPreferences.preloadDefaultPrefsOnIo` to warm `corsac_top_sites` and `corsac_search_engines` off the main thread; moved `filesDir`/`cacheDir` resolution lazily off the main thread in `SessionStateSerializer`, `TabThumbnailManager`, `FaviconCache`, and `GeckoRuntimeManager.getOrCreate()`; moved `TabThumbnailManager.pruneOrphans` filename resolution onto its background executor; scheduled `prewarmRuntimeConfigOnIo` during deferred idle startup.
+- **In-Memory Caching:** Added raw-string-keyed volatile caches to `TopSitesStore` and `SearchEngineStore` (plus bundled-first lookup in `getActiveEngine()`), an in-memory YAML/file cache in `GeckoRuntimeManager`, and a bounded `256 KiB` monogram bitmap `LruCache` in `FaviconCache`.
+
+### Verified
+- `210/210` unit tests `PASS`, `lintRelease` `0` errors, `audit-xml-api23: OK`, `check-license-headers: OK (174 files)`, `check-repo-hygiene: OK`, `audit-apk: PASS` for both `armeabi-v7a` (`76.42 MiB`) and `arm64-v8a` (`79.78 MiB`, `ELF64_16KB_ALIGNMENT=PASS`).
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

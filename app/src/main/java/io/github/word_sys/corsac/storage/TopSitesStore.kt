@@ -19,6 +19,10 @@ class TopSitesStore(context: Context) {
         PREFS_NAME,
         Context.MODE_PRIVATE,
     )
+    @Volatile
+    private var cachedRaw: String? = null
+    @Volatile
+    private var cachedSites: List<TopSite>? = null
 
     fun getAll(): List<TopSite> {
         val raw = prefs.getString(KEY_TOP_SITES, null)
@@ -27,7 +31,14 @@ class TopSitesStore(context: Context) {
             saveAll(defaults)
             return defaults
         }
-        return parse(raw)
+        val cached = cachedSites
+        if (raw == cachedRaw && cached != null) {
+            return cached
+        }
+        return parse(raw).also { parsed ->
+            cachedSites = parsed
+            cachedRaw = raw
+        }
     }
 
     fun pin(title: String, url: String): List<TopSite> {
@@ -73,7 +84,10 @@ class TopSitesStore(context: Context) {
             }
             array.put(obj)
         }
-        prefs.edit().putString(KEY_TOP_SITES, array.toString()).apply()
+        val json = array.toString()
+        cachedSites = sites.toList()
+        cachedRaw = json
+        prefs.edit().putString(KEY_TOP_SITES, json).apply()
     }
 
     private fun parse(raw: String): List<TopSite> {
@@ -102,7 +116,7 @@ class TopSitesStore(context: Context) {
     )
 
     companion object {
-        private const val PREFS_NAME = "corsac_top_sites"
-        private const val KEY_TOP_SITES = "top_sites_json"
+        internal const val PREFS_NAME = "corsac_top_sites"
+        internal const val KEY_TOP_SITES = "top_sites_json"
     }
 }

@@ -277,5 +277,63 @@ class CorsacPreferencesListenerTest {
         assertTrue(yamlWebRtcOff.contains("  media.peerconnection.enabled: false\n"))
         assertTrue(yamlWebRtcOff.contains("  media.peerconnection.ice.proxy_only: true\n"))
         assertTrue(yamlWebRtcOff.contains("  network.http.referer.XOriginTrimmingPolicy: 1\n"))
+        assertTrue(yamlWebRtcOff.contains("  gfx.webrender.use-optimized-shaders: false\n"))
+        assertTrue(yamlWebRtcOff.contains("  gfx.webrender.max-partial-present-rects: 0\n"))
+        assertTrue(yamlWebRtcOff.contains("  gfx.webrender.allow-partial-present-buffer-age: false\n"))
+
+        val yamlModern = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+        )
+        assertTrue(yamlModern.contains("  dom.ipc.processCount: 2\n"))
+        assertTrue(yamlModern.contains("  browser.cache.memory.capacity: 32768\n"))
+        assertTrue(yamlModern.contains("  image.mem.surfacecache.max_size_kb: 65536\n"))
+        assertTrue(yamlModern.contains("  media.memory_cache_max_size: 16384\n"))
+        assertTrue(yamlModern.contains("  gfx.webrender.use-optimized-shaders: true\n"))
+        assertTrue(yamlModern.contains("  gfx.webrender.max-partial-present-rects: 1\n"))
+        assertTrue(yamlModern.contains("  gfx.webrender.allow-partial-present-buffer-age: false\n"))
+    }
+
+    @Test
+    fun engineTuningProfileSelectsLegacyOrModernAppropriately() {
+        val note4 = GeckoRuntimeManager.computeEngineTuningProfile(
+            sdkInt = 23,
+            totalMemBytes = 3_000_000_000L,
+            isLowRamDevice = false,
+            targetAbi = "armeabi-v7a",
+        )
+        assertEquals(GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING, note4)
+
+        val modern32Bit = GeckoRuntimeManager.computeEngineTuningProfile(
+            sdkInt = 31,
+            totalMemBytes = 8_000_000_000L,
+            isLowRamDevice = false,
+            targetAbi = "armeabi-v7a",
+        )
+        assertEquals(GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING, modern32Bit)
+
+        val lowRamArm64 = GeckoRuntimeManager.computeEngineTuningProfile(
+            sdkInt = 31,
+            totalMemBytes = 3_000_000_000L,
+            isLowRamDevice = false,
+            targetAbi = "arm64-v8a",
+        )
+        assertEquals(GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING, lowRamArm64)
+
+        val flaggedLowRamArm64 = GeckoRuntimeManager.computeEngineTuningProfile(
+            sdkInt = 31,
+            totalMemBytes = 8_000_000_000L,
+            isLowRamDevice = true,
+            targetAbi = "arm64-v8a",
+        )
+        assertEquals(GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING, flaggedLowRamArm64)
+
+        val s10Plus = GeckoRuntimeManager.computeEngineTuningProfile(
+            sdkInt = 31,
+            totalMemBytes = 8_000_000_000L,
+            isLowRamDevice = false,
+            targetAbi = "arm64-v8a",
+        )
+        assertEquals(GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING, s10Plus)
     }
 }

@@ -303,3 +303,33 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 ### Result
 
 `Background Idle CPU: PASS` (`0%` in `top -n 1` and `dumpsys cpuinfo`, `1.90%` single-core-equivalent / `~0.24%` total CPU via `/proc/<pid>/stat` once the initial child extension burst settled).
+
+## v0.2.1 — Optimization Update
+
+- **Date (UTC):** `2026-12-25`
+- **Version:** `0.2.1-esr153` (`versionCode = 4`)
+- **Automated Verification:** `210/210` unit tests `PASS`, `lintRelease` `0` errors (`110` warnings), `audit-xml-api23: OK`, `check-license-headers: OK (174 files)`, `check-repo-hygiene: OK`, `audit-apk: PASS` on both ABIs (`DEX_COUNT=1`, `3,967` class descriptors, `ELF64_16KB_ALIGNMENT=PASS` on `arm64-v8a`).
+- **Live Hardware Check:** No ADB device was connected at build time; run a live smoke/StrictMode check on Galaxy S10+ (`arm64-v8a`) and/or Galaxy Note 4 (`armeabi-v7a`) after signing and installing.
+
+### APK Size Comparison (`v0.2.0` Signed vs. `v0.2.1` Unsigned)
+
+| Artifact / Section | `v0.2.0` `armeabi-v7a` | `v0.2.1` `armeabi-v7a` | Delta | `v0.2.0` `arm64-v8a` | `v0.2.1` `arm64-v8a` | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `lib/` (compressed in APK) | `129,472,480 B` | **`65,347,684 B`** | **`-49.5%`** | `169,939,728 B` | **`68,867,976 B`** | **`-59.5%`** |
+| `classes*.dex` (compressed) | `1.83 MiB` | `1,902,897 B` (`1.81 MiB`) | — | `1.83 MiB` | `1,903,017 B` (`1.81 MiB`) | — |
+| `res/` (compressed) | `0.37 MiB` | **`338,379 B` (`0.32 MiB`)** | **`-13.5%`** | `0.37 MiB` | **`338,379 B` (`0.32 MiB`)** | **`-13.5%`** |
+| `assets/` (compressed) | `11.43 MiB` | `11,981,684 B` (`11.43 MiB`) | `0%` | `11.43 MiB` | `11,981,659 B` (`11.43 MiB`) | `0%` |
+| `META-INF/*.version` files | `60` | **`0`** | **`-60`** | `60` | **`0`** | **`-60`** |
+| `kotlin/**` + tooling metadata | `8` | **`0`** | **`-8`** | `8` | **`0`** | **`-8`** |
+| `META-INF/services/**` (coroutines) | `2` | **`2` (kept)** | `0` | `2` | **`2` (kept)** | `0` |
+| **`TOTAL APK`** | **`144,495,344 B` (`137.80 MiB`)** | **`80,131,821 B` (`76.42 MiB`)** | **`-61.38 MiB` (`-44.5%`)** | **`184,996,724 B` (`176.43 MiB`)** | **`83,652,167 B` (`79.78 MiB`)** | **`-96.65 MiB` (`-54.8%`)** |
+
+*Trade-off note:* `v0.2.1` switches `packaging.jniLibs.useLegacyPackaging = true` (reversing the Step 161 choice) to cut download APK sizes by `44.5%` (`armeabi-v7a`) and `54.8%` (`arm64-v8a`) with zero engine recompile. On install, Android extracts native `.so` files to `/data/app/.../lib/` (adding `~65 MiB` installed flash on API 23 vs `useLegacyPackaging = false`). `ELF64_16KB_ALIGNMENT=PASS` remains enforced on all 11 `arm64-v8a` shared libraries.
+
+### Startup, Caching & Engine Tuning Improvements
+
+- **Startup `SharedPreferences` & Lazy Directory Resolution:** Extended `CorsacPreferences.preloadDefaultPrefsOnIo` to warm `corsac_top_sites` and `corsac_search_engines` alongside default and legacy theme prefs on `CorsacPrefsIO`; converted `SessionStateSerializer`, `TabThumbnailManager`, and `FaviconCache` to resolve `filesDir`/`cacheDir` lazily off the main thread; moved `TabThumbnailManager.pruneOrphans` filename resolution onto its background executor.
+- **In-Memory Caching:** Added raw-JSON-keyed volatile caches to `TopSitesStore` and `SearchEngineStore` (plus bundled-first lookup in `getActiveEngine()`), and a bounded `256 KiB` monogram bitmap `LruCache` to `FaviconCache`.
+- **Zero-IO Runtime Config & Prewarming:** Reused `attachedPreferences` in `GeckoRuntimeManager.getOrCreate()`, moved `appContext.filesDir` resolution into `CorsacRuntimeIO`, cached generated YAML/file in memory, and scheduled `prewarmRuntimeConfigOnIo` during deferred idle startup.
+- **Device-Adaptive GeckoView Tuning:** Added `EngineTuningProfile` selecting `MODERN_HIGH_RAM_TUNING` (`dom.ipc.processCount = 2`, `32/64/16 MiB` caches, WebRender optimized shaders + `max-partial-present-rects = 1`) on `arm64-v8a` API 28+ devices with `> 3.2 GiB` non-low-RAM memory, while preserving `LEGACY_LOW_RAM_TUNING` (Step 162 + Patch 0013 defaults) on `armeabi-v7a`, API < 28, and low-RAM devices.
+- **Lossless WebP & R8 Cleanup:** Converted all `10/10` `mipmap-*/ic_launcher*.png` icons to lossless WebP (`97,240 B → 51,616 B`, `-46.9%`), enabled `android.r8.optimizedResourceShrinking=true`, disabled `vcsInfo` and `dependenciesInfo`, stripped `Log.v`/`d`/`i` in release builds, and excluded `META-INF/*.version`, `kotlin/**`, `kotlin-tooling-metadata.json`, and `app-metadata.properties`.

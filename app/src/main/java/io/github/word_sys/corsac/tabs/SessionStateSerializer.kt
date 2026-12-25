@@ -11,12 +11,20 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
-class SessionStateSerializer(
-    private val sessionsDir: File,
+class SessionStateSerializer private constructor(
+    private val sessionsDirProvider: () -> File,
 ) {
+    constructor(sessionsDir: File) : this({ sessionsDir })
+
     constructor(context: Context) : this(
-        File(context.applicationContext.filesDir, SESSIONS_DIR_NAME),
+        sessionsDirProvider = context.applicationContext.let { appCtx ->
+            { File(appCtx.filesDir, SESSIONS_DIR_NAME) }
+        },
     )
+
+    private val sessionsDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        sessionsDirProvider()
+    }
 
     data class RestoredSession(
         val tabs: List<TabModel>,

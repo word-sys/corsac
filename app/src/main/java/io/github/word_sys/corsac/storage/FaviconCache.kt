@@ -29,14 +29,21 @@ import org.mozilla.geckoview.WebRequest
 
 class FaviconCache(
     context: Context,
-    private val diskDir: File = File(context.applicationContext.cacheDir, FAVICONS_DIR_NAME),
+    diskDir: File? = null,
     private val runtimeProvider: () -> GeckoRuntime? = { null },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     maxMemoryBytes: Int = MAX_MEMORY_BYTES,
     private val maxDiskBytes: Long = MAX_DISK_BYTES,
 ) {
     private val appContext = context.applicationContext
+    private val diskDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        diskDir ?: File(appContext.cacheDir, FAVICONS_DIR_NAME)
+    }
     private val memoryCache = object : LruCache<String, Bitmap>(maxMemoryBytes) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            value.allocationByteCount.coerceAtLeast(1)
+    }
+    private val monogramCache = object : LruCache<String, Bitmap>(MAX_MONOGRAM_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             value.allocationByteCount.coerceAtLeast(1)
     }
@@ -111,6 +118,8 @@ class FaviconCache(
         val paletteIndex = abs(cleanHost.hashCode()) % TILE_COLOR_RES_IDS.size
         val bgColor = ContextCompat.getColor(appContext, TILE_COLOR_RES_IDS[paletteIndex])
         val fgColor = ContextCompat.getColor(appContext, R.color.chrome_tile_text)
+        val monogramKey = "$letter:$bgColor:$fgColor"
+        monogramCache.get(monogramKey)?.takeUnless { it.isRecycled }?.let { return it }
 
         val bitmap = Bitmap.createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -124,19 +133,23 @@ class FaviconCache(
         }
         val baseline = ICON_SIZE_PX / 2f - (paint.descent() + paint.ascent()) / 2f
         canvas.drawText(letter, ICON_SIZE_PX / 2f, baseline, paint)
+        monogramCache.put(monogramKey, bitmap)
         return bitmap
     }
 
     fun trim() {
         memoryCache.evictAll()
+        monogramCache.evictAll()
     }
 
     fun trimToHalf() {
         memoryCache.trimToSize(memoryCache.maxSize() / 2)
+        monogramCache.trimToSize(monogramCache.maxSize() / 2)
     }
 
     suspend fun clear() {
         memoryCache.evictAll()
+        monogramCache.evictAll()
         withContext(ioDispatcher) {
             if (!diskDir.exists()) return@withContext
             diskDir.listFiles()?.forEach { file ->
@@ -298,6 +311,7 @@ class FaviconCache(
         const val FAVICONS_DIR_NAME = "favicons"
         const val ICON_SIZE_PX = 48
         const val MAX_MEMORY_BYTES = 2 * 1024 * 1024
+        private const val MAX_MONOGRAM_CACHE_BYTES = 256 * 1024
         const val MAX_DISK_BYTES = 8L * 1024L * 1024L
         private const val MAX_DOWNLOAD_BYTES = 256 * 1024
         private const val FETCH_TIMEOUT_MS = 3_000L

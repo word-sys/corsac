@@ -193,6 +193,7 @@ class CorsacApplication : Application() {
         val registerIdle = {
             Looper.myQueue().addIdleHandler {
                 appIoScope.launch {
+                    runCatching { runtimeManager.prewarmRuntimeConfigOnIo(preferences) }
                     runCatching { IncomingFileHandler.cleanupStaleFiles(cacheDir) }
                     runCatching { database.openHelper.readableDatabase }
                     runCatching { siteJavaScriptStore.preload() }

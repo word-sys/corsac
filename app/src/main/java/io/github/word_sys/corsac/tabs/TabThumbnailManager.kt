@@ -23,12 +23,20 @@ import java.util.concurrent.Executors
 import kotlin.math.abs
 import org.mozilla.geckoview.GeckoView
 
-class TabThumbnailManager(
-    private val thumbsDir: File,
+class TabThumbnailManager private constructor(
+    private val thumbsDirProvider: () -> File,
 ) {
+    constructor(thumbsDir: File) : this({ thumbsDir })
+
     constructor(context: Context) : this(
-        File(context.applicationContext.cacheDir, THUMBS_DIR_NAME),
+        thumbsDirProvider = context.applicationContext.let { appCtx ->
+            { File(appCtx.cacheDir, THUMBS_DIR_NAME) }
+        },
     )
+
+    private val thumbsDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        thumbsDirProvider()
+    }
 
     private val memoryCache = object : LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int =
@@ -176,9 +184,9 @@ class TabThumbnailManager(
     }
 
     fun pruneOrphans(validNormalTabIds: Set<String>) {
-        val validNames = validNormalTabIds.mapTo(HashSet(validNormalTabIds.size)) { thumbFile(it).name }
         executor.execute {
             if (!thumbsDir.exists()) return@execute
+            val validNames = validNormalTabIds.mapTo(HashSet(validNormalTabIds.size)) { thumbFile(it).name }
             thumbsDir.listFiles()?.forEach { file ->
                 val name = file.name
                 if (name.endsWith(TMP_SUFFIX)) {

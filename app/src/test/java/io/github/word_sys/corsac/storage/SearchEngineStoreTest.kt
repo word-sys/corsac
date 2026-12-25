@@ -101,4 +101,18 @@ class SearchEngineStoreTest {
         assertEquals("duckduckgo", reloaded.getActiveEngine().id)
         assertTrue(reloaded.getCustomEngines().isEmpty())
     }
+
+    @Test
+    fun keepsCustomEngineCacheCoherentAcrossInstances() {
+        val context = RuntimeEnvironment.getApplication()
+        val other = SearchEngineStore(context)
+        assertEquals(0, store.getCustomEngines().size)
+
+        val added = other.addCustomEngine("Second", "https://second.example.org/?q=%s")
+        assertNotNull(added)
+        assertEquals(listOf(added!!.id), store.getCustomEngines().map { it.id })
+
+        assertTrue(other.removeCustomEngine(added.id))
+        assertTrue(store.getCustomEngines().isEmpty())
+    }
 }
