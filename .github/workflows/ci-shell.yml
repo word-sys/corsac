@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MPL-2.0
+name: CI Hygiene & Audits
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-shell-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Check repository hygiene
+        run: ./scripts/check-repo-hygiene.sh
+
+      - name: Check SPDX license headers
+        run: ./scripts/check-license-headers.sh
+
+      - name: Audit XML API 23 compatibility and sharpness rules
+        run: ./scripts/audit-xml-api23.sh
+
+      - name: Check shell script syntax
+        run: |
+          for script in scripts/*.sh; do
+            bash -n "$script"
+          done
+
+      - name: Lint shell scripts with shellcheck
+        run: |
+          command -v shellcheck >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y shellcheck)
+          shellcheck scripts/*.sh
+
+      - name: Run unit tests (when prebuilt GeckoView AAR is available)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          set -a
+          source upstream.env
+          set +a
+
+          aar_path="app/libs/${GECKOVIEW_AAR_NAME:-geckoview-corsac-armv7.aar}"
+          engine_tag="${ENGINE_RELEASE_TAG:-UNPINNED}"
+          engine_sha="${GECKOVIEW_AAR_SHA256:-UNPINNED}"
+
+          if [[ ! -f "$aar_path" && "$engine_tag" != "UNPINNED" && "$engine_sha" != "UNPINNED" ]]; then
+            mkdir -p app/libs
+            if gh release download "$engine_tag" \
+              --pattern "${GECKOVIEW_AAR_NAME:-geckoview-corsac-armv7.aar}" \
+              --dir app/libs; then
+              actual_sha="$(sha256sum "$aar_path" | awk '{print $1}')"
+              if [[ "$actual_sha" != "$engine_sha" ]]; then
+                echo "::error::Downloaded AAR SHA-256 mismatch: expected $engine_sha, got $actual_sha"
+                rm -f "$aar_path"
+                exit 1
+              fi
+            else
+              echo "::notice::Could not download prebuilt engine AAR from tag $engine_tag; skipping Android unit tests."
+              rm -f "$aar_path"
+            fi
+          fi
+
+          if [[ -f "$aar_path" ]]; then
+            ./gradlew :app:testDebugUnitTest --no-daemon
+          else
+            echo "::notice::Skipping :app:testDebugUnitTest because $aar_path is not supplied in CI (GeckoView is never vendored in Git or compiled on hosted runners)."
+          fi
