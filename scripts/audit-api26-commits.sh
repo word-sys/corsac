@@ -4,6 +4,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 set -a
+# shellcheck source=../upstream.env
 source "$REPO_ROOT/upstream.env"
 set +a
 
@@ -28,7 +29,10 @@ run_grep() {
     return 0
   fi
   local out
-  out="$(cd "$GECKO_DIR" && grep -rnE "$pattern" "${existing[@]}" 2>/dev/null || true)"
+  out="$(
+    cd "$GECKO_DIR"
+    grep -rnE "$pattern" "${existing[@]}" 2>/dev/null || true
+  )"
   if [[ -z "$out" ]]; then
     echo "(none)"
   else

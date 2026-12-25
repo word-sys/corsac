@@ -20,6 +20,7 @@ done
 JDK_MAJOR=17
 if [[ -f "$REPO_ROOT/upstream.env" ]]; then
   set -a
+  # shellcheck source=../upstream.env
   source "$REPO_ROOT/upstream.env"
   set +a
 fi

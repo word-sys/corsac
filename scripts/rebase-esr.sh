@@ -8,6 +8,16 @@ GECKO_DIR="$REPO_ROOT/upstream/gecko"
 PATCH_DIR="$REPO_ROOT/patches"
 SERIES_FILE="$PATCH_DIR/series"
 
+dryrun_base="/tmp/corsac-rebase-dryrun"
+tmp_wt=""
+cleanup_dryrun() {
+  if [[ -n "$tmp_wt" ]]; then
+    git -C "$GECKO_DIR" worktree remove --force "$tmp_wt" >/dev/null 2>&1 || rm -rf "$tmp_wt"
+    git -C "$GECKO_DIR" worktree prune >/dev/null 2>&1 || true
+  fi
+  rmdir "$dryrun_base" 2>/dev/null || true
+}
+
 usage() {
   cat <<EOF
 Usage: $0 [--dry-run] [--depth=N] <new-esr153-tag-or-commit>
@@ -171,14 +181,8 @@ fi
 total="${#patches[@]}"
 
 if [[ "$dry_run" -eq 1 ]]; then
-  dryrun_base="/tmp/corsac-rebase-dryrun"
   mkdir -p "$dryrun_base"
   tmp_wt="$(mktemp -d "$dryrun_base/wt.XXXXXX")"
-  cleanup_dryrun() {
-    git -C "$GECKO_DIR" worktree remove --force "$tmp_wt" >/dev/null 2>&1 || rm -rf "$tmp_wt"
-    git -C "$GECKO_DIR" worktree prune >/dev/null 2>&1 || true
-    rmdir "$dryrun_base" 2>/dev/null || true
-  }
   trap cleanup_dryrun EXIT
 
   git -C "$GECKO_DIR" worktree add --quiet --detach "$tmp_wt" "$new_commit"

@@ -4,6 +4,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 set -a
+# shellcheck source=../upstream.env
 source "$REPO_ROOT/upstream.env"
 set +a
 

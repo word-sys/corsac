@@ -114,7 +114,7 @@ compute_stats() {
     median_val="${sorted[$mid]}"
   else
     mid=$((count / 2))
-    median_val=$(( (sorted[$((mid - 1))] + sorted[$mid]) / 2 ))
+    median_val=$(( (sorted[mid - 1] + sorted[mid]) / 2 ))
   fi
 
   printf '%s: min=%s median=%s max=%s\n' "$label" "$min_val" "$median_val" "$max_val"

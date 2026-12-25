@@ -4,6 +4,7 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 set -a
+# shellcheck source=../upstream.env
 source "$REPO_ROOT/upstream.env"
 set +a
 
@@ -50,6 +51,13 @@ while IFS= read -r raw || [[ -n "$raw" ]]; do
   patches+=("$line")
 done < "$SERIES_FILE"
 
+tmp_wt=""
+cleanup_patch_check() {
+  if [[ -n "$tmp_wt" ]]; then
+    git -C "$GECKO_DIR" worktree remove --force "$tmp_wt" >/dev/null 2>&1 || rm -rf "$tmp_wt"
+  fi
+}
+
 if [[ "$check_only" -eq 1 ]]; then
   if [[ "${#patches[@]}" -eq 0 ]]; then
     echo "apply-patches: check OK (0 patches)"
@@ -57,10 +65,7 @@ if [[ "$check_only" -eq 1 ]]; then
   fi
 
   tmp_wt="$(mktemp -d "${TMPDIR:-/tmp}/corsac-patch-check.XXXXXX")"
-  cleanup() {
-    git -C "$GECKO_DIR" worktree remove --force "$tmp_wt" >/dev/null 2>&1 || rm -rf "$tmp_wt"
-  }
-  trap cleanup EXIT
+  trap cleanup_patch_check EXIT
 
   git -C "$GECKO_DIR" worktree add --quiet --detach "$tmp_wt" "$ESR_COMMIT"
   for p in "${patches[@]}"; do
