@@ -18,7 +18,8 @@ Run the end-to-end Corsac release build pipeline:
   6. ./gradlew [clean] :app:testDebugUnitTest :app:lintRelease :app:assembleRelease
   7. ./scripts/audit-apk.sh <built-release-apk>
   8. Stage APK to dist/corsac-<versionName>-<TARGET_ABI>-release.apk and verify v1/v2 signature when signed
-  9. Generate and verify dist/SHA256SUMS
+  9. Generate dist/MPL-2.0-SOURCE-OFFER.txt
+  10. Generate and verify dist/SHA256SUMS
 
 Options:
   --skip-clean  Omit the Gradle clean task before assembling release
@@ -83,19 +84,19 @@ if [[ -n "${CORSAC_KEYSTORE_PATH:-}" && \
   is_signed_build=1
 fi
 
-echo "==> [1/7] Repository hygiene check"
+echo "==> [1/10] Repository hygiene check"
 ./scripts/check-repo-hygiene.sh
 
-echo "==> [2/7] SPDX license header check"
+echo "==> [2/10] SPDX license header check"
 ./scripts/check-license-headers.sh
 
-echo "==> [3/7] GeckoView AAR audit"
+echo "==> [3/10] GeckoView AAR audit"
 ./scripts/audit-aar.sh
 
-echo "==> [4/7] Native API 23 symbol audit"
+echo "==> [4/10] Native API 23 symbol audit"
 ./scripts/audit-symbols.sh
 
-echo "==> [5/7] XML API 23 & sharpness audit"
+echo "==> [5/10] XML API 23 & sharpness audit"
 ./scripts/audit-xml-api23.sh
 
 gradle_tasks=()
@@ -104,7 +105,7 @@ if [[ "$skip_clean" -eq 0 ]]; then
 fi
 gradle_tasks+=(:app:testDebugUnitTest :app:lintRelease :app:assembleRelease)
 
-echo "==> [6/7] Gradle build & quality gates (${gradle_tasks[*]})"
+echo "==> [6/10] Gradle build & quality gates (${gradle_tasks[*]})"
 ./gradlew "${gradle_tasks[@]}"
 
 release_dir="$REPO_ROOT/app/build/outputs/apk/release"
@@ -124,7 +125,7 @@ else
   fi
 fi
 
-echo "==> [7/7] Release APK audit"
+echo "==> [7/10] Release APK audit"
 ./scripts/audit-apk.sh "$built_apk"
 
 find_apksigner() {
@@ -153,7 +154,7 @@ staged_apk="$dist_dir/corsac-${version_name}-${TARGET_ABI}-release.apk"
 mkdir -p "$dist_dir"
 cp -f "$built_apk" "$staged_apk"
 
-echo "==> [8/9] Signature verification"
+echo "==> [8/10] Signature verification"
 if is_apk_signed "$staged_apk"; then
   apksigner_bin="$(find_apksigner)"
   if [[ -z "$apksigner_bin" || ! -x "$apksigner_bin" ]]; then
@@ -175,11 +176,11 @@ else
   echo "Signature check skipped: staged APK is unsigned (set CORSAC_KEYSTORE_* env vars for a signed release)."
 fi
 
-echo "==> [9/9] Generating dist/SHA256SUMS"
-sum_targets=("$(basename "$staged_apk")")
-if [[ -f "$dist_dir/MPL-2.0-SOURCE-OFFER.txt" ]]; then
-  sum_targets+=("MPL-2.0-SOURCE-OFFER.txt")
-fi
+echo "==> [9/10] Generating dist/MPL-2.0-SOURCE-OFFER.txt"
+./scripts/generate-mpl-source-manifest.sh --output="$dist_dir/MPL-2.0-SOURCE-OFFER.txt"
+
+echo "==> [10/10] Generating dist/SHA256SUMS"
+sum_targets=("$(basename "$staged_apk")" "MPL-2.0-SOURCE-OFFER.txt")
 (
   cd "$dist_dir"
   sha256sum "${sum_targets[@]}" > SHA256SUMS
@@ -189,4 +190,5 @@ fi
 apk_bytes="$(wc -c < "$staged_apk" | tr -d ' ')"
 echo "build-release: OK ($sign_status)"
 echo "  staged: $staged_apk ($apk_bytes bytes)"
+echo "  manifest: $dist_dir/MPL-2.0-SOURCE-OFFER.txt"
 echo "  checksums: $dist_dir/SHA256SUMS"
