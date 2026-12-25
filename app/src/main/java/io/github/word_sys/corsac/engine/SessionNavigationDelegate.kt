@@ -13,6 +13,7 @@ import org.mozilla.geckoview.WebRequestError
 class SessionNavigationDelegate(
     private val tabId: String,
     private val updateState: ((TabState) -> TabState) -> Unit,
+    private val isPrivate: Boolean = false,
     private val listenerProvider: () -> Listener? = { null },
 ) : GeckoSession.NavigationDelegate {
 
@@ -33,7 +34,11 @@ class SessionNavigationDelegate(
         if (!url.isNullOrEmpty() && !url.startsWith(ERROR_PAGE_URI)) {
             val isDataUri = url.startsWith("data:", ignoreCase = true)
             updateState { state ->
-                if (isDataUri && state.isReaderActive) state else state.copy(url = url)
+                if (isDataUri && state.isReaderActive) {
+                    state
+                } else {
+                    state.copy(url = url, isHttpsOnlyBlocked = false)
+                }
             }
             listenerProvider()?.onLocationChanged(url, hasUserGesture)
         }
@@ -100,8 +105,13 @@ class SessionNavigationDelegate(
             AppCompatDelegate.MODE_NIGHT_NO -> builder.appendQueryParameter("theme", "light")
             else -> Unit
         }
-        if (error.code == WebRequestError.ERROR_HTTPS_ONLY) {
+        val isHttpsOnlyError = error.code == WebRequestError.ERROR_HTTPS_ONLY
+        updateState { it.copy(isHttpsOnlyBlocked = isHttpsOnlyError) }
+        if (isHttpsOnlyError) {
             builder.appendQueryParameter("httpsOnly", "1")
+            if (isPrivate) {
+                builder.appendQueryParameter("private", "1")
+            }
         }
         return GeckoResult.fromValue(builder.build().toString())
     }

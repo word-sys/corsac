@@ -143,6 +143,16 @@
       display: none;
     }
 
+    .notice {
+      margin: 0 0 16px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-left: 3px solid var(--danger);
+      font-size: 13px;
+      color: var(--text);
+    }
+
     .actions {
       display: flex;
       flex-wrap: wrap;
@@ -250,6 +260,7 @@
     </div>
     <p id="error-msg" class="msg">An error occurred while loading this page.</p>
     <div id="error-uri" class="uri"></div>
+    <p id="https-only-notice" class="notice hidden"></p>
     <div class="actions">
       <button id="retry-btn" class="primary" type="button">Try Again</button>
       <button id="back-btn" class="secondary hidden" type="button">Go Back</button>
@@ -348,12 +359,24 @@
         });
       }
 
-      if (params.httpsOnly === "1" && typeof document.reloadWithHttpsOnlyException === "function") {
-        var httpBtn = document.getElementById("http-btn");
-        httpBtn.classList.remove("hidden");
-        httpBtn.addEventListener("click", function () {
-          document.reloadWithHttpsOnlyException();
-        });
+      if (params.httpsOnly === "1") {
+        var isPrivateMode = params.private === "1";
+        var notice = document.getElementById("https-only-notice");
+        notice.textContent = isPrivateMode
+          ? "HTTPS-Only mode blocked an unencrypted connection. Continuing allows HTTP for this site only until private tabs are closed."
+          : "HTTPS-Only mode blocked an unencrypted connection. Continuing allows HTTP for this site for the current session; you can re-enable HTTPS-Only anytime from the address bar lock icon.";
+        notice.classList.remove("hidden");
+
+        if (typeof document.reloadWithHttpsOnlyException === "function") {
+          var httpBtn = document.getElementById("http-btn");
+          httpBtn.textContent = isPrivateMode
+            ? "Continue to HTTP (This Private Session)"
+            : "Continue to HTTP (This Session)";
+          httpBtn.classList.remove("hidden");
+          httpBtn.addEventListener("click", function () {
+            document.reloadWithHttpsOnlyException();
+          });
+        }
       }
     })();
   </script>

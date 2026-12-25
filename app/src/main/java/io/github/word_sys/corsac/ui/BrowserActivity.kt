@@ -43,6 +43,7 @@ import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.storage.ClearDataOptions
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.storage.SearchEngineStore
 import io.github.word_sys.corsac.storage.ReaderAppearance
 import io.github.word_sys.corsac.storage.TopSite
@@ -83,6 +84,7 @@ import io.github.word_sys.corsac.util.PrintPdfHelper
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlClassifier
 import java.io.File
+import java.lang.ref.WeakReference
 import java.util.Locale
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -91,6 +93,7 @@ import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.PanZoomController
+import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebResponse
 
@@ -264,10 +267,14 @@ class BrowserActivity :
             ) {
                 findInPageController.dismiss()
             }
-            activeSession?.let {
-                CorsacApplication.from(this@BrowserActivity)
-                    .readerModeController
-                    .onSessionNavigated(it, url)
+            activeSession?.let { session ->
+                val app = CorsacApplication.from(this@BrowserActivity)
+                if (HttpsOnlyBypassStore.isHttpsOnlyActive(app.preferences.httpsOnlyMode, session.isPrivate) &&
+                    HttpsOnlyBypassStore.isHttpUrl(url)
+                ) {
+                    app.httpsOnlyBypassStore.recordBypass(url, session.isPrivate)
+                }
+                app.readerModeController.onSessionNavigated(session, url)
             }
         }
 
@@ -502,6 +509,10 @@ class BrowserActivity :
                         session.reload()
                     },
                     onClearSiteData = ::clearSiteDataForHost,
+                    httpsOnlyMode = app.preferences.httpsOnlyMode,
+                    onRevokeHttpsOnlyBypass = { host ->
+                        revokeHttpsOnlyBypassForHost(host, session)
+                    },
                 )
             }
         }
@@ -2089,6 +2100,30 @@ class BrowserActivity :
                 showSnackbar(getString(R.string.security_site_data_cleared, host))
                 activeSession?.reload()
             }
+        }
+    }
+
+    private fun revokeHttpsOnlyBypassForHost(host: String, session: CorsacSession) {
+        val app = CorsacApplication.from(this)
+        app.httpsOnlyBypassStore.removeBypass(host, session.isPrivate)
+        val activityRef = WeakReference(this)
+        val onComplete = {
+            val activity = activityRef.get()
+            if (activity != null && !activity.isDestroyed) {
+                activity.showSnackbar(activity.getString(R.string.security_https_only_reenabled, host))
+                session.reload(bypassCache = true)
+            }
+        }
+        runCatching {
+            app.runtimeManager.getOrCreate()
+                .storageController
+                .clearDataFromHost(host, StorageController.ClearFlags.PERMISSIONS)
+                .accept(
+                    { onComplete() },
+                    { onComplete() },
+                )
+        }.onFailure {
+            onComplete()
         }
     }
 

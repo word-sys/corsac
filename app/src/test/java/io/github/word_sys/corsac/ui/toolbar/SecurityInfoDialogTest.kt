@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.ui.toolbar
 
 import android.app.Application
 import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
@@ -10,6 +11,7 @@ import androidx.room.Room
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.CorsacDatabase
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
 import java.util.concurrent.Executor
@@ -151,6 +153,112 @@ class SecurityInfoDialogTest {
         )
         assertEquals(View.GONE, homeDialog!!.findViewById<View>(R.id.security_permissions_section)!!.visibility)
         homeDialog.dismiss()
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun resolveHttpsOnlyUiStateCoversModesAndTabStates() {
+        val httpNormal = TabState(tabId = "1", url = "http://router.lan/", isSecure = false, isPrivate = false)
+        val httpPrivate = httpNormal.copy(isPrivate = true)
+        val httpsNormal = httpNormal.copy(url = "https://example.com", isSecure = true)
+        val blockedPrivate = httpPrivate.copy(isHttpsOnlyBlocked = true)
+
+        assertEquals(
+            SecurityInfoDialog.HttpsOnlyUiState.NONE,
+            SecurityInfoDialog.resolveHttpsOnlyUiState(httpNormal, CorsacPreferences.HTTPS_ONLY_OFF),
+        )
+        assertEquals(
+            SecurityInfoDialog.HttpsOnlyUiState.NONE,
+            SecurityInfoDialog.resolveHttpsOnlyUiState(httpNormal, CorsacPreferences.HTTPS_ONLY_PRIVATE),
+        )
+        assertEquals(
+            SecurityInfoDialog.HttpsOnlyUiState.BYPASSED,
+            SecurityInfoDialog.resolveHttpsOnlyUiState(httpPrivate, CorsacPreferences.HTTPS_ONLY_PRIVATE),
+        )
+        assertEquals(
+            SecurityInfoDialog.HttpsOnlyUiState.BYPASSED,
+            SecurityInfoDialog.resolveHttpsOnlyUiState(httpNormal, CorsacPreferences.HTTPS_ONLY_ALWAYS),
+        )
+        assertEquals(
+            SecurityInfoDialog.HttpsOnlyUiState.NONE,
+            SecurityInfoDialog.resolveHttpsOnlyUiState(httpsNormal, CorsacPreferences.HTTPS_ONLY_ALWAYS),
+        )
+        assertEquals(
+            SecurityInfoDialog.HttpsOnlyUiState.BLOCKED,
+            SecurityInfoDialog.resolveHttpsOnlyUiState(blockedPrivate, CorsacPreferences.HTTPS_ONLY_PRIVATE),
+        )
+    }
+
+    @Test
+    fun showsHttpsOnlyBypassAndReenableActionInNormalAndPrivateTabs() {
+        val controller = Robolectric.buildActivity(TestHostActivity::class.java).setup()
+        val activity = controller.get()
+        activity.setTheme(R.style.Theme_Corsac)
+
+        var revokedHost: String? = null
+        val normalDialog = SecurityInfoDialog.show(
+            activity = activity,
+            state = TabState(tabId = "1", url = "http://router.lan/", isSecure = false, isPrivate = false),
+            trackingProtectionEnabled = true,
+            onToggleTrackingProtection = {},
+            onClearSiteData = {},
+            permissionRepository = repo,
+            mainDispatcher = Dispatchers.Unconfined,
+            httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_ALWAYS,
+            onRevokeHttpsOnlyBypass = { host -> revokedHost = host },
+        )!!
+        assertEquals(View.VISIBLE, normalDialog.findViewById<View>(R.id.security_https_only_section)!!.visibility)
+        assertEquals(
+            activity.getString(R.string.security_https_only_bypassed_session),
+            normalDialog.findViewById<TextView>(R.id.security_https_only_status)!!.text.toString(),
+        )
+        val reenableBtn = normalDialog.findViewById<Button>(R.id.security_https_only_reenable)!!
+        assertEquals(View.VISIBLE, reenableBtn.visibility)
+        reenableBtn.performClick()
+        assertEquals("router.lan", revokedHost)
+
+        val privateDialog = SecurityInfoDialog.show(
+            activity = activity,
+            state = TabState(tabId = "2", url = "http://secret.lan/", isSecure = false, isPrivate = true),
+            trackingProtectionEnabled = true,
+            onToggleTrackingProtection = {},
+            onClearSiteData = {},
+            permissionRepository = repo,
+            mainDispatcher = Dispatchers.Unconfined,
+            httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_PRIVATE,
+            onRevokeHttpsOnlyBypass = {},
+        )!!
+        assertEquals(
+            activity.getString(R.string.security_https_only_bypassed_private),
+            privateDialog.findViewById<TextView>(R.id.security_https_only_status)!!.text.toString(),
+        )
+        privateDialog.dismiss()
+
+        val blockedDialog = SecurityInfoDialog.show(
+            activity = activity,
+            state = TabState(
+                tabId = "3",
+                url = "http://blocked.lan/",
+                isSecure = false,
+                isPrivate = true,
+                isHttpsOnlyBlocked = true,
+            ),
+            trackingProtectionEnabled = true,
+            onToggleTrackingProtection = {},
+            onClearSiteData = {},
+            permissionRepository = repo,
+            mainDispatcher = Dispatchers.Unconfined,
+            httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_PRIVATE,
+            onRevokeHttpsOnlyBypass = {},
+        )!!
+        assertEquals(View.VISIBLE, blockedDialog.findViewById<View>(R.id.security_https_only_section)!!.visibility)
+        assertEquals(
+            activity.getString(R.string.security_status_https_only_blocked),
+            blockedDialog.findViewById<TextView>(R.id.security_status_text)!!.text.toString(),
+        )
+        assertEquals(View.GONE, blockedDialog.findViewById<View>(R.id.security_https_only_reenable)!!.visibility)
+        blockedDialog.dismiss()
 
         controller.pause().stop().destroy()
     }

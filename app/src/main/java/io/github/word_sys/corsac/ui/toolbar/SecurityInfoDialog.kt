@@ -14,6 +14,8 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogSecurityInfoBinding
 import io.github.word_sys.corsac.databinding.ItemSecurityPermissionBinding
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
@@ -27,6 +29,12 @@ import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
 
 object SecurityInfoDialog {
+    enum class HttpsOnlyUiState {
+        NONE,
+        BLOCKED,
+        BYPASSED,
+    }
+
     private val LOCAL_SCHEMES = setOf(
         "about",
         "file",
@@ -35,6 +43,20 @@ object SecurityInfoDialog {
         "data",
         "blob",
     )
+
+    fun resolveHttpsOnlyUiState(
+        state: TabState,
+        httpsOnlyMode: String,
+    ): HttpsOnlyUiState {
+        if (!HttpsOnlyBypassStore.isHttpsOnlyActive(httpsOnlyMode, state.isPrivate)) {
+            return HttpsOnlyUiState.NONE
+        }
+        return when {
+            state.isHttpsOnlyBlocked -> HttpsOnlyUiState.BLOCKED
+            HttpsOnlyBypassStore.isHttpUrl(state.url) && !state.isSecure -> HttpsOnlyUiState.BYPASSED
+            else -> HttpsOnlyUiState.NONE
+        }
+    }
 
     fun show(
         activity: Activity,
@@ -45,6 +67,8 @@ object SecurityInfoDialog {
         permissionRepository: SitePermissionRepository? =
             (activity.applicationContext as? CorsacApplication)?.sitePermissionRepository,
         mainDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+        httpsOnlyMode: String = CorsacPreferences.HTTPS_ONLY_OFF,
+        onRevokeHttpsOnlyBypass: ((String) -> Unit)? = null,
     ): AlertDialog? {
         if (activity.isFinishing || activity.isDestroyed) return null
 
@@ -66,6 +90,7 @@ object SecurityInfoDialog {
 
         binding.securityHost.text = host
 
+        val httpsOnlyState = resolveHttpsOnlyUiState(state, httpsOnlyMode)
         val (iconRes, colorRes, statusRes) = when {
             isFile -> Triple(
                 R.drawable.ic_file_generic,
@@ -76,6 +101,11 @@ object SecurityInfoDialog {
                 R.drawable.ic_lock,
                 R.color.chrome_text_secondary,
                 R.string.security_status_local,
+            )
+            httpsOnlyState == HttpsOnlyUiState.BLOCKED -> Triple(
+                R.drawable.ic_warning,
+                R.color.chrome_security_insecure,
+                R.string.security_status_https_only_blocked,
             )
             state.isSecure || scheme == "https" -> Triple(
                 R.drawable.ic_lock,
@@ -136,6 +166,36 @@ object SecurityInfoDialog {
         binding.securityClearSiteData.setOnClickListener {
             dialog.dismiss()
             onClearSiteData(host)
+        }
+
+        when (httpsOnlyState) {
+            HttpsOnlyUiState.BLOCKED -> {
+                binding.securityHttpsOnlySection.visibility = View.VISIBLE
+                binding.securityHttpsOnlyStatus.setText(R.string.security_https_only_blocked_hint)
+                binding.securityHttpsOnlyReenable.visibility = View.GONE
+            }
+            HttpsOnlyUiState.BYPASSED -> {
+                binding.securityHttpsOnlySection.visibility = View.VISIBLE
+                binding.securityHttpsOnlyStatus.setText(
+                    if (state.isPrivate) {
+                        R.string.security_https_only_bypassed_private
+                    } else {
+                        R.string.security_https_only_bypassed_session
+                    },
+                )
+                if (onRevokeHttpsOnlyBypass != null && hasWebHost) {
+                    binding.securityHttpsOnlyReenable.visibility = View.VISIBLE
+                    binding.securityHttpsOnlyReenable.setOnClickListener {
+                        dialog.dismiss()
+                        onRevokeHttpsOnlyBypass(host)
+                    }
+                } else {
+                    binding.securityHttpsOnlyReenable.visibility = View.GONE
+                }
+            }
+            HttpsOnlyUiState.NONE -> {
+                binding.securityHttpsOnlySection.visibility = View.GONE
+            }
         }
 
         val normalizedOrigin = if (hasWebHost && !state.isPrivate && permissionRepository != null) {

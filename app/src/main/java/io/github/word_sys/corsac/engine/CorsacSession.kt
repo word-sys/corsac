@@ -68,7 +68,7 @@ open class CorsacSession(
         }
         if (session.navigationDelegate == null) {
             session.navigationDelegate =
-                SessionNavigationDelegate(tabId, ::updateState) { navigationListener }
+                SessionNavigationDelegate(tabId, ::updateState, isPrivate = isPrivate) { navigationListener }
         }
         if (session.contentDelegate == null) {
             session.contentDelegate = SessionContentDelegate(::updateState) { contentListener }

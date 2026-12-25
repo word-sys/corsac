@@ -20,6 +20,7 @@ import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.FaviconCache
 import io.github.word_sys.corsac.storage.HistoryRepository
+import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.storage.SiteDataCleaner
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
@@ -45,6 +46,7 @@ class CorsacApplication : Application() {
     val sitePermissionRepository: SitePermissionRepository by lazy {
         SitePermissionRepository(database.sitePermissionDao())
     }
+    val httpsOnlyBypassStore: HttpsOnlyBypassStore = HttpsOnlyBypassStore()
     val faviconCache: FaviconCache by lazy {
         FaviconCache(
             context = this,
@@ -85,6 +87,9 @@ class CorsacApplication : Application() {
             runtimeManager.getOrCreate().also { extensionManager.ensureInitialized(it) }
         }.also { manager ->
             tabManagerInitialized = true
+            manager.onPrivateContextCleared = {
+                httpsOnlyBypassStore.clearPrivate()
+            }
             memoryPressureManager.tabStoreProvider = { manager.tabStore }
             memoryPressureManager.sessionPoolProvider = { manager.sessionPool }
             memoryPressureManager.serializerProvider = { manager.serializer }
@@ -204,8 +209,10 @@ class CorsacApplication : Application() {
 
     private suspend fun clearSitePermissionsInDb(host: String?) {
         if (host == null) {
+            httpsOnlyBypassStore.clearAll()
             sitePermissionRepository.clearAll()
         } else {
+            httpsOnlyBypassStore.clearHost(host)
             sitePermissionRepository.deleteForHost(host)
         }
     }

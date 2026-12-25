@@ -20,4 +20,5 @@ data class TabState(
     val lastSessionState: String? = null,
     val isSuspended: Boolean = false,
     val isCrashed: Boolean = false,
+    val isHttpsOnlyBlocked: Boolean = false,
 )

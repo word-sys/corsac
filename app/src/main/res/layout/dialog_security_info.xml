@@ -114,6 +114,50 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/security_https_only_section"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:visibility="gone">
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="@dimen/chrome_hairline"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="10dp"
+            android:background="@color/chrome_divider" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/security_https_only_header"
+            android:textColor="@color/chrome_text_secondary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/security_https_only_status"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/chrome_text_primary"
+            android:textSize="13sp" />
+
+        <Button
+            android:id="@+id/security_https_only_reenable"
+            style="@style/Widget.Corsac.SharpDialogButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_sharp_ripple"
+            android:gravity="start|center_vertical"
+            android:minHeight="@dimen/touch_target_min"
+            android:paddingStart="0dp"
+            android:paddingEnd="0dp"
+            android:text="@string/security_https_only_reenable"
+            android:textColor="@color/chrome_accent" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/security_permissions_section"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

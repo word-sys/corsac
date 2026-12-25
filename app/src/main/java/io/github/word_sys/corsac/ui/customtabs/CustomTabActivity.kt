@@ -40,6 +40,7 @@ import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.ui.BrowserActivity
 import io.github.word_sys.corsac.ui.WebContextMenuDialog
 import io.github.word_sys.corsac.ui.settings.ThemeController
@@ -95,6 +96,15 @@ class CustomTabActivity : AppCompatActivity() {
                 corsacSession.loadUrl(uri)
             }
             return GeckoResult.fromValue(null)
+        }
+
+        override fun onLocationChanged(url: String, hasUserGesture: Boolean) {
+            val app = CorsacApplication.from(this@CustomTabActivity)
+            if (HttpsOnlyBypassStore.isHttpsOnlyActive(app.preferences.httpsOnlyMode, corsacSession.isPrivate) &&
+                HttpsOnlyBypassStore.isHttpUrl(url)
+            ) {
+                app.httpsOnlyBypassStore.recordBypass(url, corsacSession.isPrivate)
+            }
         }
     }
 
@@ -419,6 +429,8 @@ class CustomTabActivity : AppCompatActivity() {
                 corsacSession.reload()
             },
             onClearSiteData = ::clearSiteDataForHost,
+            httpsOnlyMode = CorsacApplication.from(this).preferences.httpsOnlyMode,
+            onRevokeHttpsOnlyBypass = ::revokeHttpsOnlyBypassForHost,
         )
     }
 
@@ -440,6 +452,34 @@ class CustomTabActivity : AppCompatActivity() {
                 },
                 null,
             )
+    }
+
+    private fun revokeHttpsOnlyBypassForHost(host: String) {
+        val app = CorsacApplication.from(this)
+        app.httpsOnlyBypassStore.removeBypass(host, corsacSession.isPrivate)
+        val activityRef = WeakReference(this)
+        val onComplete = {
+            val activity = activityRef.get()
+            if (activity != null && !activity.isDestroyed) {
+                Toast.makeText(
+                    activity,
+                    activity.getString(R.string.security_https_only_reenabled, host),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                activity.corsacSession.reload(bypassCache = true)
+            }
+        }
+        runCatching {
+            app.runtimeManager.getOrCreate()
+                .storageController
+                .clearDataFromHost(host, StorageController.ClearFlags.PERMISSIONS)
+                .accept(
+                    { onComplete() },
+                    { onComplete() },
+                )
+        }.onFailure {
+            onComplete()
+        }
     }
 
     private fun showOverflowMenu() {

@@ -25,6 +25,8 @@ class TabManager(
     private val onPrivateTabCountChanged: (Int) -> Unit = {},
     private val clearPrivateContext: () -> Unit = {},
 ) {
+    var onPrivateContextCleared: (() -> Unit)? = null
+
     private constructor(
         context: Context,
         runtimeProvider: () -> GeckoRuntime,
@@ -418,6 +420,7 @@ class TabManager(
         if (pendingUndoBatch()?.isPrivate == true) return
         privateContextUsed = false
         clearPrivateContext()
+        onPrivateContextCleared?.invoke()
     }
 
     fun closeChildTabToParent(): ClosedTabsBatch? {
