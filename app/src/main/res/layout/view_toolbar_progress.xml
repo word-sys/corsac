@@ -10,7 +10,7 @@
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
         android:layout_gravity="bottom"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 
     <ProgressBar
         android:id="@+id/toolbar_progress"

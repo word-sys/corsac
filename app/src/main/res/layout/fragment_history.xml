@@ -5,14 +5,14 @@
     android:id="@+id/history_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/chrome_bg"
+    android:background="?attr/corsacChromeBg"
     android:elevation="0dp"
     android:orientation="vertical">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="@dimen/toolbar_height"
-        android:background="@color/chrome_bg"
+        android:background="?attr/corsacChromeBg"
         android:gravity="center_vertical"
         android:orientation="horizontal">
 
@@ -35,7 +35,7 @@
             android:paddingEnd="@dimen/spacing_xs"
             android:singleLine="true"
             android:text="@string/history_title"
-            android:textColor="@color/chrome_text_primary"
+            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="16sp"
             android:textStyle="bold" />
 
@@ -51,7 +51,7 @@
             android:paddingEnd="@dimen/spacing_lg"
             android:text="@string/history_clear"
             android:textAllCaps="true"
-            android:textColor="@color/chrome_accent"
+            android:textColor="?attr/corsacChromeAccent"
             android:textSize="12sp"
             android:textStyle="bold" />
     </LinearLayout>
@@ -59,12 +59,12 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/chrome_bg"
+        android:background="?attr/corsacChromeBg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="@dimen/spacing_md"
@@ -84,8 +84,8 @@
             android:paddingStart="@dimen/spacing_sm"
             android:paddingEnd="@dimen/spacing_sm"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_primary"
-            android:textColorHint="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textColorHint="?attr/corsacChromeTextSecondary"
             android:textSize="14sp" />
 
         <ImageButton
@@ -103,7 +103,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -122,7 +122,7 @@
             android:gravity="center"
             android:padding="24dp"
             android:text="@string/awesome_empty_history"
-            android:textColor="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextSecondary"
             android:textSize="14sp"
             android:visibility="gone" />
     </FrameLayout>

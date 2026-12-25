@@ -21,7 +21,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_primary"
+            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="14sp" />
 
         <TextView
@@ -44,7 +44,7 @@
         android:minHeight="36dp"
         android:paddingStart="10dp"
         android:paddingEnd="10dp"
-        android:textColor="@color/chrome_text_primary"
+        android:textColor="?attr/corsacChromeTextPrimary"
         android:textSize="12sp"
         android:textStyle="bold" />
 
@@ -61,7 +61,7 @@
         android:paddingStart="8dp"
         android:paddingEnd="8dp"
         android:text="@string/security_permission_reset_short"
-        android:textColor="@color/chrome_accent"
+        android:textColor="?attr/corsacChromeAccent"
         android:textSize="12sp"
         android:textStyle="bold" />
 </LinearLayout>

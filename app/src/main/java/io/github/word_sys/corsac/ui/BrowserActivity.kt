@@ -69,6 +69,7 @@ import io.github.word_sys.corsac.ui.home.TopSitesAdapter
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
+import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
@@ -111,6 +112,7 @@ class BrowserActivity :
     private lateinit var tabManager: TabManager
     private var activeSession: CorsacSession? = null
     private var activeTabId: String? = null
+    private var appliedThemePalette: AppThemePalette = AppThemePalette.LIGHT
     private var isHomeVisible: Boolean = false
     private var wasActiveSessionLoading: Boolean = false
     private var undoSnackbar: Snackbar? = null
@@ -409,7 +411,7 @@ class BrowserActivity :
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        ThemeController.applySavedAppTheme(this)
+        appliedThemePalette = ThemeController.applySavedActivityTheme(this)
         super.onCreate(savedInstanceState)
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -694,6 +696,10 @@ class BrowserActivity :
 
     override fun onResume() {
         super.onResume()
+        if (ThemeController.getAppThemePalette(this) != appliedThemePalette) {
+            recreate()
+            return
+        }
         isActivityResumed = true
         applyAppearancePreferences()
         CorsacApplication.from(this).extensionManager.attachPromptActivity(this)
@@ -1147,10 +1153,11 @@ class BrowserActivity :
 
     @Suppress("DEPRECATION")
     private fun applySystemBarPrivacyTint(isPrivate: Boolean) {
-        val barColor = ContextCompat.getColor(
-            this,
-            if (isPrivate) R.color.private_chrome_bg else R.color.chrome_bg,
-        )
+        val barColor = if (isPrivate) {
+            ContextCompat.getColor(this, R.color.private_chrome_bg)
+        } else {
+            ThemeController.resolveThemeColor(this, R.attr.corsacChromeBg, R.color.chrome_bg)
+        }
         window.statusBarColor = barColor
         window.navigationBarColor = barColor
         val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -1312,22 +1319,34 @@ class BrowserActivity :
     }
 
     private fun applySharpSnackbarStyle(snackbar: Snackbar, isPrivate: Boolean) {
-        val bgColor = ContextCompat.getColor(
-            this,
-            if (isPrivate) R.color.private_chrome_surface else R.color.chrome_surface_elevated,
-        )
-        val borderColor = ContextCompat.getColor(
-            this,
-            if (isPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
-        )
-        val textColor = ContextCompat.getColor(
-            this,
-            if (isPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
-        )
-        val actionColor = ContextCompat.getColor(
-            this,
-            if (isPrivate) R.color.private_accent else R.color.chrome_accent,
-        )
+        val bgColor = if (isPrivate) {
+            ContextCompat.getColor(this, R.color.private_chrome_surface)
+        } else {
+            ThemeController.resolveThemeColor(
+                this,
+                R.attr.corsacChromeSurfaceElevated,
+                R.color.chrome_surface_elevated,
+            )
+        }
+        val borderColor = if (isPrivate) {
+            ContextCompat.getColor(this, R.color.private_chrome_divider)
+        } else {
+            ThemeController.resolveThemeColor(this, R.attr.corsacChromeDivider, R.color.chrome_divider)
+        }
+        val textColor = if (isPrivate) {
+            ContextCompat.getColor(this, R.color.private_chrome_text)
+        } else {
+            ThemeController.resolveThemeColor(
+                this,
+                R.attr.corsacChromeTextPrimary,
+                R.color.chrome_text_primary,
+            )
+        }
+        val actionColor = if (isPrivate) {
+            ContextCompat.getColor(this, R.color.private_accent)
+        } else {
+            ThemeController.resolveThemeColor(this, R.attr.corsacChromeAccent, R.color.chrome_accent)
+        }
         val strokePx = resources.displayMetrics.density.toInt().coerceAtLeast(1)
         snackbar.setTextColor(textColor)
         snackbar.setActionTextColor(actionColor)
@@ -1343,8 +1362,16 @@ class BrowserActivity :
 
     @SuppressLint("ClickableViewAccessibility")
     private fun configureSwipeRefresh() {
-        binding.swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.chrome_surface_elevated)
-        binding.swipeRefresh.setColorSchemeResources(R.color.chrome_accent)
+        binding.swipeRefresh.setProgressBackgroundColorSchemeColor(
+            ThemeController.resolveThemeColor(
+                this,
+                R.attr.corsacChromeSurfaceElevated,
+                R.color.chrome_surface_elevated,
+            ),
+        )
+        binding.swipeRefresh.setColorSchemeColors(
+            ThemeController.resolveThemeColor(this, R.attr.corsacChromeAccent, R.color.chrome_accent),
+        )
         binding.swipeRefresh.setOnRefreshListener {
             val session = activeSession
             if (session != null) {

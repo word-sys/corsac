@@ -45,6 +45,7 @@ import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.ui.BrowserActivity
 import io.github.word_sys.corsac.ui.WebContextMenuDialog
+import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.util.ShareHelper
@@ -70,6 +71,7 @@ class CustomTabActivity : AppCompatActivity() {
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
     private var isActivityStarted = false
     private var isActivityResumed = false
+    private var appliedThemePalette: AppThemePalette = AppThemePalette.LIGHT
     private var wasLoading = false
     private var currentScrollY = 0
     private var trackingProtectionEnabled = true
@@ -177,7 +179,7 @@ class CustomTabActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        ThemeController.applySavedAppTheme(this)
+        appliedThemePalette = ThemeController.applySavedActivityTheme(this)
         super.onCreate(savedInstanceState)
         val parsed = parseCustomTabIntent(intent, isNightModeActive())
         if (parsed == null) {
@@ -190,10 +192,22 @@ class CustomTabActivity : AppCompatActivity() {
 
         palette = resolveToolbarPalette(
             requestedColor = config.requestedToolbarColor,
-            defaultBg = ContextCompat.getColor(this, R.color.chrome_bg),
-            defaultPrimary = ContextCompat.getColor(this, R.color.chrome_text_primary),
-            defaultSecondary = ContextCompat.getColor(this, R.color.chrome_text_secondary),
-            defaultDivider = ContextCompat.getColor(this, R.color.chrome_divider),
+            defaultBg = ThemeController.resolveThemeColor(this, R.attr.corsacChromeBg, R.color.chrome_bg),
+            defaultPrimary = ThemeController.resolveThemeColor(
+                this,
+                R.attr.corsacChromeTextPrimary,
+                R.color.chrome_text_primary,
+            ),
+            defaultSecondary = ThemeController.resolveThemeColor(
+                this,
+                R.attr.corsacChromeTextSecondary,
+                R.color.chrome_text_secondary,
+            ),
+            defaultDivider = ThemeController.resolveThemeColor(
+                this,
+                R.attr.corsacChromeDivider,
+                R.color.chrome_divider,
+            ),
             defaultSecure = ContextCompat.getColor(this, R.color.chrome_security_secure),
             defaultInsecure = ContextCompat.getColor(this, R.color.chrome_security_insecure),
             contrastDark = ContextCompat.getColor(this, R.color.chrome_contrast_dark),
@@ -312,6 +326,10 @@ class CustomTabActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (ThemeController.getAppThemePalette(this) != appliedThemePalette) {
+            recreate()
+            return
+        }
         isActivityResumed = true
         if (corsacSession.state.isSuspended) {
             recoverSession()
@@ -381,10 +399,14 @@ class CustomTabActivity : AppCompatActivity() {
 
     private fun configureSwipeRefresh() {
         binding.swipeRefresh.setProgressBackgroundColorSchemeColor(
-            ContextCompat.getColor(this, R.color.chrome_surface_elevated),
+            ThemeController.resolveThemeColor(
+                this,
+                R.attr.corsacChromeSurfaceElevated,
+                R.color.chrome_surface_elevated,
+            ),
         )
         binding.swipeRefresh.setColorSchemeColors(
-            ContextCompat.getColor(this, R.color.chrome_accent),
+            ThemeController.resolveThemeColor(this, R.attr.corsacChromeAccent, R.color.chrome_accent),
         )
         binding.swipeRefresh.setOnChildScrollUpCallback { _, _ -> currentScrollY > 0 }
         binding.swipeRefresh.setOnRefreshListener {
@@ -515,10 +537,18 @@ class CustomTabActivity : AppCompatActivity() {
         val state = corsacSession.state
 
         val primaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(this, R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(
+                this,
+                R.attr.corsacChromeTextPrimary,
+                R.color.chrome_text_primary,
+            ),
         )
         val disabledTint = ColorStateList.valueOf(
-            ContextCompat.getColor(this, R.color.chrome_text_secondary),
+            ThemeController.resolveThemeColor(
+                this,
+                R.attr.corsacChromeTextSecondary,
+                R.color.chrome_text_secondary,
+            ),
         )
 
         menuBinding.menuBtnForward.isEnabled = state.canGoForward

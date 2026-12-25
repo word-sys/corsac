@@ -27,9 +27,10 @@ class SettingsActivity :
     AppCompatActivity(),
     PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
     private lateinit var binding: ActivitySettingsBinding
+    private var appliedThemePalette: AppThemePalette = AppThemePalette.LIGHT
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        ThemeController.applySavedAppTheme(this)
+        appliedThemePalette = ThemeController.applySavedActivityTheme(this)
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -51,6 +52,13 @@ class SettingsActivity :
                 .commit()
         }
         syncToolbarTitle()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (ThemeController.getAppThemePalette(this) != appliedThemePalette) {
+            recreate()
+        }
     }
 
     override fun onPreferenceStartFragment(
@@ -139,9 +147,17 @@ class SettingsActivity :
 
         fun applySharpPreferenceStyle(fragment: PreferenceFragmentCompat) {
             val context = fragment.requireContext()
-            fragment.view?.setBackgroundColor(ContextCompat.getColor(context, R.color.chrome_bg))
+            fragment.view?.setBackgroundColor(
+                ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg),
+            )
             fragment.setDivider(
-                ColorDrawable(ContextCompat.getColor(context, R.color.chrome_divider)),
+                ColorDrawable(
+                    ThemeController.resolveThemeColor(
+                        context,
+                        R.attr.corsacChromeDivider,
+                        R.color.chrome_divider,
+                    ),
+                ),
             )
             fragment.setDividerHeight(
                 context.resources.getDimensionPixelSize(R.dimen.chrome_hairline),

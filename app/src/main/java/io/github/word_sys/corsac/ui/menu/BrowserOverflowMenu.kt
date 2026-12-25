@@ -16,6 +16,7 @@ import io.github.word_sys.corsac.databinding.PopupBrowserMenuBinding
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.extensions.ExtensionActionsAdapter
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class BrowserOverflowMenu(private val context: Context) {
 
@@ -77,13 +78,13 @@ class BrowserOverflowMenu(private val context: Context) {
         val binding = PopupBrowserMenuBinding.inflate(LayoutInflater.from(context))
         val density = context.resources.displayMetrics.density
         val primaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(context, R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         val disabledTint = ColorStateList.valueOf(
-            ContextCompat.getColor(context, R.color.chrome_text_secondary),
+            ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary),
         )
         val accentTint = ColorStateList.valueOf(
-            ContextCompat.getColor(context, R.color.chrome_accent),
+            ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent),
         )
 
         binding.menuBtnForward.isEnabled = state.canGoForward

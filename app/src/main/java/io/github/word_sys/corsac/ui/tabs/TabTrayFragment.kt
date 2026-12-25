@@ -28,6 +28,7 @@ import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.util.WindowSecurityHelper
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class TabTrayFragment : DialogFragment() {
 
@@ -189,22 +190,10 @@ class TabTrayFragment : DialogFragment() {
         } else {
             getString(R.string.tab_closed_multiple, closedCount)
         }
-        val bgColor = ContextCompat.getColor(
-            ctx,
-            if (isPrivate) R.color.private_chrome_surface else R.color.chrome_surface_elevated,
-        )
-        val borderColor = ContextCompat.getColor(
-            ctx,
-            if (isPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
-        )
-        val textColor = ContextCompat.getColor(
-            ctx,
-            if (isPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
-        )
-        val actionColor = ContextCompat.getColor(
-            ctx,
-            if (isPrivate) R.color.private_accent else R.color.chrome_accent,
-        )
+        val bgColor = if (isPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_surface) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurfaceElevated, R.color.chrome_surface_elevated)
+        val borderColor = if (isPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
+        val textColor = if (isPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
+        val actionColor = if (isPrivate) ContextCompat.getColor(ctx, R.color.private_accent) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
         val strokePx = ctx.resources.displayMetrics.density.toInt().coerceAtLeast(1)
         val snackbar = Snackbar.make(root, message, TabManager.UNDO_TIMEOUT_MS.toInt())
             .setAction(R.string.action_undo) { callbacks?.onUndoCloseTab() }
@@ -233,23 +222,11 @@ class TabTrayFragment : DialogFragment() {
 
     private fun applyTheme() {
         val ctx = requireContext()
-        val bg = ContextCompat.getColor(
-            ctx,
-            if (showingPrivate) R.color.private_chrome_bg else R.color.chrome_bg,
-        )
-        val divider = ContextCompat.getColor(
-            ctx,
-            if (showingPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
-        )
-        val textPrimary = ContextCompat.getColor(
-            ctx,
-            if (showingPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
-        )
-        val textSecondary = ContextCompat.getColor(
-            ctx,
-            if (showingPrivate) R.color.private_chrome_text else R.color.chrome_text_secondary,
-        )
-        val normalAccent = ContextCompat.getColor(ctx, R.color.chrome_accent)
+        val bg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_bg) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeBg, R.color.chrome_bg)
+        val divider = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
+        val textPrimary = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
+        val textSecondary = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
+        val normalAccent = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
         val privateAccent = ContextCompat.getColor(ctx, R.color.private_accent)
 
         binding.tabTrayRoot.setBackgroundColor(bg)
@@ -313,18 +290,9 @@ class TabTrayFragment : DialogFragment() {
         val padH = (16 * density).toInt()
         val padV = (12 * density).toInt()
 
-        val bgColor = ContextCompat.getColor(
-            ctx,
-            if (showingPrivate) R.color.private_chrome_surface else R.color.chrome_surface_elevated,
-        )
-        val borderColor = ContextCompat.getColor(
-            ctx,
-            if (showingPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
-        )
-        val textColor = ContextCompat.getColor(
-            ctx,
-            if (showingPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
-        )
+        val bgColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_surface) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurfaceElevated, R.color.chrome_surface_elevated)
+        val borderColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
+        val textColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
 
         val item = TextView(ctx).apply {
             text = ctx.getString(R.string.tab_tray_close_all)

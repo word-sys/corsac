@@ -17,6 +17,7 @@ import java.util.Collections
 import java.util.WeakHashMap
 import org.mozilla.geckoview.Image
 import org.mozilla.geckoview.WebExtension
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class ExtensionsAdapter(
     private val iconSizePx: Int,
@@ -139,7 +140,7 @@ class ExtensionsAdapter(
             iconView.setImageResource(R.drawable.ic_file_generic)
             ImageViewCompat.setImageTintList(
                 iconView,
-                ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chrome_text_secondary)),
+                ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)),
             )
 
             if (image == null || !pendingIcons.add(image)) return

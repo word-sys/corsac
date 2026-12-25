@@ -3,7 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/chrome_surface_elevated"
+    android:background="?attr/corsacChromeSurfaceElevated"
     android:orientation="vertical"
     android:paddingStart="24dp"
     android:paddingTop="12dp"
@@ -15,7 +15,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginBottom="12dp"
-        android:textColor="@color/chrome_text_secondary"
+        android:textColor="?attr/corsacChromeTextSecondary"
         android:textSize="14sp"
         android:visibility="gone" />
 
@@ -33,8 +33,8 @@
         android:paddingEnd="10dp"
         android:paddingBottom="8dp"
         android:singleLine="true"
-        android:textColor="@color/chrome_text_primary"
-        android:textColorHint="@color/chrome_text_secondary" />
+        android:textColor="?attr/corsacChromeTextPrimary"
+        android:textColorHint="?attr/corsacChromeTextSecondary" />
 
     <EditText
         android:id="@+id/auth_password"
@@ -51,6 +51,6 @@
         android:paddingEnd="10dp"
         android:paddingBottom="8dp"
         android:singleLine="true"
-        android:textColor="@color/chrome_text_primary"
-        android:textColorHint="@color/chrome_text_secondary" />
+        android:textColor="?attr/corsacChromeTextPrimary"
+        android:textColorHint="?attr/corsacChromeTextSecondary" />
 </LinearLayout>

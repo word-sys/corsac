@@ -42,7 +42,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="middle"
                 android:singleLine="true"
-                android:textColor="@color/chrome_text_primary"
+                android:textColor="?attr/corsacChromeTextPrimary"
                 android:textSize="14sp" />
 
             <LinearLayout
@@ -63,7 +63,7 @@
                     android:paddingBottom="1dp"
                     android:singleLine="true"
                     android:textAllCaps="true"
-                    android:textColor="@color/chrome_text_secondary"
+                    android:textColor="?attr/corsacChromeTextSecondary"
                     android:textSize="10sp"
                     android:textStyle="bold" />
 
@@ -75,7 +75,7 @@
                     android:layout_weight="1"
                     android:ellipsize="end"
                     android:singleLine="true"
-                    android:textColor="@color/chrome_text_secondary"
+                    android:textColor="?attr/corsacChromeTextSecondary"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -104,5 +104,5 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 </LinearLayout>

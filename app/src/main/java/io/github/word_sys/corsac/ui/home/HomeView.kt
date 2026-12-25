@@ -14,6 +14,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewHomePageBinding
 import io.github.word_sys.corsac.storage.TopSite
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class HomeView @JvmOverloads constructor(
     context: Context,
@@ -58,26 +59,11 @@ class HomeView @JvmOverloads constructor(
     }
 
     fun render(isPrivate: Boolean, topSites: List<TopSite>) {
-        val bgColor = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_chrome_bg else R.color.chrome_bg,
-        )
-        val surfaceColor = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_chrome_surface else R.color.chrome_surface,
-        )
-        val dividerColor = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
-        )
-        val textPrimary = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
-        )
-        val textSecondary = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_chrome_text else R.color.chrome_text_secondary,
-        )
+        val bgColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_bg) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg)
+        val surfaceColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_surface) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeSurface, R.color.chrome_surface)
+        val dividerColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeDivider, R.color.chrome_divider)
+        val textPrimary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
+        val textSecondary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
         val hairlinePx = resources.getDimensionPixelSize(R.dimen.chrome_hairline)
 
         setBackgroundColor(bgColor)

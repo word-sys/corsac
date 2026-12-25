@@ -27,7 +27,7 @@
             android:paddingEnd="8dp"
             android:paddingBottom="4dp"
             android:text="@string/awesome_switch_to_tab"
-            android:textColor="@color/chrome_accent"
+            android:textColor="?attr/corsacChromeAccent"
             android:textSize="11sp"
             android:textStyle="bold" />
 
@@ -44,7 +44,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/chrome_text_primary"
+                android:textColor="?attr/corsacChromeTextPrimary"
                 android:textSize="14sp" />
 
             <TextView
@@ -53,7 +53,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:maxLines="1"
-                android:textColor="@color/chrome_text_secondary"
+                android:textColor="?attr/corsacChromeTextSecondary"
                 android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
@@ -61,5 +61,5 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 </LinearLayout>

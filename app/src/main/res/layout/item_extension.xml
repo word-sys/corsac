@@ -4,7 +4,7 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/chrome_bg"
+    android:background="?attr/corsacChromeBg"
     android:elevation="0dp"
     android:orientation="vertical">
 
@@ -44,7 +44,7 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:singleLine="true"
-                    android:textColor="@color/chrome_text_primary"
+                    android:textColor="?attr/corsacChromeTextPrimary"
                     android:textSize="15sp"
                     android:textStyle="bold" />
 
@@ -54,7 +54,7 @@
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
                     android:singleLine="true"
-                    android:textColor="@color/chrome_text_secondary"
+                    android:textColor="?attr/corsacChromeTextSecondary"
                     android:textSize="12sp" />
             </LinearLayout>
 
@@ -74,7 +74,7 @@
             android:layout_marginTop="@dimen/spacing_xs"
             android:ellipsize="end"
             android:maxLines="3"
-            android:textColor="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextSecondary"
             android:textSize="13sp" />
 
         <CheckBox
@@ -86,7 +86,7 @@
             android:minHeight="40dp"
             android:paddingStart="@dimen/spacing_sm"
             android:text="@string/ext_prompt_allow_private"
-            android:textColor="@color/chrome_text_primary"
+            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="13sp" />
 
         <RadioButton
@@ -97,7 +97,7 @@
             android:minHeight="40dp"
             android:paddingStart="@dimen/spacing_sm"
             android:text="@string/ext_pin_to_toolbar"
-            android:textColor="@color/chrome_text_primary"
+            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="13sp" />
 
         <LinearLayout
@@ -120,7 +120,7 @@
                 android:paddingEnd="@dimen/spacing_sm"
                 android:text="@string/ext_action_options"
                 android:textAllCaps="true"
-                android:textColor="@color/chrome_accent"
+                android:textColor="?attr/corsacChromeAccent"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -137,7 +137,7 @@
                 android:paddingEnd="@dimen/spacing_sm"
                 android:text="@string/ext_action_check_updates"
                 android:textAllCaps="true"
-                android:textColor="@color/chrome_text_primary"
+                android:textColor="?attr/corsacChromeTextPrimary"
                 android:textSize="12sp"
                 android:textStyle="bold" />
 
@@ -168,5 +168,5 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 </LinearLayout>

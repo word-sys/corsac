@@ -13,7 +13,7 @@
         android:id="@+id/popup_header"
         android:layout_width="match_parent"
         android:layout_height="44dp"
-        android:background="@color/chrome_bg"
+        android:background="?attr/corsacChromeBg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="12dp"
@@ -26,7 +26,7 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_primary"
+            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="14sp"
             android:textStyle="bold" />
 
@@ -54,12 +54,12 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 
     <org.mozilla.geckoview.GeckoView
         android:id="@+id/popup_gecko_view"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@color/chrome_bg" />
+        android:background="?attr/corsacChromeBg" />
 </LinearLayout>

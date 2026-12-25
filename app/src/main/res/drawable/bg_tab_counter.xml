@@ -5,5 +5,5 @@
     <solid android:color="@android:color/transparent" />
     <stroke
         android:width="@dimen/tab_counter_stroke"
-        android:color="@color/chrome_text_primary" />
+        android:color="?attr/corsacChromeTextPrimary" />
 </shape>

@@ -18,6 +18,7 @@ import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class CorsacExtensionPromptDelegate(
     private val activityProvider: () -> Activity?,
@@ -205,7 +206,7 @@ class CorsacExtensionPromptDelegate(
         binding.extPromptMeta.text = metaText
         binding.extPromptMeta.visibility = if (metaText.isEmpty()) View.GONE else View.VISIBLE
 
-        val primaryColor = ContextCompat.getColor(activity, R.color.chrome_text_primary)
+        val primaryColor = ThemeController.resolveThemeColor(activity, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
         ImageViewCompat.setImageTintList(
             binding.extPromptIcon,
             ColorStateList.valueOf(primaryColor),

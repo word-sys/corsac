@@ -19,6 +19,7 @@ import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import org.mozilla.geckoview.GeckoSession
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class FindInPageController(
     private val binding: ViewFindInPageBinding,
@@ -36,7 +37,7 @@ class FindInPageController(
 
     init {
         val primaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(context, R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.findBtnPrev, primaryTint)
         ImageViewCompat.setImageTintList(binding.findBtnNext, primaryTint)
@@ -196,12 +197,16 @@ class FindInPageController(
                 val total = result?.total ?: 0
                 val text = formatMatchCount(query, found, current, total)
                 binding.findMatchCount.text = text
-                val colorRes = if (!found || total == 0) {
-                    R.color.chrome_security_insecure
+                val color = if (!found || total == 0) {
+                    ContextCompat.getColor(context, R.color.chrome_security_insecure)
                 } else {
-                    R.color.chrome_text_secondary
+                    ThemeController.resolveThemeColor(
+                        context,
+                        R.attr.corsacChromeTextSecondary,
+                        R.color.chrome_text_secondary,
+                    )
                 }
-                binding.findMatchCount.setTextColor(ContextCompat.getColor(context, colorRes))
+                binding.findMatchCount.setTextColor(color)
                 setNavigationEnabled(found)
             },
             {
@@ -218,7 +223,7 @@ class FindInPageController(
     private fun resetMatchUi() {
         binding.findMatchCount.text = ""
         binding.findMatchCount.setTextColor(
-            ContextCompat.getColor(context, R.color.chrome_text_secondary),
+            ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary),
         )
         setNavigationEnabled(false)
     }

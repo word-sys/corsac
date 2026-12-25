@@ -4,7 +4,7 @@
     android:id="@+id/browser_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/chrome_bg">
+    android:background="?attr/corsacChromeBg">
 
     <FrameLayout
         android:id="@+id/content_container"

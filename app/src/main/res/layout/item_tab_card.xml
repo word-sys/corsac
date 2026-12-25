@@ -16,7 +16,7 @@
         android:id="@+id/tab_card_header"
         android:layout_width="match_parent"
         android:layout_height="36dp"
-        android:background="@color/chrome_surface_elevated"
+        android:background="?attr/corsacChromeSurfaceElevated"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="6dp"
@@ -30,7 +30,7 @@
             android:gravity="center"
             android:includeFontPadding="false"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_primary"
+            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="11sp"
             android:textStyle="bold" />
 
@@ -43,7 +43,7 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_primary"
+            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -72,13 +72,13 @@
         android:id="@+id/tab_card_header_divider"
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 
     <FrameLayout
         android:id="@+id/tab_card_preview"
         android:layout_width="match_parent"
         android:layout_height="140dp"
-        android:background="@color/chrome_surface">
+        android:background="?attr/corsacChromeSurface">
 
         <ImageView
             android:id="@+id/tab_card_placeholder"

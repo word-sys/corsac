@@ -14,6 +14,7 @@ import io.github.word_sys.corsac.databinding.ItemAwesomeSectionHeaderBinding
 import io.github.word_sys.corsac.databinding.ItemHistoryBinding
 import io.github.word_sys.corsac.storage.entity.HistoryEntity
 import io.github.word_sys.corsac.util.UrlClassifier
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 sealed class HistoryRow {
     data class Header(val title: String) : HistoryRow()
@@ -68,7 +69,7 @@ class HistoryAdapter(
             binding.historyItemUrl.text = displayUrl
             ImageViewCompat.setImageTintList(
                 binding.historyBtnDelete,
-                ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chrome_text_secondary)),
+                ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)),
             )
             binding.root.setOnClickListener { onEntryClick(entity) }
             binding.root.setOnLongClickListener {

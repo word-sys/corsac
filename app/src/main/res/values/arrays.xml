@@ -10,6 +10,21 @@
         <item>bottom</item>
     </string-array>
 
+    <string-array name="pref_app_theme_entries">
+        <item>Ultra-Sharp Light</item>
+        <item>Ultra-Sharp Dark</item>
+        <item>AMOLED Pure Black</item>
+        <item>Classic Gray</item>
+        <item>Follow system</item>
+    </string-array>
+    <string-array name="pref_app_theme_values">
+        <item>light</item>
+        <item>dark</item>
+        <item>amoled</item>
+        <item>classic_gray</item>
+        <item>system</item>
+    </string-array>
+
     <string-array name="pref_color_scheme_entries">
         <item>Light</item>
         <item>Dark</item>

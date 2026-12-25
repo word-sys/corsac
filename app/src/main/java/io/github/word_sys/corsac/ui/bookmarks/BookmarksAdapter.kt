@@ -14,6 +14,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ItemBookmarkBinding
 import io.github.word_sys.corsac.storage.entity.BookmarkEntity
 import io.github.word_sys.corsac.util.UrlClassifier
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class BookmarksAdapter(
     private val onItemClick: (BookmarkEntity) -> Unit,
@@ -45,14 +46,14 @@ class BookmarksAdapter(
                 binding.bookmarkIcon.setImageResource(R.drawable.ic_folder)
                 ImageViewCompat.setImageTintList(
                     binding.bookmarkIcon,
-                    ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chrome_accent)),
+                    ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)),
                 )
                 binding.bookmarkUrl.visibility = View.GONE
             } else {
                 binding.bookmarkIcon.setImageResource(R.drawable.ic_star_outline)
                 ImageViewCompat.setImageTintList(
                     binding.bookmarkIcon,
-                    ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chrome_text_primary)),
+                    ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)),
                 )
                 val displayUrl = UrlClassifier.formatDisplayUrl(item.url.orEmpty())
                 binding.bookmarkUrl.text = displayUrl.ifBlank { item.url.orEmpty() }

@@ -5,7 +5,7 @@
     android:id="@+id/settings_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/chrome_bg"
+    android:background="?attr/corsacChromeBg"
     android:elevation="0dp"
     android:orientation="vertical">
 
@@ -13,17 +13,17 @@
         android:id="@+id/settings_toolbar"
         android:layout_width="match_parent"
         android:layout_height="@dimen/toolbar_height"
-        android:background="@color/chrome_bg"
+        android:background="?attr/corsacChromeBg"
         android:elevation="0dp"
         app:navigationContentDescription="@string/cd_back"
         app:navigationIcon="@drawable/ic_back"
         app:title="@string/settings_title"
-        app:titleTextColor="@color/chrome_text_primary" />
+        app:titleTextColor="?attr/corsacChromeTextPrimary" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 
     <FrameLayout
         android:id="@+id/settings_container"

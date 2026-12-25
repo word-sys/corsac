@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <attr name="corsacChromeBg" format="color" />
+    <attr name="corsacChromeSurface" format="color" />
+    <attr name="corsacChromeSurfaceElevated" format="color" />
+    <attr name="corsacChromeDivider" format="color" />
+    <attr name="corsacChromeTextPrimary" format="color" />
+    <attr name="corsacChromeTextSecondary" format="color" />
+    <attr name="corsacChromeAccent" format="color" />
+    <attr name="corsacChromeAccentDark" format="color" />
+    <attr name="corsacChromeOnAccent" format="color" />
+    <attr name="corsacChromeTouchHighlight" format="color" />
+</resources>

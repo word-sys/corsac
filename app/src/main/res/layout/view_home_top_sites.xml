@@ -4,7 +4,7 @@
     android:id="@+id/home_top_sites_root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/chrome_bg"
+    android:background="?attr/corsacChromeBg"
     android:orientation="vertical">
 
     <TextView
@@ -17,14 +17,14 @@
         android:paddingBottom="6dp"
         android:text="@string/top_sites_title"
         android:textAllCaps="true"
-        android:textColor="@color/chrome_text_secondary"
+        android:textColor="?attr/corsacChromeTextSecondary"
         android:textSize="11sp"
         android:textStyle="bold" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 
     <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/top_sites_recycler"

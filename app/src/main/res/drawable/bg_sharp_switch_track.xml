@@ -5,8 +5,8 @@
     <size
         android:width="36dp"
         android:height="18dp" />
-    <solid android:color="@color/chrome_surface" />
+    <solid android:color="?attr/corsacChromeSurface" />
     <stroke
         android:width="@dimen/chrome_hairline"
-        android:color="@color/chrome_divider" />
+        android:color="?attr/corsacChromeDivider" />
 </shape>

@@ -3,7 +3,7 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/chrome_surface_elevated">
+    android:background="?attr/corsacChromeSurfaceElevated">
 
     <TextView
         android:id="@+id/third_party_notices_text"
@@ -11,7 +11,7 @@
         android:layout_height="wrap_content"
         android:fontFamily="monospace"
         android:padding="@dimen/spacing_lg"
-        android:textColor="@color/chrome_text_primary"
+        android:textColor="?attr/corsacChromeTextPrimary"
         android:textIsSelectable="true"
         android:textSize="12sp" />
 </ScrollView>

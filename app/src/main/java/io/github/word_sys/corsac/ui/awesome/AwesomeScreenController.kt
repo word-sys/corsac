@@ -39,6 +39,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class AwesomeScreenController(
     private val binding: ViewAwesomeScreenBinding,
@@ -90,7 +91,7 @@ class AwesomeScreenController(
 
     init {
         binding.awesomeRecycler.layoutManager = LinearLayoutManager(context)
-        val secondaryTint = ContextCompat.getColor(context, R.color.chrome_text_secondary)
+        val secondaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
         ImageViewCompat.setImageTintList(
             binding.awesomeBtnClear,
             ColorStateList.valueOf(secondaryTint),
@@ -324,8 +325,8 @@ class AwesomeScreenController(
     }
 
     private fun applyPanelTabUi() {
-        val accent = ContextCompat.getColor(context, R.color.chrome_accent)
-        val secondary = ContextCompat.getColor(context, R.color.chrome_text_secondary)
+        val accent = ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent)
+        val secondary = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
 
         val isTopSites = selectedTab == HomePanelTab.TOP_SITES
         val isBookmarks = selectedTab == HomePanelTab.BOOKMARKS

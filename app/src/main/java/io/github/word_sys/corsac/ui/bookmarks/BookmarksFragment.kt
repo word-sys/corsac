@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class BookmarksFragment : DialogFragment() {
 
@@ -153,7 +154,7 @@ class BookmarksFragment : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val primaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(requireContext(), R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.bookmarksBtnClose, primaryTint)
         ImageViewCompat.setImageTintList(binding.bookmarksBtnNewFolder, primaryTint)
@@ -276,7 +277,7 @@ class BookmarksFragment : DialogFragment() {
                 val sep = TextView(ctx).apply {
                     text = "/"
                     textSize = 13f
-                    setTextColor(ContextCompat.getColor(ctx, R.color.chrome_text_secondary))
+                    setTextColor(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary))
                 }
                 container.addView(sep)
             }
@@ -291,10 +292,15 @@ class BookmarksFragment : DialogFragment() {
                 )
                 setBackgroundResource(R.drawable.bg_sharp_ripple)
                 setTextColor(
-                    ContextCompat.getColor(
-                        ctx,
-                        if (isLast) R.color.chrome_accent else R.color.chrome_text_primary,
-                    ),
+                    if (isLast) {
+                        ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
+                    } else {
+                        ThemeController.resolveThemeColor(
+                            ctx,
+                            R.attr.corsacChromeTextPrimary,
+                            R.color.chrome_text_primary,
+                        )
+                    },
                 )
                 setOnClickListener {
                     if (!isLast) {
@@ -328,7 +334,7 @@ class BookmarksFragment : DialogFragment() {
             val tv = TextView(ctx).apply {
                 setText(labelRes)
                 textSize = 14f
-                setTextColor(ContextCompat.getColor(ctx, R.color.chrome_text_primary))
+                setTextColor(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary))
                 setBackgroundResource(R.drawable.bg_sharp_ripple)
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(padHPx, 0, padHPx, 0)
@@ -352,7 +358,7 @@ class BookmarksFragment : DialogFragment() {
                         ViewGroup.LayoutParams.MATCH_PARENT,
                         resources.getDimensionPixelSize(R.dimen.chrome_hairline),
                     )
-                    setBackgroundColor(ContextCompat.getColor(ctx, R.color.chrome_divider))
+                    setBackgroundColor(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider))
                 },
             )
         }

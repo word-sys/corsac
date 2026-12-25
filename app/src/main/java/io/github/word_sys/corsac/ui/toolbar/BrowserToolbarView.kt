@@ -32,6 +32,7 @@ import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import java.util.Locale
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class BrowserToolbarView @JvmOverloads constructor(
     context: Context,
@@ -62,12 +63,12 @@ class BrowserToolbarView @JvmOverloads constructor(
     private var lastShowReader: Boolean? = null
     private var lastTabCount: Int? = null
     private var progressAnimator: ObjectAnimator? = null
-    private var primaryTint = ContextCompat.getColor(context, R.color.chrome_text_primary)
-    private var secondaryTint = ContextCompat.getColor(context, R.color.chrome_text_secondary)
+    private var primaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
+    private var secondaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(ContextCompat.getColor(context, R.color.chrome_bg))
+        setBackgroundColor(ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg))
         elevation = 0f
         addView(progressBinding.root)
 
@@ -134,8 +135,11 @@ class BrowserToolbarView @JvmOverloads constructor(
             if (state.isReaderActive) R.string.cd_exit_reader_mode else R.string.cd_reader_mode,
         )
         val readerTint = if (state.isReaderActive) {
-            val accentRes = if (isPrivateMode) R.color.private_accent else R.color.chrome_accent
-            ContextCompat.getColor(context, accentRes)
+            if (isPrivateMode) {
+                ContextCompat.getColor(context, R.color.private_accent)
+            } else {
+                ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent)
+            }
         } else {
             primaryTint
         }
@@ -293,10 +297,10 @@ class BrowserToolbarView @JvmOverloads constructor(
             binding.pinnedExtensionBadge.visibility = View.VISIBLE
             binding.pinnedExtensionBadge.text = badge.take(4)
             binding.pinnedExtensionBadge.setBackgroundColor(
-                action.badgeBackgroundColor ?: ContextCompat.getColor(context, R.color.chrome_accent),
+                action.badgeBackgroundColor ?: ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent),
             )
             binding.pinnedExtensionBadge.setTextColor(
-                action.badgeTextColor ?: ContextCompat.getColor(context, R.color.chrome_on_accent),
+                action.badgeTextColor ?: ThemeController.resolveThemeColor(context, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent),
             )
         } else {
             binding.pinnedExtensionBadge.visibility = View.GONE
@@ -305,26 +309,39 @@ class BrowserToolbarView @JvmOverloads constructor(
 
     fun setPrivateMode(isPrivate: Boolean) {
         isPrivateMode = isPrivate
-        val toolbarColor = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_chrome_bg else R.color.chrome_bg,
-        )
-        val urlSurfaceColor = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_chrome_surface else R.color.chrome_surface,
-        )
-        val dividerColor = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_chrome_divider else R.color.chrome_divider,
-        )
-        primaryTint = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_chrome_text else R.color.chrome_text_primary,
-        )
-        secondaryTint = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_accent else R.color.chrome_text_secondary,
-        )
+        val toolbarColor = if (isPrivate) {
+            ContextCompat.getColor(context, R.color.private_chrome_bg)
+        } else {
+            ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg)
+        }
+        val urlSurfaceColor = if (isPrivate) {
+            ContextCompat.getColor(context, R.color.private_chrome_surface)
+        } else {
+            ThemeController.resolveThemeColor(context, R.attr.corsacChromeSurface, R.color.chrome_surface)
+        }
+        val dividerColor = if (isPrivate) {
+            ContextCompat.getColor(context, R.color.private_chrome_divider)
+        } else {
+            ThemeController.resolveThemeColor(context, R.attr.corsacChromeDivider, R.color.chrome_divider)
+        }
+        primaryTint = if (isPrivate) {
+            ContextCompat.getColor(context, R.color.private_chrome_text)
+        } else {
+            ThemeController.resolveThemeColor(
+                context,
+                R.attr.corsacChromeTextPrimary,
+                R.color.chrome_text_primary,
+            )
+        }
+        secondaryTint = if (isPrivate) {
+            ContextCompat.getColor(context, R.color.private_accent)
+        } else {
+            ThemeController.resolveThemeColor(
+                context,
+                R.attr.corsacChromeTextSecondary,
+                R.color.chrome_text_secondary,
+            )
+        }
 
         setBackgroundColor(toolbarColor)
         val hairlinePx = resources.getDimensionPixelSize(R.dimen.chrome_hairline)
@@ -352,10 +369,11 @@ class BrowserToolbarView @JvmOverloads constructor(
             primaryTint,
         )
 
-        val progressColor = ContextCompat.getColor(
-            context,
-            if (isPrivate) R.color.private_accent else R.color.chrome_accent,
-        )
+        val progressColor = if (isPrivate) {
+            ContextCompat.getColor(context, R.color.private_accent)
+        } else {
+            ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent)
+        }
         val progressLayer =
             (progressBinding.toolbarProgress.progressDrawable?.mutate() as? LayerDrawable)
                 ?.findDrawableByLayerId(android.R.id.progress)

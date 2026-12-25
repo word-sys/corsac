@@ -17,6 +17,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ItemDownloadBinding
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
 import java.util.Locale
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class DownloadsAdapter(
     private val onItemClick: (DownloadEntity) -> Unit,
@@ -48,27 +49,39 @@ class DownloadsAdapter(
             binding.downloadItemIcon.setImageResource(iconRes)
             ImageViewCompat.setImageTintList(
                 binding.downloadItemIcon,
-                ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chrome_text_primary)),
+                ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)),
             )
             ImageViewCompat.setImageTintList(
                 binding.downloadBtnMore,
-                ColorStateList.valueOf(ContextCompat.getColor(ctx, R.color.chrome_text_secondary)),
+                ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)),
             )
 
-            val (statusRes, statusColorRes) = when (entity.status) {
+            val (statusRes, statusColor) = when (entity.status) {
                 DownloadEntity.STATUS_COMPLETED ->
-                    R.string.downloads_status_completed to R.color.chrome_security_secure
+                    R.string.downloads_status_completed to ContextCompat.getColor(ctx, R.color.chrome_security_secure)
                 DownloadEntity.STATUS_RUNNING ->
-                    R.string.downloads_status_running to R.color.chrome_accent
+                    R.string.downloads_status_running to ThemeController.resolveThemeColor(
+                        ctx,
+                        R.attr.corsacChromeAccent,
+                        R.color.chrome_accent,
+                    )
                 DownloadEntity.STATUS_PENDING ->
-                    R.string.downloads_status_pending to R.color.chrome_accent
+                    R.string.downloads_status_pending to ThemeController.resolveThemeColor(
+                        ctx,
+                        R.attr.corsacChromeAccent,
+                        R.color.chrome_accent,
+                    )
                 DownloadEntity.STATUS_FAILED ->
-                    R.string.downloads_status_failed to R.color.chrome_security_insecure
+                    R.string.downloads_status_failed to ContextCompat.getColor(ctx, R.color.chrome_security_insecure)
                 else ->
-                    R.string.downloads_status_cancelled to R.color.chrome_text_secondary
+                    R.string.downloads_status_cancelled to ThemeController.resolveThemeColor(
+                        ctx,
+                        R.attr.corsacChromeTextSecondary,
+                        R.color.chrome_text_secondary,
+                    )
             }
             binding.downloadItemStatus.setText(statusRes)
-            binding.downloadItemStatus.setTextColor(ContextCompat.getColor(ctx, statusColorRes))
+            binding.downloadItemStatus.setTextColor(statusColor)
 
             binding.downloadItemMeta.text = formatMetadata(ctx, entity)
 

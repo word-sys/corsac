@@ -6,7 +6,7 @@
             <size
                 android:width="18dp"
                 android:height="18dp" />
-            <solid android:color="@color/chrome_accent" />
+            <solid android:color="?attr/corsacChromeAccent" />
         </shape>
     </item>
     <item>
@@ -14,7 +14,7 @@
             <size
                 android:width="18dp"
                 android:height="18dp" />
-            <solid android:color="@color/chrome_text_secondary" />
+            <solid android:color="?attr/corsacChromeTextSecondary" />
         </shape>
     </item>
 </selector>

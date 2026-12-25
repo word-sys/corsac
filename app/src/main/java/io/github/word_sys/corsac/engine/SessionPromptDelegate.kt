@@ -53,6 +53,7 @@ import org.mozilla.geckoview.GeckoSession.PromptDelegate.FilePrompt
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptInstanceDelegate
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.PromptResponse
 import org.mozilla.geckoview.GeckoSession.PromptDelegate.TextPrompt
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class SessionPromptDelegate(
     private val activityProvider: () -> Activity?,
@@ -116,8 +117,8 @@ class SessionPromptDelegate(
             setText(prompt.defaultValue.orEmpty())
             setSelection(text.length)
             background = ContextCompat.getDrawable(activity, R.drawable.bg_url_box_selector)
-            setTextColor(ContextCompat.getColor(activity, R.color.chrome_text_primary))
-            setHintTextColor(ContextCompat.getColor(activity, R.color.chrome_text_secondary))
+            setTextColor(ThemeController.resolveThemeColor(activity, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary))
+            setHintTextColor(ThemeController.resolveThemeColor(activity, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary))
             setPadding(padH, padV, padH, padV)
         }
         val horizontalPadding = (24 * density).toInt()
@@ -522,8 +523,8 @@ class SessionPromptDelegate(
         val density = activity.resources.displayMetrics.density
         val pad = (16 * density).toInt()
         val hairlinePx = activity.resources.getDimensionPixelSize(R.dimen.chrome_hairline)
-        val dividerColor = ContextCompat.getColor(activity, R.color.chrome_divider)
-        val accentFallback = ContextCompat.getColor(activity, R.color.chrome_accent)
+        val dividerColor = ThemeController.resolveThemeColor(activity, R.attr.corsacChromeDivider, R.color.chrome_divider)
+        val accentFallback = ThemeController.resolveThemeColor(activity, R.attr.corsacChromeAccent, R.color.chrome_accent)
         var currentColor = parseColorOrDefault(prompt.defaultValue, accentFallback)
 
         fun sharpSwatchBackground(fillColor: Int): GradientDrawable = GradientDrawable().apply {
@@ -547,7 +548,7 @@ class SessionPromptDelegate(
         }
         val hexLabel = TextView(activity).apply {
             text = formatHexColor(currentColor)
-            setTextColor(ContextCompat.getColor(activity, R.color.chrome_text_primary))
+            setTextColor(ThemeController.resolveThemeColor(activity, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary))
             textSize = 16f
             setPadding((12 * density).toInt(), 0, 0, 0)
         }
@@ -616,7 +617,7 @@ class SessionPromptDelegate(
             }
             val channelText = TextView(activity).apply {
                 text = label
-                setTextColor(ContextCompat.getColor(activity, R.color.chrome_text_primary))
+                setTextColor(ThemeController.resolveThemeColor(activity, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary))
                 layoutParams = LinearLayout.LayoutParams((24 * density).toInt(), ViewGroup.LayoutParams.WRAP_CONTENT)
             }
             bar.layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)

@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 object SecurityInfoDialog {
     enum class HttpsOnlyUiState {
@@ -121,7 +122,15 @@ object SecurityInfoDialog {
                 R.string.security_status_http,
             )
         }
-        val statusColor = ContextCompat.getColor(activity, colorRes)
+        val statusColor = if (colorRes == R.color.chrome_text_secondary) {
+            ThemeController.resolveThemeColor(
+                activity,
+                R.attr.corsacChromeTextSecondary,
+                R.color.chrome_text_secondary,
+            )
+        } else {
+            ContextCompat.getColor(activity, colorRes)
+        }
         binding.securityStatusIcon.setImageResource(iconRes)
         ImageViewCompat.setImageTintList(
             binding.securityStatusIcon,

@@ -3,7 +3,7 @@
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/chrome_surface_elevated"
+    android:background="?attr/corsacChromeSurfaceElevated"
     android:elevation="0dp"
     android:orientation="vertical"
     android:padding="@dimen/spacing_lg">
@@ -12,7 +12,7 @@
         android:id="@+id/permission_prompt_message"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:textColor="@color/chrome_text_primary"
+        android:textColor="?attr/corsacChromeTextPrimary"
         android:textSize="14sp" />
 
     <CheckBox
@@ -21,6 +21,6 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="@dimen/spacing_md"
         android:text="@string/permission_remember_choice"
-        android:textColor="@color/chrome_text_secondary"
+        android:textColor="?attr/corsacChromeTextSecondary"
         android:textSize="13sp" />
 </LinearLayout>

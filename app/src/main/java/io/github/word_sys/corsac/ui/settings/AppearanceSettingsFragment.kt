@@ -41,11 +41,14 @@ class AppearanceSettingsFragment :
         }
 
         findPreference<ListPreference>(CorsacPreferences.KEY_APP_THEME)?.apply {
-            value = ThemeController.getAppTheme(context).prefValue
+            value = ThemeController.getAppThemePalette(context).prefValue
             setOnPreferenceChangeListener { _, newValue ->
-                val mode = ColorSchemeMode.fromPrefValue(newValue as? String)
+                val palette = AppThemePalette.fromPrefValue(newValue as? String)
                     ?: return@setOnPreferenceChangeListener false
-                ThemeController.setAppTheme(requireContext(), mode)
+                val nightModeChanged = ThemeController.setAppThemePalette(requireContext(), palette)
+                if (!nightModeChanged) {
+                    activity?.recreate()
+                }
                 true
             }
         }

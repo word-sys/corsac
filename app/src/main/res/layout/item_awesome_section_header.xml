@@ -14,12 +14,12 @@
         android:paddingEnd="16dp"
         android:paddingBottom="6dp"
         android:textAllCaps="true"
-        android:textColor="@color/chrome_text_secondary"
+        android:textColor="?attr/corsacChromeTextSecondary"
         android:textSize="11sp"
         android:textStyle="bold" />
 
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 </LinearLayout>

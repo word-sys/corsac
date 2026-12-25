@@ -14,6 +14,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ItemAwesomeSectionHeaderBinding
 import io.github.word_sys.corsac.databinding.ItemAwesomeSuggestionBinding
 import io.github.word_sys.corsac.databinding.ItemAwesomeSwitchTabBinding
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 sealed class AwesomeItem {
     abstract val itemId: String
@@ -115,10 +116,10 @@ class AwesomeAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
 
         private val secondaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(binding.root.context, R.color.chrome_text_secondary),
+            ThemeController.resolveThemeColor(binding.root.context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary),
         )
         private val accentTint = ColorStateList.valueOf(
-            ContextCompat.getColor(binding.root.context, R.color.chrome_accent),
+            ThemeController.resolveThemeColor(binding.root.context, R.attr.corsacChromeAccent, R.color.chrome_accent),
         )
 
         fun bindBookmark(item: AwesomeItem.BookmarkRow) {

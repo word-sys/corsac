@@ -11,7 +11,7 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="48dp"
-        android:background="@color/chrome_bg"
+        android:background="?attr/corsacChromeBg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="16dp"
@@ -23,7 +23,7 @@
             android:layout_weight="1"
             android:singleLine="true"
             android:text="@string/reader_appearance_title"
-            android:textColor="@color/chrome_text_primary"
+            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="15sp"
             android:textStyle="bold" />
 
@@ -40,7 +40,7 @@
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -53,7 +53,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="@string/reader_theme_label"
-            android:textColor="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextSecondary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -118,7 +118,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="@string/reader_font_label"
-            android:textColor="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextSecondary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -140,7 +140,7 @@
                 android:gravity="center"
                 android:minHeight="@dimen/touch_target_min"
                 android:text="@string/reader_font_sans"
-                android:textColor="@color/chrome_text_primary"
+                android:textColor="?attr/corsacChromeTextPrimary"
                 android:textSize="14sp"
                 android:typeface="sans" />
 
@@ -156,7 +156,7 @@
                 android:gravity="center"
                 android:minHeight="@dimen/touch_target_min"
                 android:text="@string/reader_font_serif"
-                android:textColor="@color/chrome_text_primary"
+                android:textColor="?attr/corsacChromeTextPrimary"
                 android:textSize="14sp"
                 android:typeface="serif" />
         </LinearLayout>
@@ -166,7 +166,7 @@
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
             android:text="@string/reader_font_size_label"
-            android:textColor="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextSecondary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -188,7 +188,7 @@
                 android:gravity="center"
                 android:minHeight="@dimen/touch_target_min"
                 android:text="A−"
-                android:textColor="@color/chrome_text_primary"
+                android:textColor="?attr/corsacChromeTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -199,7 +199,7 @@
                 android:fontFeatureSettings="tnum"
                 android:gravity="center"
                 android:minHeight="@dimen/touch_target_min"
-                android:textColor="@color/chrome_text_primary"
+                android:textColor="?attr/corsacChromeTextPrimary"
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
@@ -215,7 +215,7 @@
                 android:gravity="center"
                 android:minHeight="@dimen/touch_target_min"
                 android:text="A+"
-                android:textColor="@color/chrome_text_primary"
+                android:textColor="?attr/corsacChromeTextPrimary"
                 android:textSize="16sp"
                 android:textStyle="bold" />
         </LinearLayout>

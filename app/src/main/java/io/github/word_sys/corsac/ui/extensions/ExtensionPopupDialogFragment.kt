@@ -24,6 +24,7 @@ import java.util.Locale
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class ExtensionPopupDialogFragment : DialogFragment() {
 
@@ -114,7 +115,7 @@ class ExtensionPopupDialogFragment : DialogFragment() {
         binding.popupExtensionTitle.text = defaultTitle
 
         val primaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(requireContext(), R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.popupBtnExpand, primaryTint)
         ImageViewCompat.setImageTintList(binding.popupBtnClose, primaryTint)

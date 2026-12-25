@@ -28,6 +28,7 @@ import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.WebExtension
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class ExtensionsFragment : DialogFragment() {
 
@@ -108,7 +109,7 @@ class ExtensionsFragment : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val primaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(requireContext(), R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.extensionsBtnClose, primaryTint)
 

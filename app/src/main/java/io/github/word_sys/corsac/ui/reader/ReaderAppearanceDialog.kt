@@ -21,6 +21,7 @@ import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.ReaderAppearance
 import io.github.word_sys.corsac.storage.ReaderFont
 import io.github.word_sys.corsac.storage.ReaderTheme
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class ReaderAppearanceDialog : DialogFragment() {
 
@@ -84,7 +85,7 @@ class ReaderAppearanceDialog : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
         val prefs = CorsacApplication.from(requireContext()).preferences
         val primaryTint = ColorStateList.valueOf(
-            ContextCompat.getColor(requireContext(), R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.btnReaderAppearanceClose, primaryTint)
         binding.btnReaderAppearanceClose.setOnClickListener { dismissAllowingStateLoss() }
@@ -142,11 +143,16 @@ class ReaderAppearanceDialog : DialogFragment() {
         styleBox(binding.btnThemeSepia, R.color.reader_swatch_sepia_bg, appearance.theme == ReaderTheme.SEPIA)
         styleBox(binding.btnThemeDark, R.color.reader_swatch_dark_bg, appearance.theme == ReaderTheme.DARK)
 
-        styleBox(binding.btnFontSans, R.color.chrome_surface, appearance.font == ReaderFont.SANS_SERIF)
-        styleBox(binding.btnFontSerif, R.color.chrome_surface, appearance.font == ReaderFont.SERIF)
+        val surfaceColor = ThemeController.resolveThemeColor(
+            requireContext(),
+            R.attr.corsacChromeSurface,
+            R.color.chrome_surface,
+        )
+        styleBoxColor(binding.btnFontSans, surfaceColor, appearance.font == ReaderFont.SANS_SERIF)
+        styleBoxColor(binding.btnFontSerif, surfaceColor, appearance.font == ReaderFont.SERIF)
 
-        styleBox(binding.btnFontDecrease, R.color.chrome_surface, selected = false)
-        styleBox(binding.btnFontIncrease, R.color.chrome_surface, selected = false)
+        styleBoxColor(binding.btnFontDecrease, surfaceColor, selected = false)
+        styleBoxColor(binding.btnFontIncrease, surfaceColor, selected = false)
 
         val canDecrease = appearance.fontSizePx > CorsacPreferences.MIN_READER_FONT_SIZE_PX
         val canIncrease = appearance.fontSizePx < CorsacPreferences.MAX_READER_FONT_SIZE_PX
@@ -158,12 +164,16 @@ class ReaderAppearanceDialog : DialogFragment() {
     }
 
     private fun styleBox(view: View, @ColorRes fillRes: Int, selected: Boolean) {
+        styleBoxColor(view, ContextCompat.getColor(requireContext(), fillRes), selected)
+    }
+
+    private fun styleBoxColor(view: View, fillColor: Int, selected: Boolean) {
         val ctx = requireContext()
-        val fillColor = ContextCompat.getColor(ctx, fillRes)
-        val strokeColor = ContextCompat.getColor(
-            ctx,
-            if (selected) R.color.chrome_accent else R.color.chrome_divider,
-        )
+        val strokeColor = if (selected) {
+            ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
+        } else {
+            ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
+        }
         val density = resources.displayMetrics.density
         val strokeWidthPx = (if (selected) 2f * density else 1f * density).toInt().coerceAtLeast(1)
         view.isSelected = selected

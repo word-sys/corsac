@@ -5,7 +5,7 @@
     android:id="@+id/find_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/chrome_bg"
+    android:background="?attr/corsacChromeBg"
     android:clickable="true"
     android:elevation="0dp"
     android:focusable="true"
@@ -16,7 +16,7 @@
         android:id="@+id/find_top_divider"
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider"
+        android:background="?attr/corsacChromeDivider"
         android:visibility="gone" />
 
     <LinearLayout
@@ -40,8 +40,8 @@
             android:paddingStart="8dp"
             android:paddingEnd="8dp"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_primary"
-            android:textColorHint="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textColorHint="?attr/corsacChromeTextSecondary"
             android:textSize="14sp" />
 
         <TextView
@@ -54,7 +54,7 @@
             android:paddingStart="6dp"
             android:paddingEnd="6dp"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextSecondary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -90,5 +90,5 @@
         android:id="@+id/find_bottom_divider"
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 </LinearLayout>

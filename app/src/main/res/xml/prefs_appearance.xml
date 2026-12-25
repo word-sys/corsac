@@ -51,8 +51,8 @@
             app:title="@string/pref_hide_toolbar_title" />
 
         <ListPreference
-            app:entries="@array/pref_color_scheme_entries"
-            app:entryValues="@array/pref_color_scheme_values"
+            app:entries="@array/pref_app_theme_entries"
+            app:entryValues="@array/pref_app_theme_values"
             app:iconSpaceReserved="false"
             app:key="pref_app_theme"
             app:title="@string/pref_app_theme_title"

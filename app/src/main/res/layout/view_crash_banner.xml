@@ -5,7 +5,7 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_gravity="top"
-    android:background="@color/chrome_surface_elevated"
+    android:background="?attr/corsacChromeSurfaceElevated"
     android:orientation="vertical">
 
     <LinearLayout
@@ -24,7 +24,7 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/crash_banner_crashed"
-            android:textColor="@color/chrome_text_primary"
+            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="14sp" />
 
         <Button
@@ -38,7 +38,7 @@
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:text="@string/crash_banner_close"
-            android:textColor="@color/chrome_text_secondary" />
+            android:textColor="?attr/corsacChromeTextSecondary" />
 
         <Button
             android:id="@+id/crash_banner_reload"
@@ -51,11 +51,11 @@
             android:paddingStart="12dp"
             android:paddingEnd="12dp"
             android:text="@string/crash_banner_reload"
-            android:textColor="@color/chrome_accent" />
+            android:textColor="?attr/corsacChromeAccent" />
     </LinearLayout>
 
     <View
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
-        android:background="@color/chrome_divider" />
+        android:background="?attr/corsacChromeDivider" />
 </LinearLayout>

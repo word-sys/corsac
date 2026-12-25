@@ -3,8 +3,15 @@ package io.github.word_sys.corsac.ui.settings
 
 import android.content.Context
 import android.os.Build
+import android.util.TypedValue
+import androidx.annotation.AttrRes
+import androidx.annotation.ColorRes
+import androidx.annotation.StyleRes
+import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.content.ContextCompat
 import androidx.preference.PreferenceManager
+import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -21,19 +28,48 @@ enum class ColorSchemeMode(val prefValue: String) {
     }
 }
 
+enum class AppThemePalette(val prefValue: String) {
+    LIGHT("light"),
+    DARK("dark"),
+    AMOLED("amoled"),
+    CLASSIC_GRAY("classic_gray"),
+    FOLLOW_SYSTEM("system"),
+    ;
+
+    fun toColorSchemeMode(): ColorSchemeMode = when (this) {
+        LIGHT, CLASSIC_GRAY -> ColorSchemeMode.LIGHT
+        DARK, AMOLED -> ColorSchemeMode.DARK
+        FOLLOW_SYSTEM -> ColorSchemeMode.FOLLOW_SYSTEM
+    }
+
+    companion object {
+        fun fromPrefValue(value: String?): AppThemePalette? =
+            values().firstOrNull { it.prefValue.equals(value, ignoreCase = true) }
+
+        fun fromColorSchemeMode(mode: ColorSchemeMode): AppThemePalette = when (mode) {
+            ColorSchemeMode.LIGHT -> LIGHT
+            ColorSchemeMode.DARK -> DARK
+            ColorSchemeMode.FOLLOW_SYSTEM -> FOLLOW_SYSTEM
+        }
+    }
+}
+
 object ThemeController {
     const val KEY_APP_THEME = CorsacPreferences.KEY_APP_THEME
     const val KEY_WEB_COLOR_SCHEME = CorsacPreferences.KEY_WEB_COLOR_SCHEME
 
-    private const val LEGACY_PREFS_NAME = "corsac_theme"
-    private const val LEGACY_KEY_THEME_MODE = "theme_mode"
+    internal const val LEGACY_PREFS_NAME = "corsac_theme"
+    internal const val LEGACY_KEY_THEME_MODE = "theme_mode"
+
+    fun defaultAppPalette(sdkInt: Int = Build.VERSION.SDK_INT): AppThemePalette =
+        if (sdkInt < Build.VERSION_CODES.Q) {
+            AppThemePalette.LIGHT
+        } else {
+            AppThemePalette.FOLLOW_SYSTEM
+        }
 
     fun defaultAppMode(sdkInt: Int = Build.VERSION.SDK_INT): ColorSchemeMode =
-        if (sdkInt < Build.VERSION_CODES.Q) {
-            ColorSchemeMode.LIGHT
-        } else {
-            ColorSchemeMode.FOLLOW_SYSTEM
-        }
+        defaultAppPalette(sdkInt).toColorSchemeMode()
 
     fun defaultWebMode(sdkInt: Int = Build.VERSION.SDK_INT): ColorSchemeMode =
         if (sdkInt < Build.VERSION_CODES.Q) {
@@ -41,6 +77,11 @@ object ThemeController {
         } else {
             ColorSchemeMode.FOLLOW_SYSTEM
         }
+
+    fun toAppCompatNightMode(
+        palette: AppThemePalette,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): Int = toAppCompatNightMode(palette.toColorSchemeMode(), sdkInt)
 
     fun toAppCompatNightMode(
         mode: ColorSchemeMode,
@@ -55,21 +96,36 @@ object ThemeController {
         }
     }
 
+    @StyleRes
+    fun themeStyleRes(palette: AppThemePalette): Int = when (palette) {
+        AppThemePalette.AMOLED -> R.style.Theme_Corsac_Amoled
+        AppThemePalette.CLASSIC_GRAY -> R.style.Theme_Corsac_ClassicGray
+        AppThemePalette.LIGHT,
+        AppThemePalette.DARK,
+        AppThemePalette.FOLLOW_SYSTEM,
+        -> R.style.Theme_Corsac
+    }
+
     fun toGeckoColorScheme(mode: ColorSchemeMode): Int = when (mode) {
         ColorSchemeMode.LIGHT -> GeckoRuntimeSettings.COLOR_SCHEME_LIGHT
         ColorSchemeMode.DARK -> GeckoRuntimeSettings.COLOR_SCHEME_DARK
         ColorSchemeMode.FOLLOW_SYSTEM -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
     }
 
-    fun getAppTheme(
+    fun getAppThemePalette(
         context: Context,
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): ColorSchemeMode {
+    ): AppThemePalette {
         val prefs = defaultPrefs(context)
         val raw = prefs.getString(KEY_APP_THEME, null)
             ?: readLegacyThemeValue(context)
-        return ColorSchemeMode.fromPrefValue(raw) ?: defaultAppMode(sdkInt)
+        return AppThemePalette.fromPrefValue(raw) ?: defaultAppPalette(sdkInt)
     }
+
+    fun getAppTheme(
+        context: Context,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): ColorSchemeMode = getAppThemePalette(context, sdkInt).toColorSchemeMode()
 
     fun getWebColorScheme(
         context: Context,
@@ -86,21 +142,49 @@ object ThemeController {
         sdkInt: Int = Build.VERSION.SDK_INT,
     ): Int = toGeckoColorScheme(getWebColorScheme(context, sdkInt))
 
+    fun applyAppThemePalette(
+        palette: AppThemePalette,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): Boolean {
+        val nightMode = toAppCompatNightMode(palette, sdkInt)
+        if (AppCompatDelegate.getDefaultNightMode() != nightMode) {
+            AppCompatDelegate.setDefaultNightMode(nightMode)
+            return true
+        }
+        return false
+    }
+
     fun applyAppTheme(
         mode: ColorSchemeMode,
         sdkInt: Int = Build.VERSION.SDK_INT,
     ) {
-        val nightMode = toAppCompatNightMode(mode, sdkInt)
-        if (AppCompatDelegate.getDefaultNightMode() != nightMode) {
-            AppCompatDelegate.setDefaultNightMode(nightMode)
-        }
+        applyAppThemePalette(AppThemePalette.fromColorSchemeMode(mode), sdkInt)
     }
 
     fun applySavedAppTheme(
         context: Context,
         sdkInt: Int = Build.VERSION.SDK_INT,
     ) {
-        applyAppTheme(getAppTheme(context, sdkInt), sdkInt)
+        applyAppThemePalette(getAppThemePalette(context, sdkInt), sdkInt)
+    }
+
+    fun applySavedActivityTheme(
+        activity: AppCompatActivity,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): AppThemePalette {
+        val palette = getAppThemePalette(activity, sdkInt)
+        applyAppThemePalette(palette, sdkInt)
+        activity.setTheme(themeStyleRes(palette))
+        return palette
+    }
+
+    fun setAppThemePalette(
+        context: Context,
+        palette: AppThemePalette,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): Boolean {
+        defaultPrefs(context).edit().putString(KEY_APP_THEME, palette.prefValue).apply()
+        return applyAppThemePalette(palette, sdkInt)
     }
 
     fun setAppTheme(
@@ -108,8 +192,24 @@ object ThemeController {
         mode: ColorSchemeMode,
         sdkInt: Int = Build.VERSION.SDK_INT,
     ) {
-        defaultPrefs(context).edit().putString(KEY_APP_THEME, mode.prefValue).apply()
-        applyAppTheme(mode, sdkInt)
+        setAppThemePalette(context, AppThemePalette.fromColorSchemeMode(mode), sdkInt)
+    }
+
+    fun resolveThemeColor(
+        context: Context,
+        @AttrRes attrRes: Int,
+        @ColorRes fallbackColorRes: Int,
+    ): Int {
+        val tv = TypedValue()
+        if (context.theme.resolveAttribute(attrRes, tv, true)) {
+            if (tv.resourceId != 0) {
+                return ContextCompat.getColor(context, tv.resourceId)
+            }
+            if (tv.type in TypedValue.TYPE_FIRST_COLOR_INT..TypedValue.TYPE_LAST_COLOR_INT) {
+                return tv.data
+            }
+        }
+        return ContextCompat.getColor(context, fallbackColorRes)
     }
 
     fun applyWebColorScheme(

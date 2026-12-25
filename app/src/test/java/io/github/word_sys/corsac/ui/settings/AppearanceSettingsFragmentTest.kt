@@ -129,6 +129,35 @@ class AppearanceSettingsFragmentTest {
     }
 
     @Test
+    fun amoledAndClassicGrayPalettesResolveExpectedChromeBgAndKeepWebSchemeIndependent() {
+        ThemeController.setWebColorScheme(context, ColorSchemeMode.LIGHT)
+        ThemeController.setAppThemePalette(context, AppThemePalette.AMOLED)
+
+        val amoledController = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val amoledBg = ThemeController.resolveThemeColor(
+            amoledController.get(),
+            R.attr.corsacChromeBg,
+            R.color.chrome_bg,
+        )
+        assertEquals(0xFF000000.toInt(), amoledBg)
+        assertEquals(AppThemePalette.AMOLED, ThemeController.getAppThemePalette(context))
+        assertEquals(ColorSchemeMode.LIGHT, ThemeController.getWebColorScheme(context))
+        amoledController.pause().stop().destroy()
+
+        ThemeController.setAppThemePalette(context, AppThemePalette.CLASSIC_GRAY)
+        val grayController = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val grayBg = ThemeController.resolveThemeColor(
+            grayController.get(),
+            R.attr.corsacChromeBg,
+            R.color.chrome_bg,
+        )
+        assertEquals(0xFFDCDCD8.toInt(), grayBg)
+        assertEquals(AppThemePalette.CLASSIC_GRAY, ThemeController.getAppThemePalette(context))
+        assertEquals(ColorSchemeMode.LIGHT, ThemeController.getWebColorScheme(context))
+        grayController.pause().stop().destroy()
+    }
+
+    @Test
     fun restoreOrCreateInitialTabSkipsSavedTabsWhenDisabled() {
         val serializer = SessionStateSerializer(context)
         serializer.save(

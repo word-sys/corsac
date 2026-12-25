@@ -3,12 +3,12 @@
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:background="@color/chrome_surface_elevated">
+    android:background="?attr/corsacChromeSurfaceElevated">
 
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/chrome_surface_elevated"
+        android:background="?attr/corsacChromeSurfaceElevated"
         android:orientation="vertical"
         android:padding="@dimen/spacing_lg">
 
@@ -16,7 +16,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:text="@string/custom_engine_name_label"
-            android:textColor="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextSecondary"
             android:textSize="12sp" />
 
         <EditText
@@ -31,8 +31,8 @@
             android:paddingStart="@dimen/spacing_sm"
             android:paddingEnd="@dimen/spacing_sm"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_primary"
-            android:textColorHint="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textColorHint="?attr/corsacChromeTextSecondary"
             android:textSize="14sp" />
 
         <TextView
@@ -40,7 +40,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_md"
             android:text="@string/custom_engine_url_label"
-            android:textColor="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextSecondary"
             android:textSize="12sp" />
 
         <EditText
@@ -55,8 +55,8 @@
             android:paddingStart="@dimen/spacing_sm"
             android:paddingEnd="@dimen/spacing_sm"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_primary"
-            android:textColorHint="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textColorHint="?attr/corsacChromeTextSecondary"
             android:textSize="14sp" />
 
         <TextView
@@ -64,7 +64,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="@dimen/spacing_md"
             android:text="@string/custom_engine_suggest_label"
-            android:textColor="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextSecondary"
             android:textSize="12sp" />
 
         <EditText
@@ -79,8 +79,8 @@
             android:paddingStart="@dimen/spacing_sm"
             android:paddingEnd="@dimen/spacing_sm"
             android:singleLine="true"
-            android:textColor="@color/chrome_text_primary"
-            android:textColorHint="@color/chrome_text_secondary"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textColorHint="?attr/corsacChromeTextSecondary"
             android:textSize="14sp" />
 
         <TextView

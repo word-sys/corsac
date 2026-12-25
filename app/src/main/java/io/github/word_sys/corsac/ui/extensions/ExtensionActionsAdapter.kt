@@ -15,6 +15,7 @@ import androidx.recyclerview.widget.RecyclerView
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ItemExtensionActionBinding
 import io.github.word_sys.corsac.extensions.ExtensionActionState
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class ExtensionActionsAdapter(
     private val onActionClick: (ExtensionActionState) -> Unit,
@@ -90,7 +91,7 @@ class ExtensionActionsAdapter(
                 binding.extActionIcon.setImageBitmap(state.iconBitmap)
             } else {
                 binding.extActionIcon.setImageResource(R.drawable.ic_file_generic)
-                val primaryColor = ContextCompat.getColor(ctx, R.color.chrome_text_primary)
+                val primaryColor = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
                 ImageViewCompat.setImageTintList(
                     binding.extActionIcon,
                     ColorStateList.valueOf(primaryColor),
@@ -102,10 +103,10 @@ class ExtensionActionsAdapter(
                 binding.extActionBadge.visibility = View.VISIBLE
                 binding.extActionBadge.text = badge.take(4)
                 binding.extActionBadge.setBackgroundColor(
-                    state.badgeBackgroundColor ?: ContextCompat.getColor(ctx, R.color.chrome_accent),
+                    state.badgeBackgroundColor ?: ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent),
                 )
                 binding.extActionBadge.setTextColor(
-                    state.badgeTextColor ?: ContextCompat.getColor(ctx, R.color.chrome_on_accent),
+                    state.badgeTextColor ?: ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent),
                 )
             } else {
                 binding.extActionBadge.visibility = View.GONE
@@ -148,7 +149,7 @@ class ExtensionActionsAdapter(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ctx.resources.getDimensionPixelSize(R.dimen.chrome_hairline),
                 )
-                setBackgroundColor(ContextCompat.getColor(ctx, R.color.chrome_divider))
+                setBackgroundColor(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider))
             }
             container.addView(divider)
             container.visibility = View.VISIBLE

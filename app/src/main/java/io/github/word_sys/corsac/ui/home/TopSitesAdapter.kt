@@ -21,6 +21,7 @@ import io.github.word_sys.corsac.storage.TopSite
 import io.github.word_sys.corsac.util.UrlClassifier
 import java.util.Locale
 import kotlin.math.abs
+import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class TopSitesAdapter(
     private val onSiteClick: (TopSite) -> Unit,
@@ -52,7 +53,7 @@ class TopSitesAdapter(
             binding.topSiteUrl.text = UrlClassifier.formatDisplayUrl(site.url)
 
             val hairlinePx = context.resources.getDimensionPixelSize(R.dimen.chrome_hairline)
-            val borderColor = ContextCompat.getColor(context, R.color.chrome_divider)
+            val borderColor = ThemeController.resolveThemeColor(context, R.attr.corsacChromeDivider, R.color.chrome_divider)
             val tileColor = ContextCompat.getColor(context, tileColorResFor(site.url, label))
             binding.topSiteTile.background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE

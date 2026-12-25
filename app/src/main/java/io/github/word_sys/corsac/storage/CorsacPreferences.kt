@@ -735,6 +735,13 @@ class CorsacPreferences(context: Context) {
                 prefsIoExecutor.submit {
                     val prefs = PreferenceManager.getDefaultSharedPreferences(appContext)
                     prefs.getString(KEY_APP_THEME, null)
+                    appContext.getSharedPreferences(
+                        io.github.word_sys.corsac.ui.settings.ThemeController.LEGACY_PREFS_NAME,
+                        Context.MODE_PRIVATE,
+                    ).getString(
+                        io.github.word_sys.corsac.ui.settings.ThemeController.LEGACY_KEY_THEME_MODE,
+                        null,
+                    )
                 }.get()
             }
         }

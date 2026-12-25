@@ -9,8 +9,8 @@
     <style name="Widget.Corsac.SharpButton" parent="Widget.MaterialComponents.Button.UnelevatedButton">
         <item name="android:elevation">0dp</item>
         <item name="android:stateListAnimator">@null</item>
-        <item name="android:textColor">@color/chrome_on_accent</item>
-        <item name="backgroundTint">@color/chrome_accent</item>
+        <item name="android:textColor">?attr/corsacChromeOnAccent</item>
+        <item name="backgroundTint">?attr/corsacChromeAccent</item>
         <item name="cornerRadius">0dp</item>
         <item name="elevation">0dp</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
@@ -18,22 +18,22 @@
 
     <style name="Widget.Corsac.SharpTextButton" parent="Widget.MaterialComponents.Button.TextButton">
         <item name="android:background">@drawable/bg_sharp_ripple</item>
-        <item name="android:textColor">@color/chrome_accent</item>
+        <item name="android:textColor">?attr/corsacChromeAccent</item>
         <item name="cornerRadius">0dp</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
     </style>
 
     <style name="Widget.Corsac.SharpDialogButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
         <item name="android:background">@drawable/bg_sharp_ripple</item>
-        <item name="android:textColor">@color/chrome_accent</item>
+        <item name="android:textColor">?attr/corsacChromeAccent</item>
         <item name="cornerRadius">0dp</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
     </style>
 
     <style name="Widget.Corsac.SharpEditText" parent="Widget.AppCompat.EditText">
         <item name="android:background">@drawable/bg_url_box_selector</item>
-        <item name="android:textColor">@color/chrome_text_primary</item>
-        <item name="android:textColorHint">@color/chrome_text_secondary</item>
+        <item name="android:textColor">?attr/corsacChromeTextPrimary</item>
+        <item name="android:textColorHint">?attr/corsacChromeTextSecondary</item>
     </style>
 
     <style name="Widget.Corsac.SharpCheckBox" parent="Widget.AppCompat.CompoundButton.CheckBox">
@@ -61,11 +61,11 @@
     </style>
 
     <style name="Widget.Corsac.SharpSnackbarText" parent="Widget.MaterialComponents.Snackbar.TextView">
-        <item name="android:textColor">@color/chrome_text_primary</item>
+        <item name="android:textColor">?attr/corsacChromeTextPrimary</item>
     </style>
 
     <style name="Widget.Corsac.SharpToolbar" parent="Widget.AppCompat.Toolbar">
-        <item name="android:background">@color/chrome_bg</item>
+        <item name="android:background">?attr/corsacChromeBg</item>
         <item name="android:elevation">0dp</item>
     </style>
 
@@ -99,13 +99,13 @@
         <item name="android:windowElevation">0dp</item>
         <item name="android:windowAnimationStyle">@style/Animation.Corsac.Dialog</item>
         <item name="android:backgroundDimAmount">0.45</item>
-        <item name="android:colorAccent">@color/chrome_accent</item>
-        <item name="android:textColorPrimary">@color/chrome_text_primary</item>
-        <item name="android:textColorSecondary">@color/chrome_text_secondary</item>
-        <item name="colorPrimary">@color/chrome_accent</item>
-        <item name="colorAccent">@color/chrome_accent</item>
-        <item name="colorSurface">@color/chrome_surface_elevated</item>
-        <item name="colorBackgroundFloating">@color/chrome_surface_elevated</item>
+        <item name="android:colorAccent">?attr/corsacChromeAccent</item>
+        <item name="android:textColorPrimary">?attr/corsacChromeTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/corsacChromeTextSecondary</item>
+        <item name="colorPrimary">?attr/corsacChromeAccent</item>
+        <item name="colorAccent">?attr/corsacChromeAccent</item>
+        <item name="colorSurface">?attr/corsacChromeSurfaceElevated</item>
+        <item name="colorBackgroundFloating">?attr/corsacChromeSurfaceElevated</item>
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Corsac.Sharp</item>
         <item name="shapeAppearanceMediumComponent">@style/ShapeAppearance.Corsac.Sharp</item>
         <item name="shapeAppearanceLargeComponent">@style/ShapeAppearance.Corsac.Sharp</item>
@@ -128,22 +128,32 @@
     </style>
 
     <style name="Base.Theme.Corsac" parent="Theme.MaterialComponents.DayNight.NoActionBar">
-        <item name="colorPrimary">@color/chrome_accent</item>
-        <item name="colorPrimaryVariant">@color/chrome_accent_dark</item>
-        <item name="colorOnPrimary">@color/chrome_on_accent</item>
-        <item name="colorSecondary">@color/chrome_accent</item>
-        <item name="colorOnSecondary">@color/chrome_on_accent</item>
-        <item name="colorControlActivated">@color/chrome_accent</item>
-        <item name="colorControlHighlight">@color/chrome_touch_highlight</item>
-        <item name="colorSurface">@color/chrome_surface_elevated</item>
-        <item name="colorOnSurface">@color/chrome_text_primary</item>
-        <item name="colorBackgroundFloating">@color/chrome_surface_elevated</item>
-        <item name="android:colorBackground">@color/chrome_bg</item>
-        <item name="android:windowBackground">@color/chrome_bg</item>
-        <item name="android:textColorPrimary">@color/chrome_text_primary</item>
-        <item name="android:textColorSecondary">@color/chrome_text_secondary</item>
-        <item name="android:statusBarColor">@color/chrome_bg</item>
-        <item name="android:navigationBarColor">@color/chrome_bg</item>
+        <item name="corsacChromeBg">@color/chrome_bg</item>
+        <item name="corsacChromeSurface">@color/chrome_surface</item>
+        <item name="corsacChromeSurfaceElevated">@color/chrome_surface_elevated</item>
+        <item name="corsacChromeDivider">@color/chrome_divider</item>
+        <item name="corsacChromeTextPrimary">@color/chrome_text_primary</item>
+        <item name="corsacChromeTextSecondary">@color/chrome_text_secondary</item>
+        <item name="corsacChromeAccent">@color/chrome_accent</item>
+        <item name="corsacChromeAccentDark">@color/chrome_accent_dark</item>
+        <item name="corsacChromeOnAccent">@color/chrome_on_accent</item>
+        <item name="corsacChromeTouchHighlight">@color/chrome_touch_highlight</item>
+        <item name="colorPrimary">?attr/corsacChromeAccent</item>
+        <item name="colorPrimaryVariant">?attr/corsacChromeAccentDark</item>
+        <item name="colorOnPrimary">?attr/corsacChromeOnAccent</item>
+        <item name="colorSecondary">?attr/corsacChromeAccent</item>
+        <item name="colorOnSecondary">?attr/corsacChromeOnAccent</item>
+        <item name="colorControlActivated">?attr/corsacChromeAccent</item>
+        <item name="colorControlHighlight">?attr/corsacChromeTouchHighlight</item>
+        <item name="colorSurface">?attr/corsacChromeSurfaceElevated</item>
+        <item name="colorOnSurface">?attr/corsacChromeTextPrimary</item>
+        <item name="colorBackgroundFloating">?attr/corsacChromeSurfaceElevated</item>
+        <item name="android:colorBackground">?attr/corsacChromeBg</item>
+        <item name="android:windowBackground">?attr/corsacChromeBg</item>
+        <item name="android:textColorPrimary">?attr/corsacChromeTextPrimary</item>
+        <item name="android:textColorSecondary">?attr/corsacChromeTextSecondary</item>
+        <item name="android:statusBarColor">?attr/corsacChromeBg</item>
+        <item name="android:navigationBarColor">?attr/corsacChromeBg</item>
         <item name="android:selectableItemBackground">@drawable/bg_sharp_ripple</item>
         <item name="selectableItemBackground">@drawable/bg_sharp_ripple</item>
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Corsac.Sharp</item>
@@ -168,6 +178,34 @@
     </style>
 
     <style name="Theme.Corsac" parent="Base.Theme.Corsac">
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="Theme.Corsac.Amoled" parent="Theme.Corsac">
+        <item name="corsacChromeBg">@color/amoled_chrome_bg</item>
+        <item name="corsacChromeSurface">@color/amoled_chrome_surface</item>
+        <item name="corsacChromeSurfaceElevated">@color/amoled_chrome_surface_elevated</item>
+        <item name="corsacChromeDivider">@color/amoled_chrome_divider</item>
+        <item name="corsacChromeTextPrimary">@color/amoled_chrome_text_primary</item>
+        <item name="corsacChromeTextSecondary">@color/amoled_chrome_text_secondary</item>
+        <item name="corsacChromeAccent">@color/amoled_chrome_accent</item>
+        <item name="corsacChromeAccentDark">@color/amoled_chrome_accent_dark</item>
+        <item name="corsacChromeOnAccent">@color/amoled_chrome_on_accent</item>
+        <item name="corsacChromeTouchHighlight">@color/amoled_chrome_touch_highlight</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Corsac.ClassicGray" parent="Theme.Corsac">
+        <item name="corsacChromeBg">@color/classic_gray_chrome_bg</item>
+        <item name="corsacChromeSurface">@color/classic_gray_chrome_surface</item>
+        <item name="corsacChromeSurfaceElevated">@color/classic_gray_chrome_surface_elevated</item>
+        <item name="corsacChromeDivider">@color/classic_gray_chrome_divider</item>
+        <item name="corsacChromeTextPrimary">@color/classic_gray_chrome_text_primary</item>
+        <item name="corsacChromeTextSecondary">@color/classic_gray_chrome_text_secondary</item>
+        <item name="corsacChromeAccent">@color/classic_gray_chrome_accent</item>
+        <item name="corsacChromeAccentDark">@color/classic_gray_chrome_accent_dark</item>
+        <item name="corsacChromeOnAccent">@color/classic_gray_chrome_on_accent</item>
+        <item name="corsacChromeTouchHighlight">@color/classic_gray_chrome_touch_highlight</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
