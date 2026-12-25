@@ -42,4 +42,34 @@
 
 `Step 188 Clean Release Install: PASS`
 
-*(Step 189 acceptance matrix and Step 190 signatures/checksums/`MPL-2.0` compliance sign-off will be appended next.)*
+## Step 189 — Release Candidate Acceptance Matrix (Galaxy Note 4, Signed `v0.1.0`)
+
+Verified on Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`) against the signed, non-debuggable `corsac-0.1.0-esr153-armeabi-v7a-release.apk` (`versionCode=1`, `versionName=0.1.0-esr153`).
+
+| # | Scenario | Evidence Observed on Note 4 (`API 23`) | Result |
+| ---: | :--- | :--- | :--- |
+| 1 | Cold start | 3x `am force-stop` + `am start -W`: `386 / 397 / 432 ms` (median **`397 ms`** `TotalTime`, `406 ms` `WaitTime`) | PASS |
+| 2 | TLS 1.3 & NSS roots | `en.wikipedia.org` padlock (`Secure HTTPS`, `*.wikipedia.org`, `YE1`, `TLS (Identified, SHA384withECDSA)`); `https://www.howsmyssl.com/a/check` returned `"tls_version":"TLS 1.3"`, `"rating":"Probably Okay"`, `TLS_CHACHA20_POLY1305_SHA256`, `TLS_AES_128_GCM_SHA256`, `TLS_AES_256_GCM_SHA384` | PASS |
+| 3 | Top/Bottom toolbar + scroll-hiding | Switched `Toolbar position` Top (`[0,96][1440,312]`) <-> Bottom (`[0,2344][1440,2560]`); visually confirmed both Top and Bottom toolbars hide cleanly offscreen on `KEYCODE_PAGE_DOWN` and reveal on `KEYCODE_PAGE_UP` | PASS |
+| 4 | AwesomeScreen + Top Sites + search suggestions | Opened `awesome_screen` with `Top Sites` (`Wikipedia`, `DuckDuckGo`, `GitHub`, `Example`), `Bookmarks`, and `History` tabs; typing `corsac` produced live suggestions (`Corsac fox - Wikipedia`, `corsac fox`, `corsac`, `corsage`, `corsac fox lifespan`) | PASS |
+| 5 | 12-tab tray + `onTrimMemory` suspension/restore | Opened 12 normal tabs (`tab_counter_text="12"`), sent `am send-trim-memory RUNNING_CRITICAL`, confirmed `TabTrayFragment` showed `6` visible suspended cards (`SUSPENDED_ICONS: 6`), tapped suspended `Corsac fox - Wikipedia` card and confirmed clean restore | PASS |
+| 6 | Private Browsing isolation + close notification | Opened private tab, verified persistent notification (`id=1001`, `vis=SECRET`, action `"Close private tabs"`), loaded `https://example.com/?private_rc=1`, closed private tab, verified notification cleared (`CORAC_NOTIF_STILL_ACTIVE: False`) and `HistoryFragment` excluded `private_rc=1` | PASS |
+| 7 | Bookmarks/History + HTML export/import | Verified `HistoryFragment` listed non-private pages; exported `Corsac fox - Wikipedia` via SAF (`DocumentsUI`) to valid `<!DOCTYPE NETSCAPE-Bookmark-file-1>` HTML; deleted bookmark; re-imported via SAF and confirmed restored | PASS |
+| 8 | Downloads + `FileProvider` open | Downloaded `https://github.com/word-sys/corsac/archive/refs/heads/main.zip` (`corsac-main.zip`, `730 KB · codeload.github.com`, `Completed`); tapped entry in `DownloadsFragment` and confirmed clean handoff to `com.sec.android.app.myfiles/.MainActivity` via `FileProvider` (zero `FileUriExposedException`) | PASS |
+| 9 | `<input type="file">` | Granted API 23 runtime storage permission, opened `corsac-file-input.html` (toolbar displayed friendly filename), tapped `Browse…` -> `DocumentsUI` picker -> selected `corsac-sample.txt`, confirmed `Browse… corsac-sample.txt` and `#out = 'corsac-sample.txt'` | PASS |
+| 10 | Fullscreen YouTube video + audio | Loaded `m.youtube.com/watch?v=jNQXAC9IVRw`, decoded live HTML5 video + captions (`1:10 -> 2:32 / 46:54`), entered true landscape immersive fullscreen, confirmed active `48000 Hz` `pcm16` AudioFlinger track (`PID 15840`, `writeErrors=0`, `underruns=0`, `ActiveDevice: 0x2`), exited cleanly on Back | PASS |
+| 11 | Reader Mode themes | Entered Reader Mode on `Corsac fox`, opened `Reader appearance` sheet, switched `Sepia`, `Dark`, and `A+` (`18 px -> 20 px`), visually confirmed dark typography rendering, restored `Light` / `18 px`, exited cleanly | PASS |
+| 12 | Find in Page | Cleared stale query, searched `fox` on `Corsac fox - Wikipedia` -> `1/53`, Next -> `2/53`, Prev -> `1/53`, closed Find bar cleanly | PASS |
+| 13 | Request Desktop Site | Toggled `Desktop site` ON in overflow menu -> reloaded -> confirmed `menu_desktop_site_checkbox` `checked="true"`, toggled back OFF | PASS |
+| 14 | Add to Home Screen | Opened `Add to Home screen` dialog cleanly on `Corsac fox - Wikipedia` (`Shortcut name`, URL, `Cancel`, `Add`) | PASS |
+| 15 | Save as PDF / Print | Opened `Save as PDF or Print` dialog; tapping `Print` launched `com.android.printspooler/.ui.PrintActivity` cleanly | PASS |
+| 16 | Settings live updates | Switched `Toolbar position` Bottom <-> Top and `App theme` Light -> Dark (visually verified crisp dark Settings chrome with square switches) -> Light cleanly | PASS |
+| 17 | uBlock Origin | Installed `uBlock Origin 1.78.2` live from AMO via native `Add extension?` confirmation dialog; badge `4` displayed in `menu_extensions_slot`; opened popup in `ExtensionPopupDialogFragment` (`0dp` sheet, `Blocked on this page: 4 (8%)`, `Domains connected: 3 out of 5`, `Blocked since install: 4 (8%)`) | PASS |
+| 18 | Dark Reader | Installed `Dark Reader 4.9.138` live from AMO via native `Add extension?` confirmation dialog; confirmed live dark CSS re-theming on `example.com`; opened popup in `ExtensionPopupDialogFragment` (`0dp` sheet); adjusted Brightness (`100% -> 138%`) and toggled `Off` (`Extension is disabled`, `example.com` reverted live behind sheet) without premature dismiss | PASS |
+
+### Logcat Crash & R8 Audit
+
+- **Lines scanned:** `19,522` (`adb logcat -d`)
+- **Fatal / R8 / linkage / `FileUriExposedException` / ANR hits:** `0`
+
+*(Step 190 signatures, checksums, and `MPL-2.0` compliance sign-off will be appended next.)*
