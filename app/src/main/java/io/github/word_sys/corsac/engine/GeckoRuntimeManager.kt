@@ -2,10 +2,12 @@
 package io.github.word_sys.corsac.engine
 
 import android.content.Context
+import android.os.Looper
 import io.github.word_sys.corsac.BuildConfig
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import java.io.File
+import java.util.concurrent.Executors
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -179,17 +181,29 @@ class GeckoRuntimeManager(context: Context) {
     }
 
     private fun ensureRuntimeConfigFile(filesDir: File, sendDoNotTrack: Boolean): File {
-        val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
-        val yaml = buildRuntimeConfigYaml(sendDoNotTrack)
-        if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != yaml) {
-            filesDir.mkdirs()
-            configFile.writeText(yaml, Charsets.UTF_8)
+        val writeBlock = {
+            val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
+            val yaml = buildRuntimeConfigYaml(sendDoNotTrack)
+            if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != yaml) {
+                filesDir.mkdirs()
+                configFile.writeText(yaml, Charsets.UTF_8)
+            }
+            configFile
         }
-        return configFile
+        return if (Looper.myLooper() != null && Looper.myLooper() == Looper.getMainLooper()) {
+            runtimeIoExecutor.submit<File> { writeBlock() }.get()
+        } else {
+            writeBlock()
+        }
     }
 
     companion object {
         private const val RUNTIME_CONFIG_FILENAME = "corsac-geckoview-config.yaml"
+        private val runtimeIoExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "CorsacRuntimeIO").apply {
+                isDaemon = true
+            }
+        }
 
         // Step 162 32-bit / 3 GB RAM tuning profile (mirrored in Patch 0012 geckoview-prefs.js).
         internal const val PREF_DOM_IPC_PROCESS_COUNT = 1

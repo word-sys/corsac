@@ -2,9 +2,11 @@
 package io.github.word_sys.corsac.tabs
 
 import android.content.Context
+import android.os.Looper
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -84,6 +86,18 @@ class SessionStateSerializer(
     }
 
     fun load(): RestoredSession {
+        return if (Looper.myLooper() != null && Looper.myLooper() == Looper.getMainLooper()) {
+            try {
+                ioExecutor.submit<RestoredSession> { loadInternal() }.get()
+            } catch (_: Exception) {
+                RestoredSession(emptyList(), null)
+            }
+        } else {
+            loadInternal()
+        }
+    }
+
+    private fun loadInternal(): RestoredSession {
         synchronized(lock) {
             if (!tabsFile.exists()) {
                 pruneOrphansLocked(emptySet())
@@ -222,6 +236,11 @@ class SessionStateSerializer(
 
     companion object {
         const val SESSIONS_DIR_NAME = "sessions"
+        private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "CorsacSessionIO").apply {
+                isDaemon = true
+            }
+        }
         const val TABS_FILE_NAME = "tabs.json"
         private const val STATE_FILE_PREFIX = "state_"
         private const val STATE_FILE_SUFFIX = ".json"

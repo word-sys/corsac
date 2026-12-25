@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
+import android.os.StrictMode
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.word_sys.corsac.extensions.CorsacExtensionTabDelegate
@@ -136,9 +140,42 @@ class CorsacApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        enableStrictModeIfDebug()
+        if (!isMainProcess()) return
+        CorsacPreferences.preloadDefaultPrefsOnIo(this)
         ThemeController.applySavedAppTheme(this)
         registerComponentCallbacks(memoryPressureManager)
         scheduleDeferredStartupWork()
+    }
+
+    private fun isMainProcess(): Boolean {
+        val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            Application.getProcessName()
+        } else {
+            val myPid = Process.myPid()
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            am?.runningAppProcesses?.firstOrNull { it.pid == myPid }?.processName
+        }
+        return processName == null || processName == packageName
+    }
+
+    private fun enableStrictModeIfDebug() {
+        if (!BuildConfig.DEBUG) return
+        StrictMode.setThreadPolicy(
+            StrictMode.ThreadPolicy.Builder()
+                .detectDiskReads()
+                .detectDiskWrites()
+                .detectNetwork()
+                .penaltyLog()
+                .build(),
+        )
+        StrictMode.setVmPolicy(
+            StrictMode.VmPolicy.Builder()
+                .detectLeakedClosableObjects()
+                .detectLeakedSqlLiteObjects()
+                .penaltyLog()
+                .build(),
+        )
     }
 
     private fun scheduleDeferredStartupWork() {

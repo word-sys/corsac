@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executors
 
 enum class ReaderTheme(val prefValue: String, val cssClass: String) {
     LIGHT("light", "theme-light"),
@@ -467,6 +468,23 @@ class CorsacPreferences(context: Context) {
                 }
             }
             return "https://$trimmed"
+        }
+
+        private val prefsIoExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "CorsacPrefsIO").apply {
+                isDaemon = true
+            }
+        }
+
+        // Warm SharedPreferencesImpl off the main thread so startup ThemeController reads hit memory.
+        fun preloadDefaultPrefsOnIo(context: Context) {
+            val appContext = context.applicationContext
+            runCatching {
+                prefsIoExecutor.submit {
+                    val prefs = PreferenceManager.getDefaultSharedPreferences(appContext)
+                    prefs.getString(KEY_APP_THEME, null)
+                }.get()
+            }
         }
     }
 }
