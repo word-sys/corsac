@@ -91,6 +91,8 @@ class AwesomeScreenController(
 
     init {
         binding.awesomeRecycler.layoutManager = LinearLayoutManager(context)
+        binding.awesomeRecycler.setHasFixedSize(true)
+        binding.awesomeRecycler.setItemViewCacheSize(12)
         val secondaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
         ImageViewCompat.setImageTintList(
             binding.awesomeBtnClear,

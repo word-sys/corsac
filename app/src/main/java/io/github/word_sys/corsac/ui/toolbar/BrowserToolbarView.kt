@@ -65,10 +65,29 @@ class BrowserToolbarView @JvmOverloads constructor(
     private var hasPinnedExtensionBitmap = false
     private var lastIsLoading: Boolean? = null
     private var lastShowReader: Boolean? = null
+    private var lastReaderActive: Boolean? = null
     private var lastTabCount: Int? = null
+    private var lastRenderedUrl: String? = null
+    private var lastRenderedSecure: Boolean? = null
+    private var lastRenderedPrivateForChrome: Boolean? = null
+    private var hasRenderedContainer = false
+    private var lastContainerKey: String? = null
+    internal var urlFormatCount: Int = 0
+        private set
     private var progressAnimator: ObjectAnimator? = null
     private var primaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
     private var secondaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
+    private var primaryTintList = ColorStateList.valueOf(primaryTint)
+    private var secondaryTintList = ColorStateList.valueOf(secondaryTint)
+    private val secureTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.chrome_security_secure))
+    private val insecureTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.chrome_security_insecure))
+    private val privateAccentTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.private_accent))
+    private val chromeAccentTintList = ColorStateList.valueOf(
+        ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent),
+    )
+    private val containerBadgeBackground = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+    }
 
     init {
         orientation = VERTICAL
@@ -107,41 +126,54 @@ class BrowserToolbarView @JvmOverloads constructor(
             setPrivateMode(state.isPrivate)
         }
 
-        binding.urlDisplay.text = formatDisplayUrl(state.url)
+        val urlOrSecurityChanged =
+            lastRenderedUrl != state.url ||
+                lastRenderedSecure != state.isSecure ||
+                lastRenderedPrivateForChrome != isPrivateMode
+        if (urlOrSecurityChanged) {
+            val trimmedUrl = state.url.trim()
+            val uri = if (trimmedUrl.isEmpty()) null else Uri.parse(trimmedUrl)
+            val scheme = uri?.scheme?.lowercase(Locale.ROOT)
+            val idnInspection = if (trimmedUrl.isEmpty() || scheme == "about") {
+                null
+            } else {
+                IdnUrlGuard.inspectUrl(trimmedUrl)
+            }
+            urlFormatCount++
+            binding.urlDisplay.text = formatDisplayUrl(trimmedUrl, uri, idnInspection)
 
-        val scheme = Uri.parse(state.url).scheme?.lowercase(Locale.ROOT)
-        val idnInspection = IdnUrlGuard.inspectUrl(state.url)
-        when {
-            state.url.isBlank() || scheme == "about" -> {
-                binding.btnSecurity.visibility = View.GONE
+            when {
+                trimmedUrl.isEmpty() || scheme == "about" -> {
+                    binding.btnSecurity.visibility = View.GONE
+                }
+                idnInspection?.isSuspicious == true -> {
+                    binding.btnSecurity.visibility = View.VISIBLE
+                    binding.btnSecurity.setImageResource(R.drawable.ic_warning)
+                    ImageViewCompat.setImageTintList(binding.btnSecurity, insecureTintList)
+                    binding.btnSecurity.contentDescription = context.getString(R.string.cd_security_idn_warning)
+                }
+                state.isSecure || scheme == "https" -> {
+                    binding.btnSecurity.visibility = View.VISIBLE
+                    binding.btnSecurity.setImageResource(R.drawable.ic_lock)
+                    ImageViewCompat.setImageTintList(binding.btnSecurity, secureTintList)
+                    binding.btnSecurity.contentDescription = context.getString(R.string.cd_site_security)
+                }
+                scheme == "file" -> {
+                    binding.btnSecurity.visibility = View.VISIBLE
+                    binding.btnSecurity.setImageResource(R.drawable.ic_file_generic)
+                    ImageViewCompat.setImageTintList(binding.btnSecurity, secondaryTintList)
+                    binding.btnSecurity.contentDescription = context.getString(R.string.cd_site_security)
+                }
+                else -> {
+                    binding.btnSecurity.visibility = View.VISIBLE
+                    binding.btnSecurity.setImageResource(R.drawable.ic_warning)
+                    ImageViewCompat.setImageTintList(binding.btnSecurity, insecureTintList)
+                    binding.btnSecurity.contentDescription = context.getString(R.string.cd_site_security)
+                }
             }
-            idnInspection?.isSuspicious == true -> {
-                binding.btnSecurity.visibility = View.VISIBLE
-                binding.btnSecurity.setImageResource(R.drawable.ic_warning)
-                val color = ContextCompat.getColor(context, R.color.chrome_security_insecure)
-                ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(color))
-                binding.btnSecurity.contentDescription = context.getString(R.string.cd_security_idn_warning)
-            }
-            state.isSecure || scheme == "https" -> {
-                binding.btnSecurity.visibility = View.VISIBLE
-                binding.btnSecurity.setImageResource(R.drawable.ic_lock)
-                val color = ContextCompat.getColor(context, R.color.chrome_security_secure)
-                ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(color))
-                binding.btnSecurity.contentDescription = context.getString(R.string.cd_site_security)
-            }
-            scheme == "file" -> {
-                binding.btnSecurity.visibility = View.VISIBLE
-                binding.btnSecurity.setImageResource(R.drawable.ic_file_generic)
-                ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(secondaryTint))
-                binding.btnSecurity.contentDescription = context.getString(R.string.cd_site_security)
-            }
-            else -> {
-                binding.btnSecurity.visibility = View.VISIBLE
-                binding.btnSecurity.setImageResource(R.drawable.ic_warning)
-                val color = ContextCompat.getColor(context, R.color.chrome_security_insecure)
-                ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(color))
-                binding.btnSecurity.contentDescription = context.getString(R.string.cd_site_security)
-            }
+            lastRenderedUrl = state.url
+            lastRenderedSecure = state.isSecure
+            lastRenderedPrivateForChrome = isPrivateMode
         }
 
         val showReader = state.isReaderable || state.isReaderActive
@@ -155,33 +187,35 @@ class BrowserToolbarView @JvmOverloads constructor(
             }
         }
         lastShowReader = showReader
-        binding.btnReader.isSelected = state.isReaderActive
-        binding.btnReader.contentDescription = context.getString(
-            if (state.isReaderActive) R.string.cd_exit_reader_mode else R.string.cd_reader_mode,
-        )
-        val readerTint = if (state.isReaderActive) {
-            if (isPrivateMode) {
-                ContextCompat.getColor(context, R.color.private_accent)
-            } else {
-                ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent)
-            }
-        } else {
-            primaryTint
-        }
-        ImageViewCompat.setImageTintList(binding.btnReader, ColorStateList.valueOf(readerTint))
 
-        if (state.isLoading) {
-            binding.btnReloadStop.setImageResource(R.drawable.ic_stop)
-            binding.btnReloadStop.contentDescription = context.getString(R.string.cd_stop)
-        } else {
-            binding.btnReloadStop.setImageResource(R.drawable.ic_reload)
-            binding.btnReloadStop.contentDescription = context.getString(R.string.cd_reload)
+        if (lastReaderActive != state.isReaderActive) {
+            binding.btnReader.isSelected = state.isReaderActive
+            binding.btnReader.contentDescription = context.getString(
+                if (state.isReaderActive) R.string.cd_exit_reader_mode else R.string.cd_reader_mode,
+            )
+            val readerTintList = if (state.isReaderActive) {
+                if (isPrivateMode) privateAccentTintList else chromeAccentTintList
+            } else {
+                primaryTintList
+            }
+            ImageViewCompat.setImageTintList(binding.btnReader, readerTintList)
+            lastReaderActive = state.isReaderActive
         }
-        if (lastIsLoading != null && lastIsLoading != state.isLoading) {
-            CorsacMotion.pulseIcon(binding.btnReloadStop, CorsacMotion.FAST_MS)
+
+        if (lastIsLoading != state.isLoading) {
+            if (state.isLoading) {
+                binding.btnReloadStop.setImageResource(R.drawable.ic_stop)
+                binding.btnReloadStop.contentDescription = context.getString(R.string.cd_stop)
+            } else {
+                binding.btnReloadStop.setImageResource(R.drawable.ic_reload)
+                binding.btnReloadStop.contentDescription = context.getString(R.string.cd_reload)
+            }
+            if (lastIsLoading != null) {
+                CorsacMotion.pulseIcon(binding.btnReloadStop, CorsacMotion.FAST_MS)
+            }
+            ImageViewCompat.setImageTintList(binding.btnReloadStop, primaryTintList)
+            lastIsLoading = state.isLoading
         }
-        lastIsLoading = state.isLoading
-        ImageViewCompat.setImageTintList(binding.btnReloadStop, ColorStateList.valueOf(primaryTint))
         updateProgress(state.isLoading, state.progress)
     }
 
@@ -313,7 +347,7 @@ class BrowserToolbarView @JvmOverloads constructor(
             binding.pinnedExtensionIcon.setImageResource(R.drawable.ic_file_generic)
             ImageViewCompat.setImageTintList(
                 binding.pinnedExtensionIcon,
-                ColorStateList.valueOf(primaryTint),
+                primaryTintList,
             )
         }
 
@@ -333,15 +367,23 @@ class BrowserToolbarView @JvmOverloads constructor(
     }
 
     fun setContainer(container: TabContainer?) {
+        val key = if (container == null || isPrivateMode) {
+            null
+        } else {
+            "${container.id}:${container.name}:${container.colorResId}"
+        }
+        if (hasRenderedContainer && key == lastContainerKey) return
+        hasRenderedContainer = true
+        lastContainerKey = key
         if (container == null || isPrivateMode) {
             binding.toolbarContainerBadge.visibility = View.GONE
             return
         }
         val color = ContextCompat.getColor(context, container.colorResId)
         binding.toolbarContainerBadge.text = container.name.uppercase(Locale.ROOT)
-        binding.toolbarContainerBadge.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(color)
+        containerBadgeBackground.setColor(color)
+        if (binding.toolbarContainerBadge.background !== containerBadgeBackground) {
+            binding.toolbarContainerBadge.background = containerBadgeBackground
         }
         binding.toolbarContainerBadge.setTextColor(ContextCompat.getColor(context, R.color.chrome_tile_text))
         binding.toolbarContainerBadge.visibility = View.VISIBLE
@@ -349,6 +391,13 @@ class BrowserToolbarView @JvmOverloads constructor(
 
     fun setPrivateMode(isPrivate: Boolean) {
         isPrivateMode = isPrivate
+        lastRenderedUrl = null
+        lastRenderedSecure = null
+        lastRenderedPrivateForChrome = null
+        lastReaderActive = null
+        lastIsLoading = null
+        hasRenderedContainer = false
+        lastContainerKey = null
         if (isPrivate) {
             binding.toolbarContainerBadge.visibility = View.GONE
         }
@@ -397,12 +446,13 @@ class BrowserToolbarView @JvmOverloads constructor(
         binding.urlDisplay.setTextColor(primaryTint)
         binding.urlDisplay.setHintTextColor(secondaryTint)
 
-        val primaryList = ColorStateList.valueOf(primaryTint)
-        ImageViewCompat.setImageTintList(binding.btnReloadStop, primaryList)
-        ImageViewCompat.setImageTintList(binding.btnMenu, primaryList)
-        ImageViewCompat.setImageTintList(binding.btnReader, primaryList)
+        primaryTintList = ColorStateList.valueOf(primaryTint)
+        secondaryTintList = ColorStateList.valueOf(secondaryTint)
+        ImageViewCompat.setImageTintList(binding.btnReloadStop, primaryTintList)
+        ImageViewCompat.setImageTintList(binding.btnMenu, primaryTintList)
+        ImageViewCompat.setImageTintList(binding.btnReader, primaryTintList)
         if (!hasPinnedExtensionBitmap) {
-            ImageViewCompat.setImageTintList(binding.pinnedExtensionIcon, primaryList)
+            ImageViewCompat.setImageTintList(binding.pinnedExtensionIcon, primaryTintList)
         }
 
         binding.tabCounterText.setTextColor(primaryTint)
@@ -434,7 +484,22 @@ class BrowserToolbarView @JvmOverloads constructor(
             return ""
         }
         val uri = Uri.parse(trimmed)
-        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        val idnInspection = IdnUrlGuard.inspectUrl(trimmed)
+        return formatDisplayUrl(trimmed, uri, idnInspection)
+    }
+
+    private fun formatDisplayUrl(
+        trimmed: String,
+        uri: Uri?,
+        idnInspection: IdnUrlGuard.IdnInspection?,
+    ): CharSequence {
+        if (trimmed.isEmpty() ||
+            trimmed.equals("about:home", ignoreCase = true) ||
+            trimmed.equals("about:newtab", ignoreCase = true)
+        ) {
+            return ""
+        }
+        val scheme = uri?.scheme?.lowercase(Locale.ROOT)
         if (scheme == "file") {
             return IncomingFileHandler.friendlyDisplayName(context.cacheDir, trimmed) ?: trimmed
         }
@@ -453,7 +518,6 @@ class BrowserToolbarView @JvmOverloads constructor(
         } else {
             withoutScheme
         }
-        val idnInspection = IdnUrlGuard.inspectUrl(trimmed)
         val displayHost: String
         val display: String
         if (idnInspection?.isSuspicious == true && !host.equals(idnInspection.asciiHost, ignoreCase = true)) {

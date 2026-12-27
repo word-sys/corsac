@@ -1054,6 +1054,8 @@ class BrowserActivity :
         )
         controller.topSitesBinding.topSitesRecycler.apply {
             layoutManager = TopSitesAdapter.createListLayoutManager(this@BrowserActivity)
+            setHasFixedSize(true)
+            setItemViewCacheSize(8)
             adapter = topSitesAdapter
         }
         topSitesAdapter.submitList(topSitesStore.getAll())

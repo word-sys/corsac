@@ -36,6 +36,8 @@ class HomeView @JvmOverloads constructor(
 
     var callbacks: Callbacks? = null
 
+    private var lastRenderedPrivateMode: Boolean? = null
+
     private val topSitesAdapter = TopSitesAdapter(
         onSiteClick = { site -> callbacks?.onOpenUrl(site.url) },
         onSiteLongClick = { site -> callbacks?.onTopSiteLongClick(site) },
@@ -49,6 +51,8 @@ class HomeView @JvmOverloads constructor(
 
         binding.homeTopSitesRecycler.apply {
             layoutManager = GridLayoutManager(context, 2)
+            setHasFixedSize(true)
+            setItemViewCacheSize(8)
             adapter = topSitesAdapter
         }
 
@@ -59,50 +63,53 @@ class HomeView @JvmOverloads constructor(
     }
 
     fun render(isPrivate: Boolean, topSites: List<TopSite>) {
-        val bgColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_bg) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg)
-        val surfaceColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_surface) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeSurface, R.color.chrome_surface)
-        val dividerColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeDivider, R.color.chrome_divider)
-        val textPrimary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
-        val textSecondary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
-        val hairlinePx = resources.getDimensionPixelSize(R.dimen.chrome_hairline)
+        if (lastRenderedPrivateMode != isPrivate) {
+            lastRenderedPrivateMode = isPrivate
+            val bgColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_bg) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg)
+            val surfaceColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_surface) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeSurface, R.color.chrome_surface)
+            val dividerColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeDivider, R.color.chrome_divider)
+            val textPrimary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
+            val textSecondary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
+            val hairlinePx = resources.getDimensionPixelSize(R.dimen.chrome_hairline)
 
-        setBackgroundColor(bgColor)
-        binding.homeBrandWordmark.setTextColor(textPrimary)
-        binding.homeSectionDivider.setBackgroundColor(dividerColor)
-        binding.homeTopSitesLabel.setTextColor(textSecondary)
-        binding.homeTopSitesDivider.setBackgroundColor(dividerColor)
+            setBackgroundColor(bgColor)
+            binding.homeBrandWordmark.setTextColor(textPrimary)
+            binding.homeSectionDivider.setBackgroundColor(dividerColor)
+            binding.homeTopSitesLabel.setTextColor(textSecondary)
+            binding.homeTopSitesDivider.setBackgroundColor(dividerColor)
 
-        if (isPrivate) {
-            val accent = ContextCompat.getColor(context, R.color.private_accent)
-            binding.homeBrandIcon.setImageResource(R.drawable.ic_private_mask)
-            ImageViewCompat.setImageTintList(binding.homeBrandIcon, ColorStateList.valueOf(accent))
-            binding.homePrivateNotice.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(surfaceColor)
-                setStroke(hairlinePx, dividerColor)
+            if (isPrivate) {
+                val accent = ContextCompat.getColor(context, R.color.private_accent)
+                binding.homeBrandIcon.setImageResource(R.drawable.ic_private_mask)
+                ImageViewCompat.setImageTintList(binding.homeBrandIcon, ColorStateList.valueOf(accent))
+                binding.homePrivateNotice.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(surfaceColor)
+                    setStroke(hairlinePx, dividerColor)
+                }
+                binding.homePrivateNotice.visibility = View.VISIBLE
+                binding.homeTopSitesSection.visibility = View.GONE
+            } else {
+                ImageViewCompat.setImageTintList(binding.homeBrandIcon, null)
+                binding.homeBrandIcon.setImageResource(R.drawable.ic_launcher_corsac)
+                binding.homePrivateNotice.visibility = View.GONE
+                binding.homeTopSitesSection.visibility = View.VISIBLE
             }
-            binding.homePrivateNotice.visibility = View.VISIBLE
-            binding.homeTopSitesSection.visibility = View.GONE
-        } else {
-            ImageViewCompat.setImageTintList(binding.homeBrandIcon, null)
-            binding.homeBrandIcon.setImageResource(R.drawable.ic_launcher_corsac)
-            binding.homePrivateNotice.visibility = View.GONE
-            binding.homeTopSitesSection.visibility = View.VISIBLE
-        }
 
-        val chips = listOf(
-            binding.homeChipBookmarks,
-            binding.homeChipHistory,
-            binding.homeChipDownloads,
-            binding.homeChipExtensions,
-        )
-        chips.forEach { chip ->
-            chip.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(surfaceColor)
-                setStroke(hairlinePx, dividerColor)
+            val chips = listOf(
+                binding.homeChipBookmarks,
+                binding.homeChipHistory,
+                binding.homeChipDownloads,
+                binding.homeChipExtensions,
+            )
+            chips.forEach { chip ->
+                chip.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(surfaceColor)
+                    setStroke(hairlinePx, dividerColor)
+                }
+                chip.setTextColor(textPrimary)
             }
-            chip.setTextColor(textPrimary)
         }
 
         topSitesAdapter.submitList(topSites)

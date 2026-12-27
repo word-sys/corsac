@@ -67,6 +67,7 @@ class TabTrayFragment : DialogFragment() {
     private var showingPrivate: Boolean = false
     private var selectedContainerId: String? = null
     private var currentSnapshot: TabStore.Snapshot = TabStore.Snapshot(emptyList(), null)
+    private var containersById: Map<String, TabContainer> = emptyMap()
 
     private val tabsListener = TabStore.Listener { snapshot ->
         val view = _binding?.root ?: return@Listener
@@ -133,6 +134,7 @@ class TabTrayFragment : DialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
+        refreshContainersCache()
         val trayAdapter = TabTrayAdapter(
             onSelectTab = { tab ->
                 callbacks?.onSelectTab(tab)
@@ -145,12 +147,14 @@ class TabTrayFragment : DialogFragment() {
                 callbacks?.loadTabThumbnail(tab, onResult) ?: onResult(null)
             },
             resolveContainer = { id ->
-                if (id.isNullOrBlank()) null else callbacks?.getContainers()?.firstOrNull { it.id == id }
+                if (id.isNullOrBlank()) null else containersById[id]
             },
         )
         adapter = trayAdapter
 
         binding.tabTrayRecycler.layoutManager = GridLayoutManager(requireContext(), 2)
+        binding.tabTrayRecycler.setHasFixedSize(true)
+        binding.tabTrayRecycler.setItemViewCacheSize(12)
         binding.tabTrayRecycler.adapter = trayAdapter
         binding.tabTrayRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()
 
@@ -215,6 +219,7 @@ class TabTrayFragment : DialogFragment() {
         CorsacMotion.cancelAndReset(binding.tabTrayEmpty)
         binding.tabTrayRecycler.adapter = null
         adapter = null
+        containersById = emptyMap()
         _binding = null
         super.onDestroyView()
     }
@@ -318,7 +323,13 @@ class TabTrayFragment : DialogFragment() {
         adapter?.setPrivacyMode(showingPrivate)
     }
 
-    private fun renderContainerChips() {
+    private fun refreshContainersCache(): List<TabContainer> {
+        val containers = callbacks?.getContainers().orEmpty()
+        containersById = if (containers.isEmpty()) emptyMap() else containers.associateBy { it.id }
+        return containers
+    }
+
+    private fun renderContainerChips(containers: List<TabContainer>) {
         if (showingPrivate) return
         val ctx = requireContext()
         val bar = binding.tabTrayContainerBar
@@ -335,8 +346,7 @@ class TabTrayFragment : DialogFragment() {
         val onAccent = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent)
         val tileText = ContextCompat.getColor(ctx, R.color.chrome_tile_text)
 
-        val containers = callbacks?.getContainers().orEmpty()
-        if (selectedContainerId != null && containers.none { it.id == selectedContainerId }) {
+        if (selectedContainerId != null && !containersById.containsKey(selectedContainerId)) {
             selectedContainerId = null
         }
 
@@ -432,7 +442,8 @@ class TabTrayFragment : DialogFragment() {
     }
 
     private fun renderTabs() {
-        renderContainerChips()
+        val containers = refreshContainersCache()
+        renderContainerChips(containers)
         val activeFilter = if (showingPrivate) null else selectedContainerId
         val filtered = currentSnapshot.tabs.filter { tab ->
             tab.isPrivate == showingPrivate &&
@@ -447,10 +458,7 @@ class TabTrayFragment : DialogFragment() {
         binding.tabTrayEmpty.text = when {
             showingPrivate -> getString(R.string.tab_tray_empty_private)
             activeFilter != null -> {
-                val containerName = callbacks?.getContainers()
-                    ?.firstOrNull { it.id == activeFilter }
-                    ?.name
-                    ?: activeFilter
+                val containerName = containersById[activeFilter]?.name ?: activeFilter
                 getString(R.string.container_empty_filter, containerName)
             }
             else -> getString(R.string.tab_tray_empty_normal)
