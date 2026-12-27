@@ -48,6 +48,7 @@ import io.github.word_sys.corsac.ui.WebContextMenuDialog
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
+import io.github.word_sys.corsac.util.IdnUrlGuard
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlTrackingSanitizer
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
@@ -431,11 +432,16 @@ class CustomTabActivity : AppCompatActivity() {
         }
 
         val scheme = Uri.parse(activeUrl).scheme?.lowercase(Locale.ROOT)
+        val idnInspection = IdnUrlGuard.inspectUrl(activeUrl)
         val isHttps = state.isSecure || scheme == "https"
-        val securityIconRes = if (isHttps) R.drawable.ic_lock else R.drawable.ic_warning
-        val securityTint = if (isHttps) palette.secureIconTint else palette.insecureIconTint
+        val isIdnSuspicious = idnInspection?.isSuspicious == true
+        val securityIconRes = if (isHttps && !isIdnSuspicious) R.drawable.ic_lock else R.drawable.ic_warning
+        val securityTint = if (isHttps && !isIdnSuspicious) palette.secureIconTint else palette.insecureIconTint
         binding.btnSecurity.setImageResource(securityIconRes)
         ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(securityTint))
+        binding.btnSecurity.contentDescription = getString(
+            if (isIdnSuspicious) R.string.cd_security_idn_warning else R.string.cd_site_security,
+        )
 
         if (state.isLoading) {
             binding.customTabProgress.visibility = View.VISIBLE
@@ -717,6 +723,10 @@ class CustomTabActivity : AppCompatActivity() {
     }
 
     private fun formatDomain(url: String): String {
+        val idnInspection = IdnUrlGuard.inspectUrl(url)
+        if (idnInspection?.isSuspicious == true) {
+            return idnInspection.asciiHost
+        }
         val uri = Uri.parse(url)
         return uri.host?.takeIf { it.isNotBlank() } ?: url
     }

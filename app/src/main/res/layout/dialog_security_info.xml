@@ -65,6 +65,33 @@
         android:visibility="gone" />
 
     <LinearLayout
+        android:id="@+id/security_idn_warning"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="vertical"
+        android:padding="10dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/security_idn_warning_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/security_idn_warning_title"
+            android:textColor="@color/chrome_security_insecure"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/security_idn_warning_body"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="?attr/corsacChromeTextSecondary"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/security_cert_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

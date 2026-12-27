@@ -33,6 +33,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ActivityBrowserBinding
 import io.github.word_sys.corsac.databinding.ViewCrashBannerBinding
 import io.github.word_sys.corsac.downloads.CorsacDownloadManager
+import io.github.word_sys.corsac.downloads.FilenameSanitizer
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
@@ -397,21 +398,35 @@ class BrowserActivity :
                 }
                 return
             }
-            runWithStoragePermission(
-                onCancel = { runCatching { response.body?.close() } },
-            ) {
-                val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
-                val userAgent = activeSession?.session?.settings?.userAgentOverride
-                lifecycleScope.launch {
-                    val outcome = downloadManager.handleExternalResponse(
-                        response = response,
-                        referer = referer,
-                        userAgent = userAgent,
-                    )
-                    if (outcome != null && !isDestroyed) {
-                        presentDownloadOutcome(outcome)
+            val isXpi = CorsacDownloadManager.isXpiResponse(response.uri, contentType, contentDisposition)
+            val startDownload = {
+                runWithStoragePermission(
+                    onCancel = { runCatching { response.body?.close() } },
+                ) {
+                    val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
+                    val userAgent = activeSession?.session?.settings?.userAgentOverride
+                    lifecycleScope.launch {
+                        val outcome = downloadManager.handleExternalResponse(
+                            response = response,
+                            referer = referer,
+                            userAgent = userAgent,
+                        )
+                        if (outcome != null && !isDestroyed) {
+                            presentDownloadOutcome(outcome)
+                        }
                     }
                 }
+            }
+            if (isXpi) {
+                startDownload()
+            } else {
+                val (filename, resolvedMime) = CorsacDownloadManager.resolveExternalResponseMetadata(response)
+                confirmDangerousDownloadIfNeeded(
+                    filename = filename,
+                    mimeType = resolvedMime,
+                    onCancel = { runCatching { response.body?.close() } },
+                    onProceed = startDownload,
+                )
             }
         }
 
@@ -1777,17 +1792,20 @@ class BrowserActivity :
     }
 
     override fun onRetryDownload(url: String) {
-        runWithStoragePermission {
-            val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
-            val userAgent = activeSession?.session?.settings?.userAgentOverride
-            lifecycleScope.launch {
-                val outcome = downloadManager.enqueueUrlDownload(
-                    url = url,
-                    referer = referer,
-                    userAgent = userAgent,
-                )
-                if (!isDestroyed) {
-                    presentDownloadOutcome(outcome)
+        val filename = FilenameSanitizer.resolveFilename(url, null, null)
+        confirmDangerousDownloadIfNeeded(filename = filename, mimeType = null) {
+            runWithStoragePermission {
+                val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
+                val userAgent = activeSession?.session?.settings?.userAgentOverride
+                lifecycleScope.launch {
+                    val outcome = downloadManager.enqueueUrlDownload(
+                        url = url,
+                        referer = referer,
+                        userAgent = userAgent,
+                    )
+                    if (!isDestroyed) {
+                        presentDownloadOutcome(outcome)
+                    }
                 }
             }
         }
@@ -1840,20 +1858,86 @@ class BrowserActivity :
     }
 
     private fun onDownloadImageRequested(url: String) {
-        runWithStoragePermission {
-            val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
-            val userAgent = activeSession?.session?.settings?.userAgentOverride
-            lifecycleScope.launch {
-                val outcome = downloadManager.enqueueImageDownload(
-                    url = url,
-                    referer = referer,
-                    userAgent = userAgent,
-                )
-                if (!isDestroyed) {
-                    presentDownloadOutcome(outcome)
+        val filename = FilenameSanitizer.resolveFilename(url, null, null)
+        confirmDangerousDownloadIfNeeded(filename = filename, mimeType = null) {
+            runWithStoragePermission {
+                val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
+                val userAgent = activeSession?.session?.settings?.userAgentOverride
+                lifecycleScope.launch {
+                    val outcome = downloadManager.enqueueImageDownload(
+                        url = url,
+                        referer = referer,
+                        userAgent = userAgent,
+                    )
+                    if (!isDestroyed) {
+                        presentDownloadOutcome(outcome)
+                    }
                 }
             }
         }
+    }
+
+    private fun confirmDangerousDownloadIfNeeded(
+        filename: String,
+        mimeType: String?,
+        onCancel: () -> Unit = {},
+        onProceed: () -> Unit,
+    ) {
+        if (!CorsacDownloadManager.isDangerousDownload(filename, mimeType)) {
+            onProceed()
+            return
+        }
+        if (isFinishing || isDestroyed) {
+            onCancel()
+            return
+        }
+        var handled = false
+        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.download_dangerous_title)
+            .setMessage(getString(R.string.download_dangerous_message, filename))
+            .setPositiveButton(R.string.download_dangerous_confirm) { _, _ ->
+                handled = true
+                onProceed()
+            }
+            .setNegativeButton(R.string.action_cancel) { _, _ ->
+                if (!handled) {
+                    handled = true
+                    onCancel()
+                }
+            }
+            .setOnCancelListener {
+                if (!handled) {
+                    handled = true
+                    onCancel()
+                }
+            }
+            .setOnDismissListener {
+                if (!handled) {
+                    handled = true
+                    onCancel()
+                }
+            }
+            .show()
+    }
+
+    private fun confirmDangerousOpenIfNeeded(
+        filename: String,
+        mimeType: String?,
+        onProceed: () -> Unit,
+    ) {
+        if (!CorsacDownloadManager.isDangerousDownload(filename, mimeType)) {
+            onProceed()
+            return
+        }
+        if (isFinishing || isDestroyed) return
+        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.download_open_dangerous_title)
+            .setMessage(getString(R.string.download_open_dangerous_message, filename))
+            .setPositiveButton(R.string.download_open_dangerous_confirm) { _, _ ->
+                onProceed()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
     }
 
     private fun runWithStoragePermission(
@@ -1889,11 +1973,13 @@ class BrowserActivity :
                     getString(R.string.download_completed, outcome.filename),
                     Snackbar.LENGTH_LONG,
                 ).setAction(R.string.action_open) {
-                    val intent = downloadManager.createOpenIntent(outcome.contentUri, outcome.mimeType)
-                    try {
-                        startActivity(intent)
-                    } catch (_: ActivityNotFoundException) {
-                        showSnackbar(getString(R.string.download_no_app_to_open))
+                    confirmDangerousOpenIfNeeded(outcome.filename, outcome.mimeType) {
+                        val intent = downloadManager.createOpenIntent(outcome.contentUri, outcome.mimeType)
+                        try {
+                            startActivity(intent)
+                        } catch (_: ActivityNotFoundException) {
+                            showSnackbar(getString(R.string.download_no_app_to_open))
+                        }
                     }
                 }
                 applySharpSnackbarStyle(snackbar, isPrivate)

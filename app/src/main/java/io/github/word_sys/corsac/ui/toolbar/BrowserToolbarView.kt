@@ -32,6 +32,7 @@ import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
+import io.github.word_sys.corsac.util.IdnUrlGuard
 import java.util.Locale
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
@@ -109,26 +110,37 @@ class BrowserToolbarView @JvmOverloads constructor(
         binding.urlDisplay.text = formatDisplayUrl(state.url)
 
         val scheme = Uri.parse(state.url).scheme?.lowercase(Locale.ROOT)
+        val idnInspection = IdnUrlGuard.inspectUrl(state.url)
         when {
             state.url.isBlank() || scheme == "about" -> {
                 binding.btnSecurity.visibility = View.GONE
+            }
+            idnInspection?.isSuspicious == true -> {
+                binding.btnSecurity.visibility = View.VISIBLE
+                binding.btnSecurity.setImageResource(R.drawable.ic_warning)
+                val color = ContextCompat.getColor(context, R.color.chrome_security_insecure)
+                ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(color))
+                binding.btnSecurity.contentDescription = context.getString(R.string.cd_security_idn_warning)
             }
             state.isSecure || scheme == "https" -> {
                 binding.btnSecurity.visibility = View.VISIBLE
                 binding.btnSecurity.setImageResource(R.drawable.ic_lock)
                 val color = ContextCompat.getColor(context, R.color.chrome_security_secure)
                 ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(color))
+                binding.btnSecurity.contentDescription = context.getString(R.string.cd_site_security)
             }
             scheme == "file" -> {
                 binding.btnSecurity.visibility = View.VISIBLE
                 binding.btnSecurity.setImageResource(R.drawable.ic_file_generic)
                 ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(secondaryTint))
+                binding.btnSecurity.contentDescription = context.getString(R.string.cd_site_security)
             }
             else -> {
                 binding.btnSecurity.visibility = View.VISIBLE
                 binding.btnSecurity.setImageResource(R.drawable.ic_warning)
                 val color = ContextCompat.getColor(context, R.color.chrome_security_insecure)
                 ImageViewCompat.setImageTintList(binding.btnSecurity, ColorStateList.valueOf(color))
+                binding.btnSecurity.contentDescription = context.getString(R.string.cd_site_security)
             }
         }
 
@@ -436,14 +448,32 @@ class BrowserToolbarView @JvmOverloads constructor(
         } else {
             trimmed
         }
-        val display = if (withoutScheme.endsWith("/") && withoutScheme.indexOf('/') == withoutScheme.lastIndex) {
+        val rawDisplay = if (withoutScheme.endsWith("/") && withoutScheme.indexOf('/') == withoutScheme.lastIndex) {
             withoutScheme.dropLast(1)
         } else {
             withoutScheme
         }
-        val hostStart = display.indexOf(host)
+        val idnInspection = IdnUrlGuard.inspectUrl(trimmed)
+        val displayHost: String
+        val display: String
+        if (idnInspection?.isSuspicious == true && !host.equals(idnInspection.asciiHost, ignoreCase = true)) {
+            val rawHostIdx = rawDisplay.indexOf(host)
+            if (rawHostIdx >= 0) {
+                displayHost = idnInspection.asciiHost
+                display = rawDisplay.substring(0, rawHostIdx) +
+                    idnInspection.asciiHost +
+                    rawDisplay.substring(rawHostIdx + host.length)
+            } else {
+                displayHost = host
+                display = rawDisplay
+            }
+        } else {
+            displayHost = host
+            display = rawDisplay
+        }
+        val hostStart = display.indexOf(displayHost)
         if (hostStart < 0) return display
-        val hostEnd = hostStart + host.length
+        val hostEnd = hostStart + displayHost.length
         return SpannableString(display).apply {
             setSpan(StyleSpan(Typeface.BOLD), hostStart, hostEnd, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             if (hostStart > 0) {

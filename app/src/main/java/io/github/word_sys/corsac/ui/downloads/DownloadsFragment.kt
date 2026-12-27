@@ -24,6 +24,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.FragmentDownloadsBinding
+import io.github.word_sys.corsac.downloads.CorsacDownloadManager
 import io.github.word_sys.corsac.storage.dao.DownloadDao
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
@@ -200,6 +201,21 @@ class DownloadsFragment : DialogFragment() {
     }
 
     private fun openDownloadExternal(entity: DownloadEntity) {
+        if (CorsacDownloadManager.isDangerousDownload(entity.filename, entity.mimeType)) {
+            AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+                .setTitle(R.string.download_open_dangerous_title)
+                .setMessage(getString(R.string.download_open_dangerous_message, entity.filename))
+                .setPositiveButton(R.string.download_open_dangerous_confirm) { _, _ ->
+                    launchExternalDownloadIntent(entity)
+                }
+                .setNegativeButton(R.string.action_cancel, null)
+                .show()
+            return
+        }
+        launchExternalDownloadIntent(entity)
+    }
+
+    private fun launchExternalDownloadIntent(entity: DownloadEntity) {
         val ctx = requireContext()
         val uri = resolveShareableUri(ctx, entity.contentUri)
         if (uri == null) {

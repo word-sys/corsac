@@ -546,4 +546,13 @@
     <string name="pref_proxy_no_proxy_hint">localhost, 127.0.0.1, .local</string>
     <string name="pref_proxy_unset">Not set</string>
     <string name="security_proxy_active">Proxy: %1$s</string>
+    <string name="cd_security_idn_warning">Lookalike domain warning</string>
+    <string name="security_idn_warning_title">Possible lookalike domain</string>
+    <string name="security_idn_warning_body">This address (%1$s) uses mixed or lookalike characters and is actually %2$s. Verify the site before signing in.</string>
+    <string name="download_dangerous_title">Download executable file?</string>
+    <string name="download_dangerous_message">“%1$s” is an executable or installer file that can install software or run code on your device. Only download files from sources you trust.</string>
+    <string name="download_dangerous_confirm">Download anyway</string>
+    <string name="download_open_dangerous_title">Open executable file?</string>
+    <string name="download_open_dangerous_message">“%1$s” is an executable or installer file that can install software or run code on your device. Only open files from sources you trust.</string>
+    <string name="download_open_dangerous_confirm">Open anyway</string>
 </resources>

@@ -18,6 +18,7 @@ import androidx.core.content.FileProvider
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
+import io.github.word_sys.corsac.util.IdnUrlGuard
 import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URLDecoder
@@ -387,5 +388,26 @@ class CorsacDownloadManager(
             mimeType: String?,
             contentDisposition: String?,
         ): Boolean = ExtensionInstaller.isExtensionInstallResponse(url, mimeType)
+
+        fun isDangerousDownload(filename: String?, mimeType: String?): Boolean =
+            IdnUrlGuard.isDangerousDownload(filename, mimeType)
+
+        fun resolveExternalResponseMetadata(response: WebResponse): Pair<String, String?> {
+            val contentType = response.headers.entries
+                .firstOrNull { it.key.equals("content-type", ignoreCase = true) }
+                ?.value
+                ?.substringBefore(';')
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+            val contentDisposition = response.headers.entries
+                .firstOrNull { it.key.equals("content-disposition", ignoreCase = true) }
+                ?.value
+            val filename = FilenameSanitizer.resolveFilename(
+                url = response.uri,
+                contentDisposition = contentDisposition,
+                mimeType = contentType,
+            )
+            return filename to contentType
+        }
     }
 }

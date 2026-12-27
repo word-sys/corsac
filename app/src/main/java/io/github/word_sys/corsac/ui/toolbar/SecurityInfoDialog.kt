@@ -22,6 +22,7 @@ import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.settings.SitePermissionsSettingsFragment
+import io.github.word_sys.corsac.util.IdnUrlGuard
 import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -93,7 +94,17 @@ object SecurityInfoDialog {
                 ?: state.url
         }
 
-        binding.securityHost.text = host
+        val idnInspection = if (!isLocal) {
+            IdnUrlGuard.inspectHost(info?.host?.takeIf { it.isNotBlank() } ?: uri.host)
+        } else {
+            null
+        }
+        val displayHost = if (idnInspection?.isSuspicious == true) {
+            idnInspection.asciiHost
+        } else {
+            host
+        }
+        binding.securityHost.text = displayHost
 
         val httpsOnlyState = resolveHttpsOnlyUiState(state, httpsOnlyMode)
         val (iconRes, colorRes, statusRes) = when {
@@ -106,6 +117,11 @@ object SecurityInfoDialog {
                 R.drawable.ic_lock,
                 R.color.chrome_text_secondary,
                 R.string.security_status_local,
+            )
+            idnInspection?.isSuspicious == true -> Triple(
+                R.drawable.ic_warning,
+                R.color.chrome_security_insecure,
+                R.string.security_idn_warning_title,
             )
             httpsOnlyState == HttpsOnlyUiState.BLOCKED -> Triple(
                 R.drawable.ic_warning,
@@ -166,6 +182,29 @@ object SecurityInfoDialog {
             binding.securityProxyBadge.visibility = View.VISIBLE
         } else {
             binding.securityProxyBadge.visibility = View.GONE
+        }
+
+        if (idnInspection?.isSuspicious == true) {
+            val density = activity.resources.displayMetrics.density
+            val surface = ThemeController.resolveThemeColor(
+                activity,
+                R.attr.corsacChromeSurface,
+                R.color.chrome_surface,
+            )
+            val warningColor = ContextCompat.getColor(activity, R.color.chrome_security_insecure)
+            binding.securityIdnWarningBody.text = activity.getString(
+                R.string.security_idn_warning_body,
+                idnInspection.unicodeHost,
+                idnInspection.asciiHost,
+            )
+            binding.securityIdnWarning.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(surface)
+                setStroke((1f * density).toInt().coerceAtLeast(1), warningColor)
+            }
+            binding.securityIdnWarning.visibility = View.VISIBLE
+        } else {
+            binding.securityIdnWarning.visibility = View.GONE
         }
 
         val cert = info?.certificate
