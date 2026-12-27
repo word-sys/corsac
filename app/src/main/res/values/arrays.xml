@@ -204,4 +204,28 @@
         <item>ask</item>
         <item>never</item>
     </string-array>
+
+    <string-array name="pref_idle_tab_sleep_entries">
+        <item>Off</item>
+        <item>After 15 minutes</item>
+        <item>After 1 hour</item>
+        <item>After 6 hours</item>
+    </string-array>
+    <string-array name="pref_idle_tab_sleep_values">
+        <item>off</item>
+        <item>15m</item>
+        <item>1h</item>
+        <item>6h</item>
+    </string-array>
+
+    <string-array name="pref_image_loading_entries">
+        <item>Allow all (default)</item>
+        <item>First-party only</item>
+        <item>Block all images</item>
+    </string-array>
+    <string-array name="pref_image_loading_values">
+        <item>allow_all</item>
+        <item>first_party</item>
+        <item>block_all</item>
+    </string-array>
 </resources>

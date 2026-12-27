@@ -148,6 +148,29 @@ class SessionPool(
         return evicted.map { it.first }
     }
 
+    fun evictIdleSessions(
+        maxIdleMs: Long,
+        nowMs: Long = System.currentTimeMillis(),
+        protectedTabId: String? = tabStore.activeTabId(),
+    ): List<String> {
+        if (maxIdleMs <= 0L) return emptyList()
+        val evicted = mutableListOf<Pair<String, CorsacSession>>()
+        synchronized(lock) {
+            val iterator = sessions.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key == protectedTabId) continue
+                val tab = tabStore.getTab(entry.key) ?: continue
+                if (nowMs - tab.lastAccessedAt >= maxIdleMs) {
+                    evicted.add(entry.key to entry.value)
+                    iterator.remove()
+                }
+            }
+        }
+        evicted.forEach { (id, session) -> suspendAndClose(id, session) }
+        return evicted.map { it.first }
+    }
+
     fun release(tabId: String, closeSession: Boolean = true): CorsacSession? {
         val removed = synchronized(lock) {
             pendingOpenTabIds.remove(tabId)

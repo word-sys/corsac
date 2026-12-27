@@ -21,6 +21,15 @@
             app:summary="@string/pref_restore_tabs_summary"
             app:title="@string/pref_restore_tabs_title" />
 
+        <ListPreference
+            app:defaultValue="off"
+            app:entries="@array/pref_idle_tab_sleep_entries"
+            app:entryValues="@array/pref_idle_tab_sleep_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_idle_tab_sleep"
+            app:title="@string/pref_idle_tab_sleep_title"
+            app:useSimpleSummaryProvider="true" />
+
         <SwitchPreferenceCompat
             app:defaultValue="true"
             app:iconSpaceReserved="false"

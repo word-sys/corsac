@@ -502,4 +502,10 @@
     <string name="pref_strip_tracking_on_share_summary">Automatically remove tracking parameters when sharing or copying links</string>
     <string name="context_copy_clean_link">Copy clean link</string>
     <string name="toast_copied_clean">Clean link copied</string>
+    <string name="tab_card_sleeping">SLEEP</string>
+    <string name="pref_idle_tab_sleep_title">Auto-sleep inactive tabs</string>
+    <string name="settings_group_data_saver">Data saver &amp; lite mode</string>
+    <string name="pref_block_web_fonts_title">Block downloadable web fonts</string>
+    <string name="pref_block_web_fonts_summary">Use system fonts to save data and speed up page loads. Restart required.</string>
+    <string name="pref_image_loading_title">Image loading</string>
 </resources>

@@ -121,5 +121,23 @@
             android:textSize="9sp"
             android:textStyle="bold"
             android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tab_card_sleep_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_margin="4dp"
+            android:includeFontPadding="false"
+            android:paddingStart="5dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="5dp"
+            android:paddingBottom="2dp"
+            android:singleLine="true"
+            android:text="@string/tab_card_sleeping"
+            android:textColor="?attr/corsacChromeTextSecondary"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
     </FrameLayout>
 </LinearLayout>

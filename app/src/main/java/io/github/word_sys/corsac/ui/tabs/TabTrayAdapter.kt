@@ -109,6 +109,17 @@ class TabTrayAdapter(
             binding.tabCardTitle.text = displayTitle
             binding.tabCardInitial.text = extractInitial(displayTitle, tab.url)
             binding.tabCardSuspended.visibility = if (tab.isSuspended) View.VISIBLE else View.GONE
+            if (tab.isSuspended) {
+                binding.tabCardSleepBadge.setTextColor(secondaryText)
+                binding.tabCardSleepBadge.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(headerBg)
+                    setStroke((1f * density).toInt().coerceAtLeast(1), dividerColor)
+                }
+                binding.tabCardSleepBadge.visibility = View.VISIBLE
+            } else {
+                binding.tabCardSleepBadge.visibility = View.GONE
+            }
 
             val container = if (tab.isPrivate) null else resolveContainer(tab.containerId)
             if (container != null) {

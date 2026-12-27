@@ -115,7 +115,9 @@ class GeckoRuntimeManager(context: Context) {
         if (key == CorsacPreferences.KEY_SEND_DNT ||
             key == CorsacPreferences.KEY_RESIST_FINGERPRINTING ||
             key == CorsacPreferences.KEY_WEBRTC_POLICY ||
-            key == CorsacPreferences.KEY_REFERER_TRIMMING
+            key == CorsacPreferences.KEY_REFERER_TRIMMING ||
+            key == CorsacPreferences.KEY_BLOCK_WEB_FONTS ||
+            key == CorsacPreferences.KEY_IMAGE_LOADING_POLICY
         ) {
             persistRuntimeConfigPrefs(prefs)
             return
@@ -193,6 +195,8 @@ class GeckoRuntimeManager(context: Context) {
                 resistFingerprinting = prefs.resistFingerprintingEnabled,
                 webrtcPolicy = prefs.webrtcPolicy,
                 refererTrimmingPolicy = prefs.refererTrimmingPolicy,
+                blockWebFonts = prefs.blockWebFontsEnabled,
+                imageLoadingPolicy = prefs.imageLoadingPolicy,
             )
             val builder = GeckoRuntimeSettings.Builder()
                 .configFilePath(configFile.absolutePath)
@@ -346,6 +350,8 @@ class GeckoRuntimeManager(context: Context) {
             resistFingerprinting = prefs.resistFingerprintingEnabled,
             webrtcPolicy = prefs.webrtcPolicy,
             refererTrimmingPolicy = prefs.refererTrimmingPolicy,
+            blockWebFonts = prefs.blockWebFontsEnabled,
+            imageLoadingPolicy = prefs.imageLoadingPolicy,
         )
     }
 
@@ -355,12 +361,16 @@ class GeckoRuntimeManager(context: Context) {
         resistFingerprinting: Boolean = prefs.resistFingerprintingEnabled,
         webrtcPolicy: String = prefs.webrtcPolicy,
         refererTrimmingPolicy: String = prefs.refererTrimmingPolicy,
+        blockWebFonts: Boolean = prefs.blockWebFontsEnabled,
+        imageLoadingPolicy: String = prefs.imageLoadingPolicy,
     ) {
         ensureRuntimeConfigFile(
             sendDoNotTrack = sendDoNotTrack,
             resistFingerprinting = resistFingerprinting,
             webrtcPolicy = webrtcPolicy,
             refererTrimmingPolicy = refererTrimmingPolicy,
+            blockWebFonts = blockWebFonts,
+            imageLoadingPolicy = imageLoadingPolicy,
         )
     }
 
@@ -380,11 +390,21 @@ class GeckoRuntimeManager(context: Context) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), refererTrimmingPolicy = policy)
     }
 
+    fun persistBlockWebFontsPref(enabled: Boolean) {
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), blockWebFonts = enabled)
+    }
+
+    fun persistImageLoadingPolicyPref(policy: String) {
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), imageLoadingPolicy = policy)
+    }
+
     private fun ensureRuntimeConfigFile(
         sendDoNotTrack: Boolean,
         resistFingerprinting: Boolean,
         webrtcPolicy: String,
         refererTrimmingPolicy: String,
+        blockWebFonts: Boolean,
+        imageLoadingPolicy: String,
     ): File {
         val tuning = resolveDeviceTuningProfile(appContext)
         val yaml = buildRuntimeConfigYaml(
@@ -393,6 +413,8 @@ class GeckoRuntimeManager(context: Context) {
             webrtcPolicy = webrtcPolicy,
             refererTrimmingPolicy = refererTrimmingPolicy,
             tuning = tuning,
+            blockWebFonts = blockWebFonts,
+            imageLoadingPolicy = imageLoadingPolicy,
         )
         val cachedFile = cachedConfigFile
         if (cachedFile != null && cachedConfigYaml == yaml) {
@@ -519,15 +541,24 @@ class GeckoRuntimeManager(context: Context) {
             else -> 0
         }
 
+        internal fun mapImageLoadingPolicy(policy: String): Int = when (policy) {
+            CorsacPreferences.IMAGES_BLOCK_ALL -> 2
+            CorsacPreferences.IMAGES_FIRST_PARTY -> 3
+            else -> 1
+        }
+
         internal fun buildRuntimeConfigYaml(
             sendDoNotTrack: Boolean,
             resistFingerprinting: Boolean = false,
             webrtcPolicy: String = CorsacPreferences.WEBRTC_ENABLED,
             refererTrimmingPolicy: String = CorsacPreferences.REFERER_FULL,
             tuning: EngineTuningProfile = LEGACY_LOW_RAM_TUNING,
+            blockWebFonts: Boolean = false,
+            imageLoadingPolicy: String = CorsacPreferences.IMAGES_ALLOW_ALL,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
+            val imageDefault = mapImageLoadingPolicy(imageLoadingPolicy)
             return "prefs:\n" +
                 "  security.chrome_baseline_csp.enabled: false\n" +
                 "  pdfjs.disabled: false\n" +
@@ -539,6 +570,8 @@ class GeckoRuntimeManager(context: Context) {
                 "  gfx.webrender.use-optimized-shaders: ${tuning.webRenderOptimizedShaders}\n" +
                 "  gfx.webrender.max-partial-present-rects: ${tuning.webRenderMaxPartialPresentRects}\n" +
                 "  gfx.webrender.allow-partial-present-buffer-age: ${tuning.webRenderAllowPartialPresentBufferAge}\n" +
+                "  gfx.downloadable_fonts.enabled: ${!blockWebFonts}\n" +
+                "  permissions.default.image: $imageDefault\n" +
                 "  security.webauth.webauthn: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +

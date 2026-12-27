@@ -29,6 +29,28 @@
 
     <PreferenceCategory
         app:iconSpaceReserved="false"
+        app:title="@string/settings_group_data_saver">
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="pref_block_web_fonts"
+            app:summary="@string/pref_block_web_fonts_summary"
+            app:title="@string/pref_block_web_fonts_title" />
+
+        <ListPreference
+            app:defaultValue="allow_all"
+            app:entries="@array/pref_image_loading_entries"
+            app:entryValues="@array/pref_image_loading_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_image_loading_policy"
+            app:title="@string/pref_image_loading_title"
+            app:useSimpleSummaryProvider="true" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
         app:title="@string/settings_group_browsing_developer">
 
         <ListPreference

@@ -7,6 +7,7 @@ import android.os.Bundle
 import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
 import androidx.preference.SeekBarPreference
@@ -81,6 +82,30 @@ class AdvancedSettingsFragment :
                 true
             }
         }
+
+        findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_BLOCK_WEB_FONTS)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistBlockWebFontsPref(enabled)
+                Toast.makeText(
+                    requireContext(),
+                    R.string.pref_restart_required_notice,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                true
+            }
+
+        findPreference<ListPreference>(CorsacPreferences.KEY_IMAGE_LOADING_POLICY)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val policy = newValue as? String ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistImageLoadingPolicyPref(policy)
+                Toast.makeText(
+                    requireContext(),
+                    R.string.pref_restart_required_notice,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                true
+            }
 
         findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_RESIST_FINGERPRINTING)
             ?.setOnPreferenceChangeListener { pref, newValue ->

@@ -679,6 +679,9 @@ class BrowserActivity :
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
+        if (::tabManager.isInitialized) {
+            tabManager.sleepIdleTabs(CorsacApplication.from(this).preferences.idleTabSleepTimeoutMs)
+        }
         val session = activeSession ?: return
         val current = binding.geckoView.session
         if (current !== session.session) {
@@ -1175,6 +1178,7 @@ class BrowserActivity :
         if (isActivityStarted) {
             nextSession.setActive(true)
         }
+        tabManager.sleepIdleTabs(CorsacApplication.from(this).preferences.idleTabSleepTimeoutMs)
     }
 
     @Suppress("DEPRECATION")

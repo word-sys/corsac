@@ -141,6 +141,47 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_RESTORE_TABS_ON_STARTUP, value).apply()
         }
 
+    var idleTabSleepMode: String
+        get() = when (prefs.getString(KEY_IDLE_TAB_SLEEP, IDLE_SLEEP_OFF)) {
+            IDLE_SLEEP_15M -> IDLE_SLEEP_15M
+            IDLE_SLEEP_1H -> IDLE_SLEEP_1H
+            IDLE_SLEEP_6H -> IDLE_SLEEP_6H
+            else -> IDLE_SLEEP_OFF
+        }
+        set(value) {
+            val normalized = when (value) {
+                IDLE_SLEEP_15M -> IDLE_SLEEP_15M
+                IDLE_SLEEP_1H -> IDLE_SLEEP_1H
+                IDLE_SLEEP_6H -> IDLE_SLEEP_6H
+                else -> IDLE_SLEEP_OFF
+            }
+            prefs.edit().putString(KEY_IDLE_TAB_SLEEP, normalized).apply()
+        }
+
+    val idleTabSleepTimeoutMs: Long
+        get() = idleTabSleepTimeoutMs(idleTabSleepMode)
+
+    var blockWebFontsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BLOCK_WEB_FONTS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BLOCK_WEB_FONTS, value).apply()
+        }
+
+    var imageLoadingPolicy: String
+        get() = when (prefs.getString(KEY_IMAGE_LOADING_POLICY, IMAGES_ALLOW_ALL)) {
+            IMAGES_FIRST_PARTY -> IMAGES_FIRST_PARTY
+            IMAGES_BLOCK_ALL -> IMAGES_BLOCK_ALL
+            else -> IMAGES_ALLOW_ALL
+        }
+        set(value) {
+            val normalized = when (value) {
+                IMAGES_FIRST_PARTY -> IMAGES_FIRST_PARTY
+                IMAGES_BLOCK_ALL -> IMAGES_BLOCK_ALL
+                else -> IMAGES_ALLOW_ALL
+            }
+            prefs.edit().putString(KEY_IMAGE_LOADING_POLICY, normalized).apply()
+        }
+
     var toolbarPositionValue: String
         get() = when (prefs.getString(KEY_TOOLBAR_POSITION, TOOLBAR_POSITION_TOP)) {
             TOOLBAR_POSITION_BOTTOM -> TOOLBAR_POSITION_BOTTOM
@@ -538,6 +579,23 @@ class CorsacPreferences(context: Context) {
         const val KEY_WEB_COLOR_SCHEME = "pref_web_color_scheme"
         const val KEY_HOMEPAGE_URL = "pref_homepage_url"
         const val KEY_RESTORE_TABS_ON_STARTUP = "pref_restore_tabs_on_startup"
+        const val KEY_IDLE_TAB_SLEEP = "pref_idle_tab_sleep"
+        const val IDLE_SLEEP_OFF = "off"
+        const val IDLE_SLEEP_15M = "15m"
+        const val IDLE_SLEEP_1H = "1h"
+        const val IDLE_SLEEP_6H = "6h"
+        const val KEY_BLOCK_WEB_FONTS = "pref_block_web_fonts"
+        const val KEY_IMAGE_LOADING_POLICY = "pref_image_loading_policy"
+        const val IMAGES_ALLOW_ALL = "allow_all"
+        const val IMAGES_FIRST_PARTY = "first_party"
+        const val IMAGES_BLOCK_ALL = "block_all"
+
+        fun idleTabSleepTimeoutMs(mode: String): Long = when (mode) {
+            IDLE_SLEEP_15M -> 15L * 60_000L
+            IDLE_SLEEP_1H -> 60L * 60_000L
+            IDLE_SLEEP_6H -> 6L * 60L * 60_000L
+            else -> 0L
+        }
         const val KEY_TOOLBAR_POSITION = "pref_toolbar_position"
         const val KEY_HIDE_TOOLBAR_ON_SCROLL = "pref_hide_toolbar_on_scroll"
         const val KEY_PULL_TO_REFRESH = "pref_pull_to_refresh"

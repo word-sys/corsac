@@ -132,6 +132,21 @@ class TabManager(
         }
     }
 
+    fun sleepIdleTabs(
+        maxIdleMs: Long,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<String> {
+        val evicted = sessionPool.evictIdleSessions(
+            maxIdleMs = maxIdleMs,
+            nowMs = nowMs,
+            protectedTabId = tabStore.activeTabId(),
+        )
+        if (evicted.isNotEmpty()) {
+            persistAsync()
+        }
+        return evicted
+    }
+
     private val privateStateListener = TabStore.Listener { snapshot ->
         syncPrivateBrowsingState(snapshot)
     }
