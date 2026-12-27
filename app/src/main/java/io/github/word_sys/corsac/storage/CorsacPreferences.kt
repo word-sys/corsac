@@ -229,6 +229,12 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putString(KEY_QUERY_PARAM_STRIPPING, normalized).apply()
         }
 
+    var stripTrackingOnShareEnabled: Boolean
+        get() = prefs.getBoolean(KEY_STRIP_TRACKING_ON_SHARE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_STRIP_TRACKING_ON_SHARE, value).apply()
+        }
+
     var bounceTrackingProtectionMode: String
         get() = when (prefs.getString(KEY_BOUNCE_TRACKING_PROTECTION, BOUNCE_TRACKING_OFF)) {
             BOUNCE_TRACKING_STANDBY -> BOUNCE_TRACKING_STANDBY
@@ -540,6 +546,7 @@ class CorsacPreferences(context: Context) {
         const val KEY_TRACKING_PROTECTION = "pref_tracking_protection"
         const val KEY_COOKIE_POLICY = "pref_cookie_policy"
         const val KEY_QUERY_PARAM_STRIPPING = "pref_query_param_stripping"
+        const val KEY_STRIP_TRACKING_ON_SHARE = "pref_strip_tracking_on_share"
         const val KEY_BOUNCE_TRACKING_PROTECTION = "pref_bounce_tracking_protection"
         const val KEY_FINGERPRINTING_PROTECTION = "pref_fingerprinting_protection"
         const val KEY_RESIST_FINGERPRINTING = "pref_resist_fingerprinting"

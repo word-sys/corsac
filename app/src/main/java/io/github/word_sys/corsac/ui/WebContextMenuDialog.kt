@@ -10,6 +10,8 @@ import android.content.Intent
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.util.UrlTrackingSanitizer
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 
 object WebContextMenuDialog {
@@ -32,6 +34,7 @@ object WebContextMenuDialog {
         } else {
             null
         }
+        val autoClean = CorsacPreferences(activity).stripTrackingOnShareEnabled
 
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (linkUri != null) {
@@ -42,10 +45,16 @@ object WebContextMenuDialog {
                 callbacks.onOpenInNewTab(linkUri, true)
             })
             actions.add(activity.getString(R.string.context_copy_link) to {
-                copyToClipboard(activity, linkUri)
+                copyToClipboard(activity, linkUri, stripTracking = autoClean)
             })
+            if (!autoClean && UrlTrackingSanitizer.hasTrackingParams(linkUri)) {
+                actions.add(activity.getString(R.string.context_copy_clean_link) to {
+                    copyToClipboard(activity, linkUri, stripTracking = true)
+                })
+            }
             actions.add(activity.getString(R.string.context_share_link) to {
-                shareLink(activity, linkUri)
+                val target = if (autoClean) UrlTrackingSanitizer.sanitize(linkUri) else linkUri
+                shareLink(activity, target)
             })
         }
         if (imageUri != null) {
@@ -56,7 +65,7 @@ object WebContextMenuDialog {
                 callbacks.onDownloadImage(imageUri)
             })
             actions.add(activity.getString(R.string.context_copy_image_url) to {
-                copyToClipboard(activity, imageUri)
+                copyToClipboard(activity, imageUri, stripTracking = false)
             })
         }
         if (actions.isEmpty()) return
@@ -70,11 +79,17 @@ object WebContextMenuDialog {
             .show()
     }
 
-    private fun copyToClipboard(context: Context, text: String) {
+    private fun copyToClipboard(context: Context, text: String, stripTracking: Boolean) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText("url", text))
-        Toast.makeText(context, R.string.toast_copied, Toast.LENGTH_SHORT).show()
+        val result = if (stripTracking) {
+            UrlTrackingSanitizer.sanitizeWithResult(text)
+        } else {
+            UrlTrackingSanitizer.SanitizeResult(text, 0)
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("url", result.url))
+        val toastRes = if (result.removedCount > 0) R.string.toast_copied_clean else R.string.toast_copied
+        Toast.makeText(context, toastRes, Toast.LENGTH_SHORT).show()
     }
 
     private fun shareLink(activity: Activity, url: String) {

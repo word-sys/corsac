@@ -87,6 +87,7 @@ import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import io.github.word_sys.corsac.util.HomeScreenShortcutHelper
 import io.github.word_sys.corsac.util.PrintPdfHelper
 import io.github.word_sys.corsac.util.ShareHelper
+import io.github.word_sys.corsac.util.UrlTrackingSanitizer
 import io.github.word_sys.corsac.util.UrlClassifier
 import io.github.word_sys.corsac.util.WindowSecurityHelper
 import java.io.File
@@ -520,6 +521,7 @@ class BrowserActivity :
             ensureAwesomeScreenWired()
             awesomeScreenController.show(currentTabState().url)
         }
+        binding.browserToolbar.onUrlLongClicked = { copyCurrentUrl() }
         binding.browserToolbar.onMenuClicked = { showOverflowMenu() }
         binding.browserToolbar.onSecurityClicked = {
             activeSession?.let { session ->
@@ -2340,6 +2342,21 @@ class BrowserActivity :
     private fun shareCurrentUrl() {
         val state = currentTabState()
         ShareHelper.shareUrl(this, state.title, state.url)
+    }
+
+    private fun copyCurrentUrl() {
+        val url = currentTabState().url
+        if (!ShareHelper.isShareableUrl(url)) return
+        val clipboard = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return
+        val stripTracking = CorsacApplication.from(this).preferences.stripTrackingOnShareEnabled
+        val result = if (stripTracking) {
+            UrlTrackingSanitizer.sanitizeWithResult(url)
+        } else {
+            UrlTrackingSanitizer.SanitizeResult(url.trim(), 0)
+        }
+        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("url", result.url))
+        val toastRes = if (result.removedCount > 0) R.string.toast_copied_clean else R.string.toast_copied
+        Toast.makeText(this, toastRes, Toast.LENGTH_SHORT).show()
     }
 
     private fun clearSiteDataForHost(host: String) {

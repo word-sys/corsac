@@ -45,6 +45,13 @@
             app:title="@string/pref_query_param_stripping_title"
             app:useSimpleSummaryProvider="true" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="pref_strip_tracking_on_share"
+            app:summary="@string/pref_strip_tracking_on_share_summary"
+            app:title="@string/pref_strip_tracking_on_share_title" />
+
         <ListPreference
             app:defaultValue="off"
             app:entries="@array/pref_bounce_tracking_entries"

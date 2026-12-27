@@ -498,4 +498,8 @@
     <string name="privacy_profile_custom_summary">Custom — Individual privacy settings customized</string>
     <string name="privacy_profile_applied">Applied %1$s privacy profile</string>
     <string name="privacy_profile_applied_restart">Applied %1$s privacy profile (restart Corsac for WebRTC/Referer changes)</string>
+    <string name="pref_strip_tracking_on_share_title">Clean tracking links on share &amp; copy</string>
+    <string name="pref_strip_tracking_on_share_summary">Automatically remove tracking parameters when sharing or copying links</string>
+    <string name="context_copy_clean_link">Copy clean link</string>
+    <string name="toast_copied_clean">Clean link copied</string>
 </resources>

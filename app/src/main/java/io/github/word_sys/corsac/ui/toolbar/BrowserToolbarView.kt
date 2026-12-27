@@ -48,6 +48,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         ViewToolbarProgressBinding.inflate(LayoutInflater.from(context), this, false)
 
     var onUrlClicked: (() -> Unit)? = null
+    var onUrlLongClicked: (() -> Unit)? = null
     var onSecurityClicked: (() -> Unit)? = null
     var onReaderClicked: (() -> Unit)? = null
     var onReaderLongClicked: (() -> Unit)? = null
@@ -75,6 +76,11 @@ class BrowserToolbarView @JvmOverloads constructor(
         addView(progressBinding.root)
 
         binding.urlDisplay.setOnClickListener { onUrlClicked?.invoke() }
+        binding.urlDisplay.setOnLongClickListener {
+            val handler = onUrlLongClicked ?: return@setOnLongClickListener false
+            handler()
+            true
+        }
         binding.btnSecurity.setOnClickListener { onSecurityClicked?.invoke() }
         binding.btnReader.setOnClickListener { onReaderClicked?.invoke() }
         binding.btnReader.setOnLongClickListener {

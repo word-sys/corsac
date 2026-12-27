@@ -49,6 +49,7 @@ import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.util.ShareHelper
+import io.github.word_sys.corsac.util.UrlTrackingSanitizer
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import io.github.word_sys.corsac.util.WindowSecurityHelper
 import java.lang.ref.WeakReference
@@ -648,8 +649,15 @@ class CustomTabActivity : AppCompatActivity() {
 
     private fun copyToClipboard(text: String) {
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
-        clipboard.setPrimaryClip(ClipData.newPlainText("url", text))
-        Toast.makeText(this, R.string.toast_copied, Toast.LENGTH_SHORT).show()
+        val stripTracking = CorsacApplication.from(this).preferences.stripTrackingOnShareEnabled
+        val result = if (stripTracking) {
+            UrlTrackingSanitizer.sanitizeWithResult(text)
+        } else {
+            UrlTrackingSanitizer.SanitizeResult(text, 0)
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("url", result.url))
+        val toastRes = if (result.removedCount > 0) R.string.toast_copied_clean else R.string.toast_copied
+        Toast.makeText(this, toastRes, Toast.LENGTH_SHORT).show()
     }
 
     private fun showCrashBanner(@StringRes messageRes: Int) {
