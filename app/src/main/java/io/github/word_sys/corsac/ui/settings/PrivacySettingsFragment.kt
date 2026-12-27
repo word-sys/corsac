@@ -2,10 +2,12 @@
 package io.github.word_sys.corsac.ui.settings
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.MultiSelectListPreference
@@ -16,14 +18,31 @@ import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.storage.PrivacyProfile
 
 class PrivacySettingsFragment :
     PreferenceFragmentCompat(),
     SettingsTitleProvider {
 
+    private var runtimeManagerRef: GeckoRuntimeManager? = null
+
+    private val profileDriftListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key != null && key in PrivacyProfile.MANAGED_PREF_KEYS && isAdded) {
+            refreshProfileSummary()
+        }
+    }
+
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.prefs_privacy, rootKey)
         val runtimeManager = (requireContext().applicationContext as? CorsacApplication)?.runtimeManager
+        runtimeManagerRef = runtimeManager
+
+        findPreference<Preference>(CorsacPreferences.KEY_PRIVACY_PROFILE)
+            ?.setOnPreferenceClickListener {
+                showPrivacyProfileDialog()
+                true
+            }
+        refreshProfileSummary()
 
         findPreference<ListPreference>(CorsacPreferences.KEY_TRACKING_PROTECTION)
             ?.setOnPreferenceChangeListener { _, newValue ->
@@ -385,6 +404,108 @@ class PrivacySettingsFragment :
         } else {
             value
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(profileDriftListener)
+        refreshProfileSummary()
+    }
+
+    override fun onPause() {
+        preferenceManager.sharedPreferences?.unregisterOnSharedPreferenceChangeListener(profileDriftListener)
+        super.onPause()
+    }
+
+    private fun showPrivacyProfileDialog() {
+        val ctx = requireContext()
+        val prefs = CorsacPreferences(ctx)
+        val current = PrivacyProfile.detect(prefs)
+        val options = PrivacyProfile.SELECTABLE_PROFILES
+        val labels = options.map { profileLabel(it) }.toTypedArray()
+        val checkedIndex = options.indexOf(current)
+
+        AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.pref_privacy_profile_dialog_title)
+            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
+                val chosen = options.getOrNull(which) ?: return@setSingleChoiceItems
+                applyProfile(chosen)
+                dialog.dismiss()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    internal fun applyProfile(profile: PrivacyProfile): PrivacyProfile.ApplyResult {
+        val ctx = requireContext()
+        val prefs = CorsacPreferences(ctx)
+        val result = PrivacyProfile.apply(profile, prefs)
+        if (result.profile == PrivacyProfile.CUSTOM) return result
+
+        findPreference<ListPreference>(CorsacPreferences.KEY_TRACKING_PROTECTION)?.value =
+            prefs.trackingProtectionLevel
+        findPreference<ListPreference>(CorsacPreferences.KEY_COOKIE_POLICY)?.value =
+            prefs.cookiePolicy
+        findPreference<ListPreference>(CorsacPreferences.KEY_QUERY_PARAM_STRIPPING)?.value =
+            prefs.queryParameterStrippingMode
+        findPreference<ListPreference>(CorsacPreferences.KEY_BOUNCE_TRACKING_PROTECTION)?.value =
+            prefs.bounceTrackingProtectionMode
+        findPreference<ListPreference>(CorsacPreferences.KEY_FINGERPRINTING_PROTECTION)?.value =
+            prefs.fingerprintingProtectionMode
+        findPreference<ListPreference>(CorsacPreferences.KEY_HTTPS_ONLY_MODE)?.value =
+            prefs.httpsOnlyMode
+        findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_GLOBAL_PRIVACY_CONTROL)?.isChecked =
+            prefs.globalPrivacyControlEnabled
+        findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_PRIVATE_FLAG_SECURE)?.isChecked =
+            prefs.privateFlagSecureEnabled
+        findPreference<ListPreference>(CorsacPreferences.KEY_WEBRTC_POLICY)?.value =
+            prefs.webrtcPolicy
+        findPreference<ListPreference>(CorsacPreferences.KEY_REFERER_TRIMMING)?.value =
+            prefs.refererTrimmingPolicy
+        findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_CLEAR_ON_QUIT)?.isChecked =
+            prefs.clearDataOnQuitEnabled
+        findPreference<MultiSelectListPreference>(CorsacPreferences.KEY_CLEAR_ON_QUIT_CATEGORIES)?.apply {
+            val updated = prefs.clearOnQuitCategories
+            values = updated
+            summary = formatSelectedCategoriesSummary(
+                selectedValues = updated,
+                entries = entries.orEmpty(),
+                entryValues = entryValues.orEmpty(),
+                emptyLabel = getString(R.string.pref_clear_on_quit_none),
+            )
+        }
+
+        runtimeManagerRef?.applyPrivacyPreferences(prefs)
+        refreshProfileSummary()
+
+        val label = profileLabel(result.profile)
+        val messageRes = if (result.requiresRestart) {
+            R.string.privacy_profile_applied_restart
+        } else {
+            R.string.privacy_profile_applied
+        }
+        Toast.makeText(ctx, getString(messageRes, label), Toast.LENGTH_SHORT).show()
+        return result
+    }
+
+    internal fun refreshProfileSummary() {
+        val ctx = context ?: return
+        val detected = PrivacyProfile.detect(CorsacPreferences(ctx))
+        val summaryRes = when (detected) {
+            PrivacyProfile.STANDARD -> R.string.privacy_profile_standard_summary
+            PrivacyProfile.HARDENED -> R.string.privacy_profile_hardened_summary
+            PrivacyProfile.DISPOSABLE -> R.string.privacy_profile_disposable_summary
+            PrivacyProfile.CUSTOM -> R.string.privacy_profile_custom_summary
+        }
+        findPreference<Preference>(CorsacPreferences.KEY_PRIVACY_PROFILE)?.summary =
+            getString(summaryRes)
+    }
+
+    private fun profileLabel(profile: PrivacyProfile): String = when (profile) {
+        PrivacyProfile.STANDARD -> getString(R.string.privacy_profile_standard)
+        PrivacyProfile.HARDENED -> getString(R.string.privacy_profile_hardened)
+        PrivacyProfile.DISPOSABLE -> getString(R.string.privacy_profile_disposable)
+        PrivacyProfile.CUSTOM -> getString(R.string.privacy_profile_custom)
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {

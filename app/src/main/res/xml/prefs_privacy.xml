@@ -4,6 +4,18 @@
 
     <PreferenceCategory
         app:iconSpaceReserved="false"
+        app:title="@string/settings_group_privacy_profile">
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_privacy_profile"
+            app:persistent="false"
+            app:title="@string/pref_privacy_profile_title" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
         app:title="@string/settings_group_tracking_cookies">
 
         <ListPreference

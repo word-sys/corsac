@@ -402,6 +402,25 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_CLEAR_ON_QUIT, value).apply()
         }
 
+    fun applyPrivacyProfileSpec(spec: PrivacyProfile.ProfileSpec) {
+        val editor = prefs.edit()
+            .putString(KEY_TRACKING_PROTECTION, spec.trackingProtectionLevel)
+            .putString(KEY_COOKIE_POLICY, spec.cookiePolicy)
+            .putString(KEY_QUERY_PARAM_STRIPPING, spec.queryParameterStrippingMode)
+            .putString(KEY_BOUNCE_TRACKING_PROTECTION, spec.bounceTrackingProtectionMode)
+            .putString(KEY_FINGERPRINTING_PROTECTION, spec.fingerprintingProtectionMode)
+            .putString(KEY_HTTPS_ONLY_MODE, spec.httpsOnlyMode)
+            .putBoolean(KEY_GLOBAL_PRIVACY_CONTROL, spec.globalPrivacyControlEnabled)
+            .putBoolean(KEY_PRIVATE_FLAG_SECURE, spec.privateFlagSecureEnabled)
+            .putString(KEY_WEBRTC_POLICY, spec.webrtcPolicy)
+            .putString(KEY_REFERER_TRIMMING, spec.refererTrimmingPolicy)
+            .putBoolean(KEY_CLEAR_ON_QUIT, spec.clearDataOnQuitEnabled)
+        spec.clearOnQuitCategories?.let { categories ->
+            editor.putStringSet(KEY_CLEAR_ON_QUIT_CATEGORIES, categories.toSet())
+        }
+        editor.apply()
+    }
+
     var clearOnQuitCategories: Set<String>
         get() = prefs.getStringSet(KEY_CLEAR_ON_QUIT_CATEGORIES, DEFAULT_CLEAR_ON_QUIT_CATEGORIES)
             ?.toSet()
@@ -537,6 +556,7 @@ class CorsacPreferences(context: Context) {
         const val KEY_WEBRTC_POLICY = "pref_webrtc_policy"
         const val KEY_REFERER_TRIMMING = "pref_referer_trimming"
         const val KEY_CLEAR_ON_QUIT = "pref_clear_on_quit"
+        const val KEY_PRIVACY_PROFILE = "pref_privacy_profile"
         const val KEY_CLEAR_ON_QUIT_CATEGORIES = "pref_clear_on_quit_categories"
         const val KEY_AUTOMATIC_FONT_SIZING = "pref_automatic_font_sizing"
         const val KEY_FONT_SIZE_PERCENT = "pref_font_size_percent"

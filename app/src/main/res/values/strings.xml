@@ -485,4 +485,17 @@
     <string name="container_empty_filter">No open tabs in %1$s</string>
     <string name="container_color_label">Color</string>
     <string name="container_builtin_label">Built-in</string>
+    <string name="settings_group_privacy_profile">Privacy profile</string>
+    <string name="pref_privacy_profile_title">Active profile</string>
+    <string name="pref_privacy_profile_dialog_title">Choose privacy profile</string>
+    <string name="privacy_profile_standard">Standard</string>
+    <string name="privacy_profile_standard_summary">Standard — Balanced tracking protection and site compatibility</string>
+    <string name="privacy_profile_hardened">Hardened</string>
+    <string name="privacy_profile_hardened_summary">Hardened — Strict tracking, HTTPS-Only, fingerprinting protection, and origin Referer</string>
+    <string name="privacy_profile_disposable">Disposable</string>
+    <string name="privacy_profile_disposable_summary">Disposable — Maximum isolation, WebRTC off, and automatic wipe on quit</string>
+    <string name="privacy_profile_custom">Custom</string>
+    <string name="privacy_profile_custom_summary">Custom — Individual privacy settings customized</string>
+    <string name="privacy_profile_applied">Applied %1$s privacy profile</string>
+    <string name="privacy_profile_applied_restart">Applied %1$s privacy profile (restart Corsac for WebRTC/Referer changes)</string>
 </resources>
