@@ -9,6 +9,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-27
+
+### Fixed
+- **API 23–24 Rich-Text / `contenteditable` Crash (`Patch 0015`):** Guarded `EditorInfo.contentMimeTypes` assignment behind `Build.VERSION_CODES.N_MR1` (`API 25`) in `GeckoEditable.onCreateInputConnection`, preventing `java.lang.NoSuchFieldError` crashes when tapping rich-text prompt inputs (e.g., Gemini, ChatGPT, Notion, Gmail) on Android 6.0.1–7.0.
+- **Bytecode-Offset API 23 Audit:** Upgraded `scripts/audit-dex-api23.sh` to verify that every API `> 23` reference occurs strictly after an `SDK_INT` guard instruction (`pc > earliest_guard_pc`) instead of only checking method-wide presence.
+
+### Improved
+- **Shell UI Hot-Path Zero-Allocation Rendering:** Added diff-caching in `BrowserToolbarView.render(state)` and `HomeView.render(...)`, reused `ColorStateList` / `GradientDrawable` instances (preventing redundant `Uri.parse`, `IdnUrlGuard.inspectUrl`, `SpannableString`, and icon updates during page-load progress ticks), cached `containersById` for `O(1)` lookup in `TabTrayFragment`, and enabled `setHasFixedSize(true)` with tuned `setItemViewCacheSize` on `HomeView`, `TabTrayFragment`, `AwesomeScreenController`, and `BrowserActivity` `RecyclerView`s.
+- **Engine Fluidity, JS Bytecode Cache & Image Decode Tuning:** Extended `GeckoRuntimeManager.EngineTuningProfile` with `dom.script_loader.bytecode_cache.strategy` (`1` legacy / `-1` eager modern), `image.mem.decode_bytes_at_a_time` (`32768` legacy / `65536` modern), `browser.cache.memory.max_entry_size` (`2048` KiB legacy / `5120` KiB modern), `network.dnsCacheEntries` (`1600` / `2000`), `network.dnsCacheExpiration` (`300` s), `gfx.webrender.precache-shaders` (`true` on modern GPUs), and pinned `nglayout.initialpaint.delay: 5`.
+- **Dual-ABI Clang 21 C++ PGO + ThinLTO + `-O3` Engine Rebuild:** Added `scripts/build-geckoview-pgo.sh` (3-stage C++-only IR PGO without `=cross` to avoid the LLVM 21/22 Rust mismatch, paired with `--enable-lto=thin`, `--enable-optimize="-O3"`, `RUSTC_OPT_LEVEL=3`, and `--with-pgo-jarlog`). Profiled on Galaxy Note 4 (`SM-N910C`: `6` `.profraw` files, `402,496` functions, `2,456,029` blocks, `10.85B` total counts, `391 KiB` jarlog), shrinking uncompressed `libxul.so` by `480 KiB` (`armeabi-v7a`) and `1.09 MiB` (`arm64-v8a`) while preserving `ELF64_16KB_ALIGNMENT=PASS` on `arm64-v8a`.
+
+### Removed
+- Removed third-party store metadata files to keep release distribution focused on GitHub Releases.
+
 ## [0.3.0] - 2026-12-27
 
 ### Added

@@ -460,4 +460,48 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 
 - **`armeabi-v7a`:** `MOZ_PGO=1`, `MOZ_PROFILE_USE=1`, `MOZ_LTO=1` (`-flto=thin`), `MOZ_OPTIMIZE_FLAGS=['-O3']`, `HAVE_ARM_NEON=1`, `BUILD_ARM_NEON=1`, `MOZ_LTO_RUST_CROSS=''`. `audit-aar: PASS`, `audit-symbols: PASS` (`11` libs), `audit-dex-api23: PASS` (`1267` classes, `207` guarded, `1` allowlisted, `0` unguarded).
 - **`arm64-v8a`:** `MOZ_PGO=1`, `MOZ_PROFILE_USE=1`, `MOZ_LTO=1` (`-flto=thin`), `MOZ_OPTIMIZE_FLAGS=['-O3']`, `-Wl,-z,max-page-size=16384`, `MOZ_LTO_RUST_CROSS=''`. `audit-aar: PASS` (`11 ELF64 AArch64 (16 KB) libs`), `audit-symbols: PASS` (`11` libs), `audit-dex-api23: PASS` (`1267` classes, `207` guarded, `1` allowlisted, `0` unguarded).
-- **On-device benchmarks (cold start, Speedometer 3, Gemini IME typing, PSS RAM):** to be recorded during the `v0.3.1` release QA pass.
+### Note 4 (`SM-N910C`, Android 6.0.1 / API 23) Verified Benchmarks (`v0.3.1` Signed Release)
+
+- **Device:** Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`, serial `4100fe9fe4b813f3`)
+- **Signed Release APKs (`v2` RSA-4096 verified, `SHA256SUMS: OK`):**
+  - `dist/corsac-0.3.1-esr153-armeabi-v7a-release.apk`: **`81,751,926 B`** (`77.96 MiB`)
+  - `dist/corsac-0.3.1-esr153-arm64-v8a-release.apk`: **`84,922,558 B`** (`80.99 MiB`)
+- **Installed `/data/app` Footprint (`armeabi-v7a`, `versionCode = 6`, `primaryCpuAbi = armeabi-v7a`):** `base.apk` `77.96 MiB` (`81,751,926 B`) + `lib/arm/` **`127.29 MiB`** (`133,473,436 B`, `-1.93 MiB` vs. `v0.3.0`'s `129.22 MiB`)
+- **Cold Start (`scripts/bench-cold-start.sh`, `about:home`, 5 runs):**
+  - `TotalTime`: **`min=349 median=356 max=366 ms`** (**`-35 ms` / `-9.0%`** vs. `v0.3.0`'s `391 ms` median; **`-41 ms` / `-10.3%`** vs. `v0.1.0`'s `397 ms` median)
+  - `WaitTime`: **`min=356 median=361 max=375 ms`** (**`-38 ms` / `-9.5%`** vs. `v0.3.0`'s `399 ms` median)
+  - Individual runs: `366 / 356 / 350 / 349 / 357 ms` (`TotalTime`), `375 / 361 / 359 / 356 / 363 ms` (`WaitTime`)
+- **Memory (`scripts/bench-memory.sh`):**
+
+| Scenario | Processes | Total PSS | Total RSS | Max VSZ | Device Free RAM |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `idle-home` (`about:home`) | `1` | **`61,838 KB` (`60.39 MiB`)** | **`74,860 KB` (`73.11 MiB`)** | `1,175,284 KB` (`1,147.74 MiB`) | `1,524,837 KB` (`1,489.10 MiB`) |
+| `1-tab` (`example.com`) | `4` | `442,861 KB` (`432.48 MiB`) | `532,988 KB` (`520.50 MiB`) | `1,736,024 KB` (`1,695.34 MiB`) | `1,214,199 KB` (`1,185.74 MiB`) |
+| `5-tabs` *(incl. Gemini, Wikipedia, PDF.js, IDN)* | `5` | `511,250 KB` (`499.27 MiB`) | **`692,884 KB` (`676.64 MiB`)** | `1,723,004 KB` (`1,682.62 MiB`) | **`1,228,847 KB` (`1,200.05 MiB`)** |
+
+*(Note: `5-tabs` included the live `gemini.google.com/app` SPA in addition to Wikipedia, PDF.js, and the IDN PoC; total RSS dropped `-161.78 MiB` and free RAM rose `+86.43 MiB` vs. `v0.3.0`'s 5-tab snapshot.)*
+
+- **Live Smoke & API 23 IME Verification (`Patch 0015`):**
+  - **Deterministic `contenteditable` IME test:** `URL_IN_UI: True`, soft keyboard opened cleanly (`mInputShown=true`, `inputType=0x4c0a1`), accepted text input (`CorsacAPI23OK`), all `4` processes stayed alive, **`0`** `NoSuchFieldError` / `contentMimeTypes` / crash hits.
+  - **Live `https://gemini.google.com/app`:** tapped prompt box and typed text cleanly with all `6` processes alive and zero crash.
+  - **Core flows:** `example.com`, `en.wikipedia.org/wiki/Corsac_fox` (+ vertical scroll swipes), PDF.js (`compressed.tracemonkey-pldi-09.pdf`), and IDN homograph PoC (`https://xn--80ak6aa92e.com/`: **`IDN_PUNYCODE_VISIBLE: True`**, **`IDN_WARNING_VISIBLE: True`**).
+  - **Logcat Audit (`1,376` lines):** **`0`** fatal/crash/missing-asset hits (`FATAL_OR_MISSING_ASSET_HITS=0`), **`0`** `lmkd`/OOM hits (`LMKD_CORSAC_HITS=0`).
+
+### Unsigned Release APK Comparison (`v0.3.0` vs. `v0.3.1`)
+
+| Section | `v0.3.0` `armeabi-v7a` | `v0.3.1` `armeabi-v7a` | Delta | `v0.3.0` `arm64-v8a` | `v0.3.1` `arm64-v8a` | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `lib/` (compressed) | `68,564,048 B` | `69,613,181 B` | `+1.00 MiB` (`PGO`+`O3`) | `72,138,462 B` | `72,783,746 B` | `+0.62 MiB` (`PGO`+`O3`) |
+| `assets/` (compressed) | `9,219,525 B` | `9,219,592 B` | `+67 B` *(jarlog)* | `9,219,492 B` | `9,219,560 B` | `+68 B` *(jarlog)* |
+| `classes*.dex` (compressed) | `1,939,816 B` | `1,940,318 B` | `+502 B` | `1,939,839 B` | `1,940,479 B` | `+640 B` |
+| `res/` (compressed) | `340,189 B` | `340,189 B` | `0 B` | `340,189 B` | `340,189 B` | `0 B` |
+| **`TOTAL APK`** | **`80,636,998 B` (`76.90 MiB`)** | **`81,686,702 B` (`77.90 MiB`)** | **`+1.00 MiB` (`+1.3%`)** | **`84,211,360 B` (`80.31 MiB`)** | **`84,857,352 B` (`80.93 MiB`)** | **`+0.62 MiB` (`+0.7%`)** |
+
+### Automated Release Verification (`0.3.1-esr153`, `versionCode = 6`)
+
+- `check-repo-hygiene: OK`, `check-license-headers: OK (198 files checked)`, `audit-xml-api23: OK`
+- `:app:testDebugUnitTest`: **`258/258` passed** (`0` failures, `0` errors, `50` suites)
+- `:app:lintRelease`: **`0` errors**, `116` warnings
+- `audit-aar`, `audit-symbols`, `audit-dex-api23` (both ABIs): **`PASS`** (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded)
+- `audit-apk` (both ABIs): **`PASS`**, `DEX_COUNT=1` (`4,011` class descriptors), `BASELINE_PROFILE=PRESENT`, `ELF64_16KB_ALIGNMENT=PASS` (`arm64-v8a`)
+- `generate-mpl-source-manifest`: **`OK`** (`15` patches), `dist/SHA256SUMS`: verified **`OK`**

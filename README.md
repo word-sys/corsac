@@ -23,7 +23,7 @@
 
 Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0esr_RELEASE`, supported upstream through September 2027) with a compact, classic Android XML Views shell built specifically to stay fast and lean on memory-constrained hardware such as the Samsung Galaxy Note 4 (`SM-N910C`, 3 GB RAM, Android 6.0.1).
 
-- **Custom API 23 Engine:** Upstream `esr153` is kept out of Git (`upstream/gecko/`, gitignored) and patched via an ordered 15-patch `MPL-2.0` stack ([patches/series](patches/series)) covering API 24–26+ Java/NDK/Rust guards, WebRender/GPU compatibility on Android 6.0.1, runtime memory defaults, and trimmed `omni.ja` assets (`-2.64 MiB` / `-23.1%`).
+- **Custom API 23 Engine:** Upstream `esr153` is kept out of Git (`upstream/gecko/`, gitignored) and patched via an ordered 15-patch `MPL-2.0` stack ([patches/series](patches/series)) covering API 24–26+ Java/NDK/Rust guards, WebRender/GPU compatibility on Android 6.0.1, runtime memory defaults, and trimmed `omni.ja` assets (`-2.64 MiB` / `-23.1%`), compiled with **Clang 21 C++ PGO + ThinLTO + `-O3` + Rust `opt-level=3`**.
 - **Zero-Bloat Shell:** Standalone Android XML Views (`ViewBinding`, `RecyclerView`, `Room`, `PreferenceFragmentCompat`) with strict **`0dp` ultra-sharp styling** (`0dp` corners/elevation, `1dp` dividers, `miter`/`square` icons, selectable **Ultra-Sharp Light**, **Ultra-Sharp Dark**, **AMOLED Pure Black**, **Classic Gray**, and **Follow system** themes, and crisp `110–180 ms` motion tokens).
 - **Zero Telemetry & Zero GMS:** No Jetpack Compose, no `android-components`, no Fenix code, no Glean/Nimbus/Pocket/FxA/WebAuthn-FIDO2, no Google Play Services, and no Firebase.
 - **Dual-ABI Per-ABI Builds:** Separate lean APKs for both **32-bit `armeabi-v7a`** (legacy/3 GB RAM devices) and **64-bit `arm64-v8a`** (16 KB ELF page-aligned for Android 15+ and modern devices).
@@ -62,7 +62,7 @@ Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0es
 | Key | Value |
 | :--- | :--- |
 | Application ID | `io.github.word_sys.corsac` |
-| Current Release | `0.3.0-esr153` (`versionCode = 5`) |
+| Current Release | `0.3.1-esr153` (`versionCode = 6`) |
 | License | `MPL-2.0` ([LICENSE](LICENSE)) |
 | Engine Base | Firefox ESR 153 (`FIREFOX_153_9_0esr_RELEASE`, commit `ddb95fa1bb32`) |
 | Android SDK | `minSdk 23` / `targetSdk 34` / `compileSdk 35` |
@@ -105,20 +105,20 @@ Verify checksums before installing:
 ```bash
 sha256sum -c SHA256SUMS
 # Optional signature check:
-apksigner verify --verbose --print-certs corsac-0.3.0-esr153-arm64-v8a-release.apk
+apksigner verify --verbose --print-certs corsac-0.3.1-esr153-arm64-v8a-release.apk
 ```
 
 Install over ADB:
 
 ```bash
 # Modern 64-bit device (fresh install)
-adb install corsac-0.3.0-esr153-arm64-v8a-release.apk
+adb install corsac-0.3.1-esr153-arm64-v8a-release.apk
 
 # Legacy 32-bit device (fresh install)
-adb install corsac-0.3.0-esr153-armeabi-v7a-release.apk
+adb install corsac-0.3.1-esr153-armeabi-v7a-release.apk
 
 # In-place upgrade of an existing release install (same signing key)
-adb install -r corsac-0.3.0-esr153-arm64-v8a-release.apk
+adb install -r corsac-0.3.1-esr153-arm64-v8a-release.apk
 ```
 
 > **Note:** Switching from a debug build to a signed release build requires `adb uninstall io.github.word_sys.corsac` first because the signing keys differ.
