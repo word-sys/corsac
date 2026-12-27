@@ -28,6 +28,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewBrowserToolbarBinding
 import io.github.word_sys.corsac.databinding.ViewToolbarProgressBinding
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
@@ -52,6 +53,7 @@ class BrowserToolbarView @JvmOverloads constructor(
     var onReaderLongClicked: (() -> Unit)? = null
     var onReloadOrStopClicked: (() -> Unit)? = null
     var onTabsClicked: (() -> Unit)? = null
+    var onTabsLongClicked: (() -> Unit)? = null
     var onPinnedExtensionClicked: (() -> Unit)? = null
     var onMenuClicked: (() -> Unit)? = null
 
@@ -82,6 +84,11 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
         binding.btnReloadStop.setOnClickListener { onReloadOrStopClicked?.invoke() }
         binding.btnTabs.setOnClickListener { onTabsClicked?.invoke() }
+        binding.btnTabs.setOnLongClickListener {
+            val handler = onTabsLongClicked ?: return@setOnLongClickListener false
+            handler()
+            true
+        }
         binding.btnPinnedExtension.setOnClickListener { onPinnedExtensionClicked?.invoke() }
         binding.btnMenu.setOnClickListener { onMenuClicked?.invoke() }
 
@@ -307,8 +314,26 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
     }
 
+    fun setContainer(container: TabContainer?) {
+        if (container == null || isPrivateMode) {
+            binding.toolbarContainerBadge.visibility = View.GONE
+            return
+        }
+        val color = ContextCompat.getColor(context, container.colorResId)
+        binding.toolbarContainerBadge.text = container.name.uppercase(Locale.ROOT)
+        binding.toolbarContainerBadge.background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(color)
+        }
+        binding.toolbarContainerBadge.setTextColor(ContextCompat.getColor(context, R.color.chrome_tile_text))
+        binding.toolbarContainerBadge.visibility = View.VISIBLE
+    }
+
     fun setPrivateMode(isPrivate: Boolean) {
         isPrivateMode = isPrivate
+        if (isPrivate) {
+            binding.toolbarContainerBadge.visibility = View.GONE
+        }
         val toolbarColor = if (isPrivate) {
             ContextCompat.getColor(context, R.color.private_chrome_bg)
         } else {

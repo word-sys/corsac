@@ -12,6 +12,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
@@ -23,12 +24,14 @@ import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogTabTrayBinding
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.util.WindowSecurityHelper
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import java.util.Locale
 
 class TabTrayFragment : DialogFragment() {
 
@@ -43,6 +46,12 @@ class TabTrayFragment : DialogFragment() {
         fun loadTabThumbnail(tab: TabModel, onResult: (Bitmap?) -> Unit)
         fun onUndoCloseTab()
         fun onTabTrayDismissed() {}
+        fun getContainers(): List<TabContainer> = TabContainer.DEFAULT_CONTAINERS
+        fun onNewTabInContainer(containerId: String?) = onNewTab(false)
+        fun onCloseAllTabsInContainer(containerId: String) = onCloseAllTabs(false)
+        fun onClearContainerData(containerId: String) {}
+        fun onOpenContainerPicker() {}
+        fun onOpenManageContainers() {}
     }
 
     private var _binding: DialogTabTrayBinding? = null
@@ -53,6 +62,7 @@ class TabTrayFragment : DialogFragment() {
     private var menuPopup: PopupWindow? = null
     private var undoSnackbar: Snackbar? = null
     private var showingPrivate: Boolean = false
+    private var selectedContainerId: String? = null
     private var currentSnapshot: TabStore.Snapshot = TabStore.Snapshot(emptyList(), null)
 
     private val tabsListener = TabStore.Listener { snapshot ->
@@ -85,6 +95,7 @@ class TabTrayFragment : DialogFragment() {
         showingPrivate = savedInstanceState?.getBoolean(KEY_SHOWING_PRIVATE)
             ?: arguments?.getBoolean(ARG_INITIAL_PRIVATE, false)
             ?: false
+        selectedContainerId = savedInstanceState?.getString(KEY_SELECTED_CONTAINER_ID)
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -130,6 +141,9 @@ class TabTrayFragment : DialogFragment() {
             loadThumbnail = { tab, onResult ->
                 callbacks?.loadTabThumbnail(tab, onResult) ?: onResult(null)
             },
+            resolveContainer = { id ->
+                if (id.isNullOrBlank()) null else callbacks?.getContainers()?.firstOrNull { it.id == id }
+            },
         )
         adapter = trayAdapter
 
@@ -140,8 +154,18 @@ class TabTrayFragment : DialogFragment() {
         binding.tabTrayNormalBtn.setOnClickListener { switchPrivacy(false) }
         binding.tabTrayPrivateBtn.setOnClickListener { switchPrivacy(true) }
         binding.tabTrayAdd.setOnClickListener {
-            callbacks?.onNewTab(showingPrivate)
+            if (!showingPrivate && selectedContainerId != null) {
+                callbacks?.onNewTabInContainer(selectedContainerId)
+            } else {
+                callbacks?.onNewTab(showingPrivate)
+            }
             dismissAllowingStateLoss()
+        }
+        binding.tabTrayAdd.setOnLongClickListener {
+            if (showingPrivate) return@setOnLongClickListener false
+            dismissAllowingStateLoss()
+            callbacks?.onOpenContainerPicker()
+            true
         }
         binding.tabTrayMenu.setOnClickListener { anchor -> showTrayMenu(anchor) }
         binding.tabTrayClose.setOnClickListener { dismissAllowingStateLoss() }
@@ -159,6 +183,7 @@ class TabTrayFragment : DialogFragment() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_SHOWING_PRIVATE, showingPrivate)
+        outState.putString(KEY_SELECTED_CONTAINER_ID, selectedContainerId)
     }
 
     override fun onDestroyView() {
@@ -264,23 +289,158 @@ class TabTrayFragment : DialogFragment() {
             WindowSecurityHelper.shouldApplySecureFlag(showingPrivate, protectPrivate),
         )
 
+        val showContainerBar = !showingPrivate
+        binding.tabTrayContainerScroll.visibility = if (showContainerBar) View.VISIBLE else View.GONE
+        binding.tabTrayContainerDivider.visibility = if (showContainerBar) View.VISIBLE else View.GONE
+        binding.tabTrayContainerScroll.setBackgroundColor(
+            ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurface, R.color.chrome_surface),
+        )
+        binding.tabTrayContainerDivider.setBackgroundColor(divider)
+
         adapter?.setPrivacyMode(showingPrivate)
     }
 
+    private fun renderContainerChips() {
+        if (showingPrivate) return
+        val ctx = requireContext()
+        val bar = binding.tabTrayContainerBar
+        bar.removeAllViews()
+        val density = ctx.resources.displayMetrics.density
+        val padH = (10 * density).toInt()
+        val padV = (5 * density).toInt()
+        val marginEnd = (6 * density).toInt()
+        val strokePx = (1f * density).toInt().coerceAtLeast(1)
+        val surfaceBg = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurfaceElevated, R.color.chrome_surface_elevated)
+        val dividerColor = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
+        val textPrimary = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
+        val accentColor = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
+        val onAccent = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent)
+        val tileText = ContextCompat.getColor(ctx, R.color.chrome_tile_text)
+
+        val containers = callbacks?.getContainers().orEmpty()
+        if (selectedContainerId != null && containers.none { it.id == selectedContainerId }) {
+            selectedContainerId = null
+        }
+
+        fun makeChip(label: String, isSelected: Boolean, chipColor: Int): TextView {
+            return TextView(ctx).apply {
+                text = label
+                textSize = 11f
+                isSingleLine = true
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(padH, padV, padH, padV)
+                setTextColor(
+                    if (isSelected) {
+                        if (chipColor == accentColor) onAccent else tileText
+                    } else {
+                        textPrimary
+                    },
+                )
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(if (isSelected) chipColor else surfaceBg)
+                    setStroke(strokePx, if (isSelected) chipColor else dividerColor)
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    setMargins(0, 0, marginEnd, 0)
+                }
+                isClickable = true
+                isFocusable = true
+            }
+        }
+
+        val allChip = makeChip(
+            label = ctx.getString(R.string.tab_tray_container_all).uppercase(Locale.ROOT),
+            isSelected = selectedContainerId == null,
+            chipColor = accentColor,
+        ).apply {
+            setOnClickListener {
+                if (selectedContainerId != null) {
+                    selectedContainerId = null
+                    renderTabs()
+                }
+            }
+        }
+        bar.addView(allChip)
+
+        containers.forEach { container ->
+            val count = currentSnapshot.tabs.count { !it.isPrivate && it.containerId == container.id }
+            val label = if (count > 0) "${container.name} ($count)" else container.name
+            val chipColor = ContextCompat.getColor(ctx, container.colorResId)
+            val chip = makeChip(
+                label = label.uppercase(Locale.ROOT),
+                isSelected = selectedContainerId == container.id,
+                chipColor = chipColor,
+            ).apply {
+                setOnClickListener {
+                    selectedContainerId = if (selectedContainerId == container.id) null else container.id
+                    renderTabs()
+                }
+                setOnLongClickListener {
+                    showContainerActionsDialog(container)
+                    true
+                }
+            }
+            bar.addView(chip)
+        }
+    }
+
+    private fun showContainerActionsDialog(container: TabContainer) {
+        val ctx = requireContext()
+        val actions = arrayOf(
+            ctx.getString(R.string.container_action_new_tab, container.name),
+            ctx.getString(R.string.container_action_clear_data, container.name),
+        )
+        AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(container.name)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> {
+                        callbacks?.onNewTabInContainer(container.id)
+                        dismissAllowingStateLoss()
+                    }
+                    1 -> callbacks?.onClearContainerData(container.id)
+                }
+            }
+            .setNeutralButton(R.string.tab_tray_manage_containers) { _, _ ->
+                dismissAllowingStateLoss()
+                callbacks?.onOpenManageContainers()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
     private fun renderTabs() {
-        val filtered = currentSnapshot.tabs.filter { it.isPrivate == showingPrivate }
+        renderContainerChips()
+        val activeFilter = if (showingPrivate) null else selectedContainerId
+        val filtered = currentSnapshot.tabs.filter { tab ->
+            tab.isPrivate == showingPrivate &&
+                (activeFilter == null || tab.containerId == activeFilter)
+        }
         adapter?.setActiveTabId(currentSnapshot.activeTabId)
         adapter?.submitList(filtered)
 
         val isEmpty = filtered.isEmpty()
         binding.tabTrayRecycler.visibility = if (isEmpty) View.GONE else View.VISIBLE
         binding.tabTrayEmpty.visibility = if (isEmpty) View.VISIBLE else View.GONE
-        binding.tabTrayEmpty.setText(
-            if (showingPrivate) R.string.tab_tray_empty_private else R.string.tab_tray_empty_normal,
-        )
+        binding.tabTrayEmpty.text = when {
+            showingPrivate -> getString(R.string.tab_tray_empty_private)
+            activeFilter != null -> {
+                val containerName = callbacks?.getContainers()
+                    ?.firstOrNull { it.id == activeFilter }
+                    ?.name
+                    ?: activeFilter
+                getString(R.string.container_empty_filter, containerName)
+            }
+            else -> getString(R.string.tab_tray_empty_normal)
+        }
 
-        binding.tabTrayMenu.isEnabled = !isEmpty
-        binding.tabTrayMenu.alpha = if (isEmpty) 0.4f else 1f
+        val menuEnabled = !showingPrivate || !isEmpty
+        binding.tabTrayMenu.isEnabled = menuEnabled
+        binding.tabTrayMenu.alpha = if (menuEnabled) 1f else 0.4f
     }
 
     private fun showTrayMenu(anchor: View) {
@@ -294,16 +454,45 @@ class TabTrayFragment : DialogFragment() {
         val borderColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
         val textColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
 
-        val item = TextView(ctx).apply {
-            text = ctx.getString(R.string.tab_tray_close_all)
-            setTextColor(textColor)
-            textSize = 14f
-            setPadding(padH, padV, padH, padV)
-            background = ContextCompat.getDrawable(ctx, R.drawable.bg_sharp_ripple)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener {
-                menuPopup?.dismiss()
+        val list = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        fun addMenuItem(label: String, onClick: () -> Unit) {
+            list.addView(
+                TextView(ctx).apply {
+                    text = label
+                    setTextColor(textColor)
+                    textSize = 14f
+                    setPadding(padH, padV, padH, padV)
+                    background = ContextCompat.getDrawable(ctx, R.drawable.bg_sharp_ripple)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        menuPopup?.dismiss()
+                        onClick()
+                    }
+                },
+            )
+        }
+
+        if (!showingPrivate) {
+            addMenuItem(ctx.getString(R.string.tab_tray_new_container_tab)) {
+                dismissAllowingStateLoss()
+                callbacks?.onOpenContainerPicker()
+            }
+            addMenuItem(ctx.getString(R.string.tab_tray_manage_containers)) {
+                dismissAllowingStateLoss()
+                callbacks?.onOpenManageContainers()
+            }
+        }
+
+        val activeFilter = if (showingPrivate) null else selectedContainerId
+        val hasVisibleTabs = currentSnapshot.tabs.any { tab ->
+            tab.isPrivate == showingPrivate && (activeFilter == null || tab.containerId == activeFilter)
+        }
+        if (hasVisibleTabs) {
+            addMenuItem(ctx.getString(R.string.tab_tray_close_all)) {
                 confirmCloseAll()
             }
         }
@@ -313,9 +502,9 @@ class TabTrayFragment : DialogFragment() {
             setColor(bgColor)
             setStroke((1f * density).toInt().coerceAtLeast(1), borderColor)
         }
-        val widthPx = (180 * density).toInt()
+        val widthPx = (200 * density).toInt()
         val popup = PopupWindow(
-            item,
+            list,
             widthPx,
             ViewGroup.LayoutParams.WRAP_CONTENT,
             true,
@@ -339,10 +528,15 @@ class TabTrayFragment : DialogFragment() {
     }
 
     private fun confirmCloseAll() {
+        val activeFilter = if (showingPrivate) null else selectedContainerId
         AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
             .setMessage(R.string.tab_tray_close_all)
             .setPositiveButton(R.string.tab_tray_close_all) { _, _ ->
-                callbacks?.onCloseAllTabs(showingPrivate)
+                if (activeFilter != null) {
+                    callbacks?.onCloseAllTabsInContainer(activeFilter)
+                } else {
+                    callbacks?.onCloseAllTabs(showingPrivate)
+                }
             }
             .setNegativeButton(R.string.action_cancel, null)
             .show()
@@ -352,6 +546,7 @@ class TabTrayFragment : DialogFragment() {
         const val TAG = "TabTrayFragment"
         private const val ARG_INITIAL_PRIVATE = "initial_private"
         private const val KEY_SHOWING_PRIVATE = "showing_private"
+        private const val KEY_SELECTED_CONTAINER_ID = "selected_container_id"
 
         fun newInstance(initialPrivate: Boolean = false): TabTrayFragment {
             return TabTrayFragment().apply {

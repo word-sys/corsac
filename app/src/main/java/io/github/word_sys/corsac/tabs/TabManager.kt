@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.TabState
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
@@ -24,6 +25,8 @@ class TabManager(
     private val runIo: (() -> Unit) -> Unit = defaultIoRunner(),
     private val onPrivateTabCountChanged: (Int) -> Unit = {},
     private val clearPrivateContext: () -> Unit = {},
+    private val clearSessionContext: (String) -> Unit = {},
+    private val isDisposableContainer: (String?) -> Boolean = { it == TabContainer.ID_DISPOSABLE },
 ) {
     var onPrivateContextCleared: (() -> Unit)? = null
 
@@ -31,6 +34,7 @@ class TabManager(
         context: Context,
         runtimeProvider: () -> GeckoRuntime,
         store: TabStore,
+        isDisposableContainer: (String?) -> Boolean,
     ) : this(
         tabStore = store,
         sessionPool = SessionPool(context.applicationContext, store),
@@ -47,6 +51,14 @@ class TabManager(
             } catch (_: Throwable) {
             }
         },
+        clearSessionContext = { contextId ->
+            try {
+                runtimeProvider().storageController
+                    .clearDataForSessionContext(contextId)
+            } catch (_: Throwable) {
+            }
+        },
+        isDisposableContainer = isDisposableContainer,
     )
 
     constructor(
@@ -56,6 +68,18 @@ class TabManager(
         context = context,
         runtimeProvider = runtimeProvider,
         store = TabStore(),
+        isDisposableContainer = { it == TabContainer.ID_DISPOSABLE },
+    )
+
+    constructor(
+        context: Context,
+        runtimeProvider: () -> GeckoRuntime,
+        isDisposableContainer: (String?) -> Boolean,
+    ) : this(
+        context = context,
+        runtimeProvider = runtimeProvider,
+        store = TabStore(),
+        isDisposableContainer = isDisposableContainer,
     )
 
     data class ClosedTabEntry(
@@ -83,6 +107,10 @@ class TabManager(
     private var restoredFromDisk = false
     @Volatile
     private var privateContextUsed = false
+    @Volatile
+    private var deferDisposableCleanup = false
+    private val usedDisposableContainerIds: MutableSet<String> =
+        Collections.synchronizedSet(mutableSetOf())
 
     var onSessionCreated: ((CorsacSession) -> Unit)?
         get() = sessionPool.onSessionCreated
@@ -145,7 +173,9 @@ class TabManager(
         parentTabId: String? = null,
         select: Boolean = true,
         desktopMode: Boolean = false,
+        containerId: String? = null,
     ): TabModel {
+        val effectiveContainerId = if (isPrivate) null else containerId?.takeIf { it.isNotBlank() }
         val tab = TabModel(
             id = UUID.randomUUID().toString(),
             url = url,
@@ -153,13 +183,16 @@ class TabManager(
             isDesktopMode = desktopMode,
             parentTabId = parentTabId,
             isSuspended = false,
+            containerId = effectiveContainerId,
         )
         val insertIndex = parentTabId
             ?.let { tabStore.indexOf(it) }
             ?.takeIf { it >= 0 }
             ?.plus(1)
         tabStore.add(tab, index = insertIndex, select = select)
-        if (!isPrivate) {
+        if (!isPrivate && effectiveContainerId != null && isDisposableContainer(effectiveContainerId)) {
+            usedDisposableContainerIds.add(effectiveContainerId)
+        } else if (!isPrivate) {
             persistAsync()
         }
         return tab
@@ -169,6 +202,7 @@ class TabManager(
         val opener = tabStore.getTab(openerTabId)
         val isPrivate = opener?.isPrivate == true
         val desktopMode = opener?.isDesktopMode == true
+        val containerId = if (isPrivate) null else opener?.containerId
         val parentId = opener?.id ?: openerTabId
         val childTab = TabModel(
             id = UUID.randomUUID().toString(),
@@ -177,12 +211,15 @@ class TabManager(
             isDesktopMode = desktopMode,
             parentTabId = parentId,
             isSuspended = false,
+            containerId = containerId,
         )
         val insertIndex = tabStore.indexOf(parentId).takeIf { it >= 0 }?.plus(1)
         tabStore.add(childTab, index = insertIndex, select = false)
         val childSession = sessionPool.registerUnopened(childTab, protectedTabId = parentId)
         if (isPrivate) {
             privateContextUsed = true
+        } else if (containerId != null && isDisposableContainer(containerId)) {
+            usedDisposableContainerIds.add(containerId)
         } else {
             persistAsync()
         }
@@ -257,6 +294,8 @@ class TabManager(
     fun getOrCreateSession(tab: TabModel): CorsacSession {
         if (tab.isPrivate) {
             privateContextUsed = true
+        } else if (!tab.containerId.isNullOrBlank() && isDisposableContainer(tab.containerId)) {
+            usedDisposableContainerIds.add(tab.containerId)
         }
         val hadWarmSession = sessionPool.contains(tab.id)
         val session = sessionPool.acquire(tab, runtimeProvider(), tabStore.activeTabId())
@@ -302,15 +341,19 @@ class TabManager(
         if (index < 0) return null
 
         val enrichedTab = enrichFromWarmSession(snapshot.tabs[index])
-        sessionPool.release(tabId, closeSession = true)
-        tabStore.remove(tabId) ?: return null
-
         val batch = ClosedTabsBatch(
             entries = listOf(ClosedTabEntry(enrichedTab, index)),
             previousActiveTabId = snapshot.activeTabId,
             isPrivate = enrichedTab.isPrivate,
         )
-        storePendingUndo(batch)
+        deferDisposableCleanup = true
+        try {
+            sessionPool.release(tabId, closeSession = true)
+            tabStore.remove(tabId) ?: return null
+            storePendingUndo(batch)
+        } finally {
+            deferDisposableCleanup = false
+        }
         persistAsync()
         return batch
     }
@@ -326,17 +369,21 @@ class TabManager(
         }
         if (entries.isEmpty()) return null
 
-        entries.forEach { entry ->
-            sessionPool.release(entry.tab.id, closeSession = true)
-        }
-        tabStore.removeAll(isPrivate)
-
         val batch = ClosedTabsBatch(
             entries = entries,
             previousActiveTabId = snapshot.activeTabId,
             isPrivate = isPrivate,
         )
-        storePendingUndo(batch)
+        deferDisposableCleanup = true
+        try {
+            entries.forEach { entry ->
+                sessionPool.release(entry.tab.id, closeSession = true)
+            }
+            tabStore.removeAll(isPrivate)
+            storePendingUndo(batch)
+        } finally {
+            deferDisposableCleanup = false
+        }
         persistAsync()
         return batch
     }
@@ -379,6 +426,53 @@ class TabManager(
             }
         }
         clearPrivateContextIfSafe()
+        clearUnusedDisposableContextsIfSafe()
+    }
+
+    fun closeAllTabsInContainer(containerId: String): ClosedTabsBatch? {
+        commitPendingUndo()
+        val snapshot = tabStore.snapshot()
+        val entries = mutableListOf<ClosedTabEntry>()
+        snapshot.tabs.forEachIndexed { index, tab ->
+            if (!tab.isPrivate && tab.containerId == containerId) {
+                entries.add(ClosedTabEntry(enrichFromWarmSession(tab), index))
+            }
+        }
+        if (entries.isEmpty()) return null
+
+        val batch = ClosedTabsBatch(
+            entries = entries,
+            previousActiveTabId = snapshot.activeTabId,
+            isPrivate = false,
+        )
+        deferDisposableCleanup = true
+        try {
+            entries.forEach { entry ->
+                sessionPool.release(entry.tab.id, closeSession = true)
+                tabStore.remove(entry.tab.id)
+            }
+            storePendingUndo(batch)
+        } finally {
+            deferDisposableCleanup = false
+        }
+        persistAsync()
+        return batch
+    }
+
+    fun clearContainerData(containerId: String): Int {
+        commitPendingUndo()
+        val matching = tabStore.normalTabs().filter { it.containerId == containerId }
+        matching.forEach { tab ->
+            sessionPool.release(tab.id, closeSession = true)
+            thumbnailManager.remove(tab.id)
+            tabStore.remove(tab.id)
+            val tabId = tab.id
+            runIo { serializer.deleteTabState(tabId) }
+        }
+        usedDisposableContainerIds.remove(containerId)
+        clearSessionContext(TabContainer.contextIdFor(containerId))
+        persistAsync()
+        return matching.size
     }
 
     fun closePrivateTabsImmediately(): Int {
@@ -412,6 +506,24 @@ class TabManager(
         if (privateCount == 0) {
             clearPrivateContextIfSafe()
         }
+        clearUnusedDisposableContextsIfSafe()
+    }
+
+    private fun clearUnusedDisposableContextsIfSafe() {
+        if (deferDisposableCleanup) return
+        val candidates = synchronized(usedDisposableContainerIds) {
+            if (usedDisposableContainerIds.isEmpty()) return
+            usedDisposableContainerIds.toList()
+        }
+        val openTabs = tabStore.allTabs()
+        val pendingEntries = pendingUndoBatch()?.entries.orEmpty()
+        for (cid in candidates) {
+            val hasOpen = openTabs.any { !it.isPrivate && it.containerId == cid }
+            val hasPendingUndo = pendingEntries.any { !it.tab.isPrivate && it.tab.containerId == cid }
+            if (!hasOpen && !hasPendingUndo && usedDisposableContainerIds.remove(cid)) {
+                clearSessionContext(TabContainer.contextIdFor(cid))
+            }
+        }
     }
 
     private fun clearPrivateContextIfSafe() {
@@ -432,9 +544,10 @@ class TabManager(
 
     fun captureThumbnail(tabId: String, geckoView: GeckoView) {
         val tab = tabStore.getTab(tabId) ?: return
+        val skipDisk = tab.isPrivate || isDisposableContainer(tab.containerId)
         thumbnailManager.capture(
             tabId = tab.id,
-            isPrivate = tab.isPrivate,
+            isPrivate = skipDisk,
             geckoView = geckoView,
             title = tab.title,
             url = tab.url,
@@ -446,19 +559,20 @@ class TabManager(
     }
 
     fun loadThumbnail(tab: TabModel, onResult: (Bitmap?) -> Unit) {
-        thumbnailManager.loadThumbnail(tab.id, tab.isPrivate, onResult)
+        val skipDisk = tab.isPrivate || isDisposableContainer(tab.containerId)
+        thumbnailManager.loadThumbnail(tab.id, skipDisk, onResult)
     }
 
     fun persistAsync() {
         val snapshot = tabStore.snapshot()
         runIo {
-            serializer.save(snapshot.tabs, snapshot.activeTabId)
+            serializer.save(snapshot.tabs, snapshot.activeTabId, isDisposableContainer)
         }
     }
 
     fun persistNow() {
         val snapshot = tabStore.snapshot()
-        serializer.save(snapshot.tabs, snapshot.activeTabId)
+        serializer.save(snapshot.tabs, snapshot.activeTabId, isDisposableContainer)
     }
 
     suspend fun clearSessionFiles() {

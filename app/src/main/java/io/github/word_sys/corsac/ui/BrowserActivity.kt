@@ -21,6 +21,7 @@ import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -51,6 +52,7 @@ import io.github.word_sys.corsac.storage.TopSite
 import io.github.word_sys.corsac.storage.TopSitesStore
 import io.github.word_sys.corsac.storage.entity.BookmarkEntity
 import io.github.word_sys.corsac.tabs.PrivateBrowsingNotification
+import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
@@ -505,6 +507,7 @@ class BrowserActivity :
         applyToolbarPositionFromIntent(intent)
         applyDynamicToolbarFromIntent(intent)
         binding.browserToolbar.onTabsClicked = { openTabTray() }
+        binding.browserToolbar.onTabsLongClicked = { showNewContainerTabDialog() }
         binding.browserToolbar.onPinnedExtensionClicked = {
             pinnedExtensionAction?.takeIf { it.enabled }?.rawAction?.click()
         }
@@ -618,6 +621,7 @@ class BrowserActivity :
             activeTabId = initialTab.id
             setHomeVisible(false, animate = false)
             binding.browserToolbar.setPrivateMode(initialTab.isPrivate)
+            binding.browserToolbar.setContainer(resolveContainerForTab(initialTab))
             applySystemBarPrivacyTint(initialTab.isPrivate)
             binding.browserToolbar.render(
                 TabState(
@@ -1081,6 +1085,7 @@ class BrowserActivity :
         binding.swipeRefresh.isRefreshing = false
         updateToolbarLock()
         binding.browserToolbar.setPrivateMode(tab.isPrivate)
+        binding.browserToolbar.setContainer(resolveContainerForTab(tab))
         applySystemBarPrivacyTint(tab.isPrivate)
         if (tab.isPrivate) {
             requestNotificationPermissionIfNeeded()
@@ -1122,6 +1127,7 @@ class BrowserActivity :
             binding.swipeRefresh.isRefreshing = false
             updateToolbarLock()
             binding.browserToolbar.setPrivateMode(tab.isPrivate)
+            binding.browserToolbar.setContainer(resolveContainerForTab(tab))
             applySystemBarPrivacyTint(tab.isPrivate)
             binding.browserToolbar.render(
                 TabState(tabId = tab.id, url = tab.url, isPrivate = tab.isPrivate),
@@ -1139,6 +1145,7 @@ class BrowserActivity :
             updateToolbarLock()
             activeTabId = tab.id
             binding.browserToolbar.setPrivateMode(tab.isPrivate)
+            binding.browserToolbar.setContainer(resolveContainerForTab(tab))
             applySystemBarPrivacyTint(tab.isPrivate)
             binding.browserToolbar.render(current.state)
             return
@@ -1160,6 +1167,7 @@ class BrowserActivity :
         activeTabId = tab.id
         wasActiveSessionLoading = nextSession.state.isLoading
         binding.browserToolbar.setPrivateMode(tab.isPrivate)
+        binding.browserToolbar.setContainer(resolveContainerForTab(tab))
         applySystemBarPrivacyTint(tab.isPrivate)
         attachSession(nextSession)
         if (isActivityStarted) {
@@ -1219,9 +1227,12 @@ class BrowserActivity :
             urlProvider = { activeSession?.state?.url },
         )
         if (session.session.historyDelegate == null) {
+            val app = CorsacApplication.from(this)
+            val tabContainerId = tabManager.tabStore.getTab(session.tabId)?.containerId
+            val skipHistory = session.isPrivate || app.containerStore.isDisposable(tabContainerId)
             session.session.historyDelegate = SessionHistoryDelegate(
-                isPrivate = session.isPrivate,
-                historyRepository = CorsacApplication.from(this).historyRepository,
+                isPrivate = skipHistory,
+                historyRepository = app.historyRepository,
             )
         }
         val current = binding.geckoView.session
@@ -1270,6 +1281,175 @@ class BrowserActivity :
 
     override fun onCloseAllTabs(isPrivate: Boolean) {
         handleCloseAllTabs(isPrivate)
+    }
+
+    override fun getContainers(): List<TabContainer> =
+        CorsacApplication.from(this).containerStore.getAllContainers()
+
+    override fun onNewTabInContainer(containerId: String?) {
+        tabManager.createTab(
+            url = configuredHomepageUrl(),
+            isPrivate = false,
+            select = true,
+            containerId = containerId,
+        )
+    }
+
+    override fun onCloseAllTabsInContainer(containerId: String) {
+        val batch = tabManager.closeAllTabsInContainer(containerId) ?: return
+        val tray = supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) as? TabTrayFragment
+        if (tray != null) {
+            tray.showUndoSnackbar(batch.count, isPrivate = false)
+        } else {
+            showUndoCloseSnackbar(batch)
+        }
+    }
+
+    override fun onClearContainerData(containerId: String) {
+        val container = CorsacApplication.from(this).containerStore.findById(containerId) ?: return
+        tabManager.clearContainerData(containerId)
+        if (tabManager.tabStore.activeTab() == null) {
+            tabManager.createTab(url = configuredHomepageUrl(), isPrivate = false, select = true)
+        }
+        showSnackbar(getString(R.string.container_data_cleared, container.name))
+    }
+
+    override fun onOpenContainerPicker() {
+        showNewContainerTabDialog()
+    }
+
+    override fun onOpenManageContainers() {
+        showManageContainersDialog()
+    }
+
+    private fun resolveContainerForTab(tab: TabModel): TabContainer? {
+        if (tab.isPrivate || tab.containerId.isNullOrBlank()) return null
+        return CorsacApplication.from(this).containerStore.findById(tab.containerId)
+    }
+
+    private fun showNewContainerTabDialog() {
+        val containers = CorsacApplication.from(this).containerStore.getAllContainers()
+        val labels = containers.map { container ->
+            if (container.isDisposable) {
+                "${container.name} [${getString(R.string.container_disposable_suffix)}]"
+            } else {
+                container.name
+            }
+        }.toTypedArray()
+
+        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.container_picker_title)
+            .setItems(labels) { _, which ->
+                val chosen = containers.getOrNull(which) ?: return@setItems
+                onNewTabInContainer(chosen.id)
+            }
+            .setNeutralButton(R.string.tab_tray_manage_containers) { _, _ ->
+                showManageContainersDialog()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun showManageContainersDialog() {
+        val store = CorsacApplication.from(this).containerStore
+        val containers = store.getAllContainers()
+        val labels = containers.map { container ->
+            val tags = buildList {
+                if (container.isBuiltIn) add(getString(R.string.container_builtin_label))
+                if (container.isDisposable) add(getString(R.string.container_disposable_suffix))
+            }
+            if (tags.isEmpty()) container.name else "${container.name} (${tags.joinToString(", ")})"
+        }.toTypedArray()
+
+        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.container_manage_title)
+            .setItems(labels) { _, which ->
+                val selected = containers.getOrNull(which) ?: return@setItems
+                showContainerDetailActionsDialog(selected)
+            }
+            .setPositiveButton(R.string.container_add_title) { _, _ ->
+                showAddContainerDialog()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun showContainerDetailActionsDialog(container: TabContainer) {
+        val actions = buildList {
+            add(getString(R.string.container_action_new_tab, container.name))
+            add(getString(R.string.container_action_clear_data, container.name))
+            if (!container.isBuiltIn) {
+                add(getString(R.string.container_action_delete))
+            }
+        }.toTypedArray()
+
+        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(container.name)
+            .setItems(actions) { _, which ->
+                when (which) {
+                    0 -> onNewTabInContainer(container.id)
+                    1 -> onClearContainerData(container.id)
+                    2 -> {
+                        val store = CorsacApplication.from(this).containerStore
+                        tabManager.clearContainerData(container.id)
+                        if (store.removeCustomContainer(container.id)) {
+                            showSnackbar(getString(R.string.container_deleted, container.name))
+                        }
+                        if (tabManager.tabStore.activeTab() == null) {
+                            tabManager.createTab(
+                                url = configuredHomepageUrl(),
+                                isPrivate = false,
+                                select = true,
+                            )
+                        }
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun showAddContainerDialog() {
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val container = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        val nameInput = android.widget.EditText(this).apply {
+            hint = getString(R.string.container_name_hint)
+            isSingleLine = true
+            filters = arrayOf(android.text.InputFilter.LengthFilter(TabContainer.MAX_NAME_LENGTH))
+        }
+        val disposableBox = android.widget.CheckBox(this).apply {
+            text = getString(R.string.container_disposable_checkbox)
+        }
+        container.addView(nameInput)
+        container.addView(disposableBox)
+
+        val store = CorsacApplication.from(this).containerStore
+        val nextColorIndex = store.getAllContainers().size % TabContainer.COLOR_RES_IDS.size
+
+        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.container_add_title)
+            .setView(container)
+            .setPositiveButton(R.string.custom_engine_action_add) { _, _ ->
+                val rawName = nameInput.text?.toString().orEmpty().trim()
+                if (rawName.isEmpty()) {
+                    showSnackbar(getString(R.string.container_error_name_empty))
+                    return@setPositiveButton
+                }
+                val added = store.addCustomContainer(
+                    name = rawName,
+                    colorIndex = nextColorIndex,
+                    isDisposable = disposableBox.isChecked,
+                )
+                if (added != null) {
+                    showSnackbar(getString(R.string.container_added, added.name))
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
     }
 
     override fun loadTabThumbnail(tab: TabModel, onResult: (Bitmap?) -> Unit) {
@@ -1772,6 +1952,7 @@ class BrowserActivity :
                     }
                     override fun onNewTab() = openUrlInSession(configuredHomepageUrl(), isPrivate = false)
                     override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
+                    override fun onNewContainerTab() = showNewContainerTabDialog()
                     override fun onBookmarks() = openBookmarks()
                     override fun onHistory() = openHistory()
                     override fun onDownloads() = openDownloads()

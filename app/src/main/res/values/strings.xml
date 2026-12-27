@@ -465,4 +465,24 @@
     <string name="pref_about_third_party_title">Third-party notices</string>
     <string name="pref_about_third_party_summary">Open-source libraries and component attributions</string>
     <string name="third_party_notices_unavailable">Third-party notices could not be loaded.</string>
+    <string name="menu_new_container_tab">New container tab</string>
+    <string name="tab_tray_container_all">All</string>
+    <string name="tab_tray_new_container_tab">New container tab</string>
+    <string name="tab_tray_manage_containers">Manage containers</string>
+    <string name="container_picker_title">Open tab in container</string>
+    <string name="container_disposable_suffix">Disposable</string>
+    <string name="container_manage_title">Manage containers</string>
+    <string name="container_add_title">New container</string>
+    <string name="container_name_hint">Container name</string>
+    <string name="container_disposable_checkbox">Disposable (clear data &amp; history on close)</string>
+    <string name="container_action_new_tab">New tab in %1$s</string>
+    <string name="container_action_clear_data">Clear %1$s data</string>
+    <string name="container_action_delete">Delete container</string>
+    <string name="container_data_cleared">Cleared site data for %1$s</string>
+    <string name="container_deleted">Deleted container %1$s</string>
+    <string name="container_added">Added container %1$s</string>
+    <string name="container_error_name_empty">Enter a container name</string>
+    <string name="container_empty_filter">No open tabs in %1$s</string>
+    <string name="container_color_label">Color</string>
+    <string name="container_builtin_label">Built-in</string>
 </resources>

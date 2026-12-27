@@ -40,6 +40,7 @@ class BrowserOverflowMenu(private val context: Context) {
         fun onSiteInfo() {}
         fun onNewTab() {}
         fun onNewPrivateTab() {}
+        fun onNewContainerTab() {}
         fun onBookmarks() {}
         fun onHistory() {}
         fun onDownloads() {}
@@ -166,6 +167,7 @@ class BrowserOverflowMenu(private val context: Context) {
         bindAction(binding.menuBtnSiteInfo, callbacks::onSiteInfo)
         bindAction(binding.menuNewTab, callbacks::onNewTab)
         bindAction(binding.menuNewPrivateTab, callbacks::onNewPrivateTab)
+        bindAction(binding.menuNewContainerTab, callbacks::onNewContainerTab)
         bindAction(binding.menuBookmarks, callbacks::onBookmarks)
         bindAction(binding.menuHistory, callbacks::onHistory)
         bindAction(binding.menuDownloads, callbacks::onDownloads)

@@ -35,9 +35,13 @@ class SessionStateSerializer private constructor(
     private val tabsFile: File
         get() = File(sessionsDir, TABS_FILE_NAME)
 
-    fun save(tabs: List<TabModel>, activeTabId: String?) {
+    fun save(
+        tabs: List<TabModel>,
+        activeTabId: String?,
+        isDisposableContainer: (String?) -> Boolean = { it == TabContainer.ID_DISPOSABLE },
+    ) {
         synchronized(lock) {
-            val normalTabs = tabs.filterNot { it.isPrivate }
+            val normalTabs = tabs.filterNot { it.isPrivate || isDisposableContainer(it.containerId) }
             if (!sessionsDir.exists() && !sessionsDir.mkdirs()) {
                 return
             }
@@ -72,8 +76,11 @@ class SessionStateSerializer private constructor(
         }
     }
 
-    fun saveTabState(tab: TabModel) {
-        if (tab.isPrivate) return
+    fun saveTabState(
+        tab: TabModel,
+        isDisposableContainer: (String?) -> Boolean = { it == TabContainer.ID_DISPOSABLE },
+    ) {
+        if (tab.isPrivate || isDisposableContainer(tab.containerId)) return
         val state = tab.serializedState
         if (state.isNullOrBlank()) return
         synchronized(lock) {
@@ -127,6 +134,8 @@ class SessionStateSerializer private constructor(
             for (i in 0 until tabsArray.length()) {
                 val obj = tabsArray.optJSONObject(i) ?: continue
                 if (obj.optBoolean(KEY_IS_PRIVATE, false)) continue
+                val containerId = obj.optString(KEY_CONTAINER_ID).takeIf { it.isNotBlank() }
+                if (containerId == TabContainer.ID_DISPOSABLE) continue
                 val id = obj.optString(KEY_ID)
                 if (id.isBlank()) continue
 
@@ -156,6 +165,7 @@ class SessionStateSerializer private constructor(
                         thumbnailPath = obj.optString(KEY_THUMBNAIL_PATH).takeIf { it.isNotBlank() },
                         isSuspended = true,
                         serializedState = serialized,
+                        containerId = containerId,
                     ),
                 )
             }
@@ -237,6 +247,7 @@ class SessionStateSerializer private constructor(
         put(KEY_TITLE, title)
         put(KEY_IS_DESKTOP_MODE, isDesktopMode)
         if (parentTabId != null) put(KEY_PARENT_TAB_ID, parentTabId)
+        if (!containerId.isNullOrBlank()) put(KEY_CONTAINER_ID, containerId)
         put(KEY_CREATED_AT, createdAt)
         put(KEY_LAST_ACCESSED_AT, lastAccessedAt)
         if (thumbnailPath != null) put(KEY_THUMBNAIL_PATH, thumbnailPath)
@@ -262,6 +273,7 @@ class SessionStateSerializer private constructor(
         private const val KEY_URL = "url"
         private const val KEY_TITLE = "title"
         private const val KEY_IS_PRIVATE = "isPrivate"
+        private const val KEY_CONTAINER_ID = "containerId"
         private const val KEY_IS_DESKTOP_MODE = "isDesktopMode"
         private const val KEY_PARENT_TAB_ID = "parentTabId"
         private const val KEY_CREATED_AT = "createdAt"

@@ -34,6 +34,25 @@
                 app:srcCompat="@drawable/ic_lock" />
 
             <TextView
+                android:id="@+id/toolbar_container_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:layout_marginEnd="4dp"
+                android:ellipsize="end"
+                android:includeFontPadding="false"
+                android:maxWidth="84dp"
+                android:paddingStart="5dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="2dp"
+                android:singleLine="true"
+                android:textColor="@color/chrome_tile_text"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/url_display"
                 android:layout_width="0dp"
                 android:layout_height="match_parent"

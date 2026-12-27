@@ -12,6 +12,12 @@
     android:orientation="vertical"
     android:padding="2dp">
 
+    <View
+        android:id="@+id/tab_card_container_bar"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/tab_card_header"
         android:layout_width="match_parent"
@@ -95,6 +101,25 @@
             android:layout_height="match_parent"
             android:contentDescription="@null"
             android:scaleType="centerCrop"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tab_card_container_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:layout_margin="4dp"
+            android:ellipsize="end"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:paddingStart="5dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="5dp"
+            android:paddingBottom="2dp"
+            android:singleLine="true"
+            android:textColor="@color/chrome_tile_text"
+            android:textSize="9sp"
+            android:textStyle="bold"
             android:visibility="gone" />
     </FrameLayout>
 </LinearLayout>

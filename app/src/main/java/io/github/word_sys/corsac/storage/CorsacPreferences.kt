@@ -750,6 +750,10 @@ class CorsacPreferences(context: Context) {
                         SearchEngineStore.PREFS_NAME,
                         Context.MODE_PRIVATE,
                     ).contains(SearchEngineStore.KEY_ACTIVE_ENGINE_ID)
+                    appContext.getSharedPreferences(
+                        ContainerStore.PREFS_NAME,
+                        Context.MODE_PRIVATE,
+                    ).contains(ContainerStore.KEY_CUSTOM_CONTAINERS)
                 }.get()
             }
         }

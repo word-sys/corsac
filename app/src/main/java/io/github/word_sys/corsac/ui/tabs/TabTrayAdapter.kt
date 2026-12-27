@@ -14,14 +14,17 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ItemTabCardBinding
+import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.util.UrlClassifier
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import java.util.Locale
 
 class TabTrayAdapter(
     private val onSelectTab: (TabModel) -> Unit,
     private val onCloseTab: (TabModel) -> Unit,
     private val loadThumbnail: (TabModel, (Bitmap?) -> Unit) -> Unit,
+    private val resolveContainer: (String?) -> TabContainer? = { null },
 ) : ListAdapter<TabModel, TabTrayAdapter.TabViewHolder>(DIFF_CALLBACK) {
 
     private var activeTabId: String? = null
@@ -106,6 +109,23 @@ class TabTrayAdapter(
             binding.tabCardTitle.text = displayTitle
             binding.tabCardInitial.text = extractInitial(displayTitle, tab.url)
             binding.tabCardSuspended.visibility = if (tab.isSuspended) View.VISIBLE else View.GONE
+
+            val container = if (tab.isPrivate) null else resolveContainer(tab.containerId)
+            if (container != null) {
+                val containerColor = ContextCompat.getColor(ctx, container.colorResId)
+                binding.tabCardContainerBar.setBackgroundColor(containerColor)
+                binding.tabCardContainerBar.visibility = View.VISIBLE
+                binding.tabCardContainerBadge.text = container.name.uppercase(Locale.ROOT)
+                binding.tabCardContainerBadge.background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(containerColor)
+                }
+                binding.tabCardContainerBadge.setTextColor(ContextCompat.getColor(ctx, R.color.chrome_tile_text))
+                binding.tabCardContainerBadge.visibility = View.VISIBLE
+            } else {
+                binding.tabCardContainerBar.visibility = View.GONE
+                binding.tabCardContainerBadge.visibility = View.GONE
+            }
 
             binding.tabCardThumbnail.setImageDrawable(null)
             binding.tabCardThumbnail.visibility = View.GONE

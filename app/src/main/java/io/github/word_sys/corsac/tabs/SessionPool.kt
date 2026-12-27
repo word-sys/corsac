@@ -14,7 +14,7 @@ class SessionPool(
         CorsacSession(
             tabId = tab.id,
             isPrivate = tab.isPrivate,
-            contextId = if (tab.isPrivate) CorsacSession.PRIVATE_CONTEXT_ID else null,
+            contextId = tab.effectiveContextId(),
             desktopMode = tab.isDesktopMode,
         )
     },

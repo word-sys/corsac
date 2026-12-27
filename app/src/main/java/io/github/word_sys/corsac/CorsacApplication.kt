@@ -16,6 +16,7 @@ import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.extensions.ExtensionManager
 import io.github.word_sys.corsac.extensions.ReaderModeController
 import io.github.word_sys.corsac.storage.BookmarkRepository
+import io.github.word_sys.corsac.storage.ContainerStore
 import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.FaviconCache
@@ -36,6 +37,7 @@ import kotlinx.coroutines.launch
 
 class CorsacApplication : Application() {
     private val appIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val containerStore: ContainerStore by lazy { ContainerStore(this) }
     val preferences: CorsacPreferences by lazy { CorsacPreferences(this) }
     val database: CorsacDatabase by lazy { CorsacDatabase.getInstance(this) }
     val bookmarkRepository: BookmarkRepository by lazy {
@@ -87,9 +89,13 @@ class CorsacApplication : Application() {
     }
     val memoryPressureManager: MemoryPressureManager = MemoryPressureManager()
     val tabManager: TabManager by lazy {
-        TabManager(this) {
-            runtimeManager.getOrCreate().also { extensionManager.ensureInitialized(it) }
-        }.also { manager ->
+        TabManager(
+            context = this,
+            runtimeProvider = {
+                runtimeManager.getOrCreate().also { extensionManager.ensureInitialized(it) }
+            },
+            isDisposableContainer = { containerStore.isDisposable(it) },
+        ).also { manager ->
             tabManagerInitialized = true
             manager.onPrivateContextCleared = {
                 httpsOnlyBypassStore.clearPrivate()
