@@ -341,3 +341,20 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - `activity_browser.xml`: converted eager `<include>` tags for `find_in_page` and `awesome_screen` into `<ViewStub>` elements (`find_in_page_stub` / `awesome_screen_stub`) preserving `android:inflatedId="@+id/find_in_page"` and `android:inflatedId="@+id/awesome_screen"`.
   - `BrowserActivity.kt`: made `findInPageController` and `awesomeScreenController` nullable and lazily inflated via `ensureFindInPageController()` / `ensureAwesomeScreenController()` on first user invocation. Removed the post-`onCreate()` `IdleHandler` that previously inflated and wired AwesomeScreen unconditionally on cold start. All lifecycle, navigation, shortcut, and toolbar lock paths are null-safe when stubs are not yet inflated.
 - **Cold-Start Hardware Delta (`bench-cold-start.sh`):** Pending `V3.14` hardware benchmark pass (no ADB device attached at `V3.11` verification time).
+
+## v0.3.0 (`V3.13`) — Trimmed `assets/omni.ja` Bloat (`Patch 0014`)
+
+- **Date (UTC):** `2026-12-27`
+- **Patch:** `patches/0014-trim-unused-omni-ja-assets.patch` (repackaged incrementally via `./mach build faster` + `./scripts/build-geckoview.sh --abi=armeabi-v7a --no-build`)
+- **Measured `assets/omni.ja` Savings (stored/uncompressed in APK):**
+  - **Before:** `11,945,061 B` (`11.39 MiB`), `2,276` entries
+  - **After:** **`9,181,687 B` (`8.76 MiB`)**, `2,169` entries (`-107` entries)
+  - **Savings:** **`-2,763,374 B` (`-2.64 MiB`, `-23.1%`)**
+- **Removed (Android-guarded):**
+  - `devtools/shared/compatibility/dataset/css-properties.json` (`try/catch` fallback in `compatibility.js`)
+  - `modules/translations/cld-worker.js{.mem}` and desktop translations UI/engine bundles (`browser.translations.enable: false`)
+  - Heavy `chrome/toolkit/content/global/ml/` vendor/pipeline bundles (`ort.webgpu.mjs`, `transformers.js`, `wllama-module.mjs`, `openai.mjs`, etc.; `browser.ml.enable: false`)
+  - `chrome/toolkit/content/global/certviewer/` (`vendor/pkijs.js` and desktop `about:certificate` UI; guarded in `certviewer/jar.mn`)
+  - 45 non-English `hyphenation/*.dic` files (only `hyphenation/hyph_en_US.dic` kept)
+- **Preserved & Verified Present:** `hyphenation/hyph_en_US.dic`, `chrome/pdfjs/content/build/pdf.mjs`, `chrome/pdfjs/content/build/pdf.worker.mjs`, `modules/AddonManager.sys.mjs`, `compatibility.js`, and `config.xhtml`.
+- **Engine Audits (`armeabi-v7a`):** `audit-aar: PASS`, `audit-symbols: PASS`, `audit-dex-api23: PASS` (`0` unguarded). Note: `arm64-v8a` rebuild and on-device smoke tests (PDF.js, Reader Mode, `about:config`, `uBlock Origin`, `Dark Reader`, WebGL2) are scheduled with `V3.14` (no ADB device connected).

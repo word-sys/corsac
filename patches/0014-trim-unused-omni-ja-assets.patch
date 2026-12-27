@@ -1,0 +1,174 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Sun, 27 Dec 2026 17:45:00 +0300
+Subject: [PATCH 14/14] trim unused omni.ja assets
+
+Guard desktop/ML/translation/certviewer/DevTools-compat assets and non-English
+hyphenation dictionaries out of Android GeckoView omni.ja while keeping
+en-US hyphenation, PDF.js, Reader Mode, about:config, DevTools actor fallback,
+and WebExtensions intact.
+---
+ devtools/server/actors/compatibility/compatibility.js | 5 ++++-
+ devtools/shared/compatibility/dataset/moz.build       | 7 ++++---
+ intl/locales/moz.build                                | 3 ++-
+ mobile/android/app/geckoview-prefs.js                 | 3 ++-
+ toolkit/components/certviewer/jar.mn                  | 2 ++
+ toolkit/components/ml/jar.mn                          | 6 ++++--
+ toolkit/components/translations/jar.mn                | 2 ++
+ toolkit/components/translations/moz.build             | 8 ++++++--
+ 8 files changed, 26 insertions(+), 10 deletions(-)
+
+diff --git a/devtools/server/actors/compatibility/compatibility.js b/devtools/server/actors/compatibility/compatibility.js
+index 86c6a3472b..4f568f85a3 100644
+--- a/devtools/server/actors/compatibility/compatibility.js
++++ b/devtools/server/actors/compatibility/compatibility.js
+@@ -11,7 +11,10 @@ const {
+ 
+ loader.lazyGetter(this, "mdnCompatibility", () => {
+   const MDNCompatibility = require("resource://devtools/server/actors/compatibility/lib/MDNCompatibility.js");
+-  const cssPropertiesCompatData = require("resource://devtools/shared/compatibility/dataset/css-properties.json");
++  let cssPropertiesCompatData = {};
++  try {
++    cssPropertiesCompatData = require("resource://devtools/shared/compatibility/dataset/css-properties.json");
++  } catch (e) {}
+   return new MDNCompatibility(cssPropertiesCompatData);
+ });
+ 
+diff --git a/devtools/shared/compatibility/dataset/moz.build b/devtools/shared/compatibility/dataset/moz.build
+index 73acb9d20a..97cef92e63 100644
+--- a/devtools/shared/compatibility/dataset/moz.build
++++ b/devtools/shared/compatibility/dataset/moz.build
+@@ -2,6 +2,7 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+-DevToolsModules(
+-    "css-properties.json",
+-)
++if CONFIG["MOZ_BUILD_APP"] != "mobile/android":
++    DevToolsModules(
++        "css-properties.json",
++    )
+diff --git a/intl/locales/moz.build b/intl/locales/moz.build
+index 5688314462..5510b8048c 100644
+--- a/intl/locales/moz.build
++++ b/intl/locales/moz.build
+@@ -59,6 +59,7 @@ locales = [
+     "uk",
+ ]
+ filename = "{locale}/hyphenation/hyph_{locale}" + hyphenation_ext
+-FINAL_TARGET_FILES.hyphenation += [filename.format(locale=locale) for locale in locales]
++if CONFIG["MOZ_BUILD_APP"] != "mobile/android":
++    FINAL_TARGET_FILES.hyphenation += [filename.format(locale=locale) for locale in locales]
+ # en-US is a special case: the dic file is named like en_US.
+ FINAL_TARGET_FILES.hyphenation += ["en-US/hyphenation/hyph_en_US" + hyphenation_ext]
+diff --git a/mobile/android/app/geckoview-prefs.js b/mobile/android/app/geckoview-prefs.js
+index bf9eecc1df..41ba62f67c 100644
+--- a/mobile/android/app/geckoview-prefs.js
++++ b/mobile/android/app/geckoview-prefs.js
+@@ -134,7 +134,8 @@ pref("browser.sessionstore.privacy_level", 0);
+ pref("browser.sessionstore.resume_from_crash", true);
+ 
+ // Enables the translations engine
+-pref("browser.translations.enable", true);
++pref("browser.translations.enable", false);
++pref("browser.ml.enable", false);
+ // Used for mocking data for GeckoView Translations tests, should use in addition with an automation check.
+ pref("browser.translations.geckoview.enableAllTestMocks", false);
+ 
+diff --git a/toolkit/components/certviewer/jar.mn b/toolkit/components/certviewer/jar.mn
+index 84dc252606..d26d869d8d 100644
+--- a/toolkit/components/certviewer/jar.mn
++++ b/toolkit/components/certviewer/jar.mn
+@@ -3,6 +3,7 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ toolkit.jar:
++#ifndef ANDROID
+   content/global/certviewer/certviewer.html  (content/certviewer.html)
+   content/global/certviewer/certviewer.css   (content/certviewer.css)
+   content/global/certviewer/certviewer.mjs   (content/certviewer.mjs)
+@@ -10,3 +11,4 @@ toolkit.jar:
+   content/global/certviewer/components/      (content/components/*.css)
+   content/global/certviewer/certDecoder.mjs  (content/certDecoder.mjs)
+   content/global/certviewer/vendor/pkijs.js  (content/vendor/pkijs.js)
++#endif
+diff --git a/toolkit/components/ml/jar.mn b/toolkit/components/ml/jar.mn
+index b3e30fe934..3251a048aa 100644
+--- a/toolkit/components/ml/jar.mn
++++ b/toolkit/components/ml/jar.mn
+@@ -5,6 +5,9 @@
+ # For the vendored lib, see https://bugzilla.mozilla.org/show_bug.cgi?id=1890946
+ toolkit.jar:
+     content/global/ml/AIFeature.sys.mjs                   (AIFeature.sys.mjs)
++    content/global/ml/Utils.sys.mjs             	        (content/Utils.sys.mjs)
++    content/global/ml/MLTelemetry.sys.mjs                 (MLTelemetry.sys.mjs)
++#ifndef ANDROID
+     content/global/ml/ClusterAlgos.sys.mjs                (content/ClusterAlgos.sys.mjs)
+     content/global/ml/EngineProcess.sys.mjs     	        (content/EngineProcess.sys.mjs)
+     content/global/ml/MLEngine.worker.mjs       	        (content/MLEngine.worker.mjs)
+@@ -12,7 +15,6 @@ toolkit.jar:
+     content/global/ml/mozilla-logo.webp                   (content/mozilla-logo.webp)
+     content/global/ml/backends/ONNXPipeline.mjs           (content/backends/ONNXPipeline.mjs)
+     content/global/ml/backends/Pipeline.mjs               (content/backends/Pipeline.mjs)
+-    content/global/ml/Utils.sys.mjs             	        (content/Utils.sys.mjs)
+     content/global/ml/BlockWords.sys.mjs                  (content/BlockWords.sys.mjs)
+     content/global/ml/EmbeddingsGenerator.sys.mjs         (content/nlp/EmbeddingsGenerator.sys.mjs)
+     content/global/ml/StopWords.sys.mjs                   (content/nlp/StopWords.sys.mjs)
+@@ -28,7 +30,6 @@ toolkit.jar:
+     content/global/ml/backends/OpenAIPipeline.mjs         (content/backends/OpenAIPipeline.mjs)
+     content/global/ml/backends/StaticEmbeddingsPipeline.mjs (content/backends/StaticEmbeddingsPipeline.mjs)
+     content/global/ml/openai.mjs                          (vendor/openai/dist/openai.mjs)
+-    content/global/ml/MLTelemetry.sys.mjs                 (MLTelemetry.sys.mjs)
+     content/global/ml/security/ConditionEvaluator.sys.mjs            (security/ConditionEvaluator.sys.mjs)
+     content/global/ml/security/DecisionTypes.sys.mjs                 (security/DecisionTypes.sys.mjs)
+     content/global/ml/security/PolicyEvaluator.sys.mjs               (security/PolicyEvaluator.sys.mjs)
+@@ -36,6 +37,7 @@ toolkit.jar:
+     content/global/ml/security/SecurityOrchestrator.sys.mjs          (security/SecurityOrchestrator.sys.mjs)
+     content/global/ml/security/SecurityUtils.sys.mjs                 (security/SecurityUtils.sys.mjs)
+     content/global/ml/security/policies/tool-execution-policies.json (security/policies/tool-execution-policies.json)
++#endif
+ #ifdef NIGHTLY_BUILD
+     content/global/ml/ort.webgpu-dev.mjs        	        (vendor/ort.webgpu-dev.mjs)
+     content/global/ml/transformers-dev.js       	        (vendor/transformers-dev.js)
+diff --git a/toolkit/components/translations/jar.mn b/toolkit/components/translations/jar.mn
+index ed20ce2b52..5af3829273 100644
+--- a/toolkit/components/translations/jar.mn
++++ b/toolkit/components/translations/jar.mn
+@@ -3,6 +3,7 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ toolkit.jar:
++#ifndef ANDROID
+     content/global/translations/about-translations.html       (content/about-translations.html)
+     content/global/translations/about-translations.css        (content/about-translations.css)
+     content/global/translations/about-translations.mjs        (content/about-translations.mjs)
+@@ -11,6 +12,7 @@ toolkit.jar:
+     content/global/translations/translations-engine.sys.mjs   (content/translations-engine.sys.mjs)
+     content/global/translations/translations-engine.worker.js (content/translations-engine.worker.js)
+     content/global/translations/Translator.mjs                (content/Translator.mjs)
++#endif
+     content/global/translations/TranslationsTelemetry.sys.mjs (TranslationsTelemetry.sys.mjs)
+     content/global/translations/TranslationsFeature.sys.mjs   (TranslationsFeature.sys.mjs)
+     content/global/translations/TranslationsUtils.mjs         (TranslationsUtils.mjs)
+diff --git a/toolkit/components/translations/moz.build b/toolkit/components/translations/moz.build
+index 08c587aaa3..b7e97b80b6 100644
+--- a/toolkit/components/translations/moz.build
++++ b/toolkit/components/translations/moz.build
+@@ -16,10 +16,14 @@ BROWSER_CHROME_MANIFESTS += ["tests/browser/browser.toml"]
+ XPCSHELL_TESTS_MANIFESTS += ["tests/unit/xpcshell.toml"]
+ 
+ EXTRA_JS_MODULES.translations = [
+-    "cld2/cld-worker.js",
+-    "cld2/cld-worker.js.mem",
+     "LanguageDetector.sys.mjs",
+ ]
+ 
++if CONFIG["MOZ_BUILD_APP"] != "mobile/android":
++    EXTRA_JS_MODULES.translations += [
++        "cld2/cld-worker.js",
++        "cld2/cld-worker.js.mem",
++    ]
++
+ with Files("docs/**"):
+     SCHEDULES.exclusive = ["docs"]

@@ -147,11 +147,34 @@ Corsac never vendors Mozilla Gecko source code. All Android API 23 (`armeabi-v7a
 - **API 23 Fallback:** Strips official product names in unofficial branding; caps `dom.ipc.processCount` to `2`, disables `dom.ipc.processPrelaunch.enabled`, disables telemetry/Nimbus/Pocket prefs, and keeps WebExtensions enabled.
 - **Rebase Notes:** Re-check any newly added upstream telemetry or prelaunch prefs in `geckoview-prefs.js` and re-run `./scripts/audit-aar.sh` to confirm zero branding leaks.
 
+### `0013-note4-gpu-webrender-compatibility.patch`
+- **Bugzilla:** N/A (API 23 Mali-T760 / Adreno 420 WebRender compatibility)
+- **Purpose:** Guard WebRender shader and partial-present defaults on Android 6.0.1 GPUs.
+- **Files Touched:**
+  - `mobile/android/app/geckoview-prefs.js`
+- **API 23 Fallback:** Enables `gfx.webrender.all` and `gfx.webrender.program-binary-disk` while keeping `use-optimized-shaders: false`, `max-partial-present-rects: 0`, and `allow-partial-present-buffer-age: false` (verified on `SM-N910C`).
+- **Rebase Notes:** Keep synced with `GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING`.
+
+### `0014-trim-unused-omni-ja-assets.patch`
+- **Bugzilla:** N/A (Corsac `omni.ja` size and bloat reduction)
+- **Purpose:** Exclude desktop/unused ML, translations, certificate viewer, DevTools compatibility dataset, and non-English hyphenation dictionaries from Android GeckoView `omni.ja`.
+- **Files Touched:**
+  - `mobile/android/app/geckoview-prefs.js`
+  - `intl/locales/moz.build`
+  - `toolkit/components/translations/moz.build`
+  - `toolkit/components/translations/jar.mn`
+  - `toolkit/components/ml/jar.mn`
+  - `toolkit/components/certviewer/jar.mn`
+  - `devtools/shared/compatibility/dataset/moz.build`
+  - `devtools/server/actors/compatibility/compatibility.js`
+- **Details:** Sets `browser.translations.enable: false` and `browser.ml.enable: false`; guards non-`en-US` `hyphenation/*.dic`, `cld-worker.js{.mem}`, heavy translations/ML/certviewer bundles, and `css-properties.json` (`try/catch` fallback in `compatibility.js`) behind `CONFIG["MOZ_BUILD_APP"] != "mobile/android"` / `#ifndef ANDROID`. Preserves `hyph_en_US.dic`, PDF.js, Reader Mode, `about:config`, remote debugging protocol, WebGL2, and WebExtensions.
+- **Rebase Notes:** Guard `toolkit/components/certviewer/jar.mn` entries (never remove `JAR_MANIFESTS` from `certviewer/moz.build`, or Gecko's emitter aborts).
+
 ## Point-Release Rebase Procedure
 
 1. Update `ESR_TAG` and `ESR_COMMIT` in `upstream.env`.
 2. Fetch the new commit via `./scripts/fetch-esr153.sh`.
-3. Run `./scripts/apply-patches.sh` and resolve any rejects patch-by-patch in order `0001` → `0012`.
+3. Run `./scripts/apply-patches.sh` and resolve any rejects patch-by-patch in order `0001` → `0014`.
 4. Update `.cargo-checksum.json` if Patch `0011` touches a bumped vendored crate.
 5. Export clean patches with `./scripts/export-patches.sh` and verify replay with `./scripts/apply-patches.sh --check`.
 6. Rebuild with `./scripts/build-geckoview.sh` and re-run all three audits:
