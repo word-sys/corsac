@@ -224,6 +224,8 @@ class BackupRepository(
         put("openLinksInExternalApps", preferences.openLinksInAppsPolicy)
         put("blockWebFontsEnabled", preferences.blockWebFontsEnabled)
         put("imageLoadingPolicy", preferences.imageLoadingPolicy)
+        put("defaultJavascriptEnabled", preferences.defaultJavascriptEnabled)
+        put("hardenedJsNoJitEnabled", preferences.hardenedJsNoJitEnabled)
     }
 
     private fun decodePreferences(obj: JSONObject): Int {
@@ -268,6 +270,8 @@ class BackupRepository(
         if (obj.has("openLinksInExternalApps")) { preferences.openLinksInAppsPolicy = obj.optString("openLinksInExternalApps"); applied++ }
         if (obj.has("blockWebFontsEnabled")) { preferences.blockWebFontsEnabled = obj.optBoolean("blockWebFontsEnabled"); applied++ }
         if (obj.has("imageLoadingPolicy")) { preferences.imageLoadingPolicy = obj.optString("imageLoadingPolicy"); applied++ }
+        if (obj.has("defaultJavascriptEnabled")) { preferences.defaultJavascriptEnabled = obj.optBoolean("defaultJavascriptEnabled"); applied++ }
+        if (obj.has("hardenedJsNoJitEnabled")) { preferences.hardenedJsNoJitEnabled = obj.optBoolean("hardenedJsNoJitEnabled"); applied++ }
         return applied
     }
 

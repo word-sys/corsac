@@ -105,4 +105,67 @@ class SiteJavaScriptStoreTest {
         store.clearAll()
         assertTrue(store.isJavascriptAllowed("https://keep.example", isPrivate = false))
     }
+
+    @Test
+    fun defaultBlockAllowlistModeWorksForNormalAndPrivateTabs(): Unit = runBlocking {
+        assertFalse(store.isJavascriptAllowed("https://untrusted.example", isPrivate = false, defaultAllowed = false))
+        assertTrue(store.isJavascriptAllowed("about:config", isPrivate = false, defaultAllowed = false))
+        assertTrue(store.isJavascriptAllowed("file:///sdcard/doc.html", isPrivate = false, defaultAllowed = false))
+
+        store.setJavascriptAllowed(
+            "https://trusted.example/app",
+            allowed = true,
+            isPrivate = false,
+            defaultAllowed = false,
+        )
+        assertTrue(store.isJavascriptAllowed("https://trusted.example", isPrivate = false, defaultAllowed = false))
+        assertFalse(store.isJavascriptAllowed("https://other.example", isPrivate = false, defaultAllowed = false))
+        assertEquals(true, repo.isAllowed("https://trusted.example", SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT))
+
+        val reloaded = SiteJavaScriptStore(repo)
+        reloaded.preload()
+        assertTrue(reloaded.isJavascriptAllowed("https://trusted.example", isPrivate = false, defaultAllowed = false))
+        assertFalse(reloaded.isJavascriptAllowed("https://other.example", isPrivate = false, defaultAllowed = false))
+
+        store.setJavascriptAllowed(
+            "https://trusted.example",
+            allowed = false,
+            isPrivate = false,
+            defaultAllowed = false,
+        )
+        assertNull(repo.isAllowed("https://trusted.example", SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT))
+        assertFalse(store.isJavascriptAllowed("https://trusted.example", isPrivate = false, defaultAllowed = false))
+
+        store.setJavascriptAllowed(
+            "https://private-trusted.example",
+            allowed = true,
+            isPrivate = true,
+            defaultAllowed = false,
+        )
+        assertTrue(store.isJavascriptAllowed("https://private-trusted.example", isPrivate = true, defaultAllowed = false))
+        assertFalse(store.isJavascriptAllowed("https://private-trusted.example", isPrivate = false, defaultAllowed = false))
+        assertTrue(repo.listAll().isEmpty())
+        store.clearPrivate()
+        assertFalse(store.isJavascriptAllowed("https://private-trusted.example", isPrivate = true, defaultAllowed = false))
+    }
+
+    @Test
+    fun runtimeConfigYamlTogglesJitAndWasmPrefs() {
+        val defaultYaml = io.github.word_sys.corsac.engine.GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+        )
+        assertTrue(defaultYaml.contains("  javascript.options.ion: true\n"))
+        assertTrue(defaultYaml.contains("  javascript.options.baselinejit: true\n"))
+        assertTrue(defaultYaml.contains("  javascript.options.blinterp: true\n"))
+        assertTrue(defaultYaml.contains("  javascript.options.wasm: true\n"))
+
+        val hardenedYaml = io.github.word_sys.corsac.engine.GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            hardenedJsNoJit = true,
+        )
+        assertTrue(hardenedYaml.contains("  javascript.options.ion: false\n"))
+        assertTrue(hardenedYaml.contains("  javascript.options.baselinejit: false\n"))
+        assertTrue(hardenedYaml.contains("  javascript.options.blinterp: false\n"))
+        assertTrue(hardenedYaml.contains("  javascript.options.wasm: false\n"))
+    }
 }

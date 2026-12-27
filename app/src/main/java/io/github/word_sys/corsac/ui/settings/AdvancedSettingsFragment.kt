@@ -173,6 +173,18 @@ class AdvancedSettingsFragment :
                 }
             }
 
+        findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_HARDENED_JS_NO_JIT)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistHardenedJsNoJitPref(enabled)
+                Toast.makeText(
+                    requireContext(),
+                    R.string.pref_restart_required_notice,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                true
+            }
+
         findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_REMOTE_DEBUGGING)
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false

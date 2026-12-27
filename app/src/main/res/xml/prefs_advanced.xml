@@ -72,6 +72,13 @@
         <SwitchPreferenceCompat
             app:defaultValue="false"
             app:iconSpaceReserved="false"
+            app:key="pref_hardened_js_no_jit"
+            app:summary="@string/pref_hardened_js_no_jit_summary"
+            app:title="@string/pref_hardened_js_no_jit_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
             app:key="pref_remote_debugging"
             app:summary="@string/pref_remote_debugging_summary"
             app:title="@string/pref_remote_debugging_title" />

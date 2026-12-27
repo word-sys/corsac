@@ -117,7 +117,8 @@ class GeckoRuntimeManager(context: Context) {
             key == CorsacPreferences.KEY_WEBRTC_POLICY ||
             key == CorsacPreferences.KEY_REFERER_TRIMMING ||
             key == CorsacPreferences.KEY_BLOCK_WEB_FONTS ||
-            key == CorsacPreferences.KEY_IMAGE_LOADING_POLICY
+            key == CorsacPreferences.KEY_IMAGE_LOADING_POLICY ||
+            key == CorsacPreferences.KEY_HARDENED_JS_NO_JIT
         ) {
             persistRuntimeConfigPrefs(prefs)
             return
@@ -197,6 +198,7 @@ class GeckoRuntimeManager(context: Context) {
                 refererTrimmingPolicy = prefs.refererTrimmingPolicy,
                 blockWebFonts = prefs.blockWebFontsEnabled,
                 imageLoadingPolicy = prefs.imageLoadingPolicy,
+                hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
             )
             val builder = GeckoRuntimeSettings.Builder()
                 .configFilePath(configFile.absolutePath)
@@ -352,6 +354,7 @@ class GeckoRuntimeManager(context: Context) {
             refererTrimmingPolicy = prefs.refererTrimmingPolicy,
             blockWebFonts = prefs.blockWebFontsEnabled,
             imageLoadingPolicy = prefs.imageLoadingPolicy,
+            hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
         )
     }
 
@@ -363,6 +366,7 @@ class GeckoRuntimeManager(context: Context) {
         refererTrimmingPolicy: String = prefs.refererTrimmingPolicy,
         blockWebFonts: Boolean = prefs.blockWebFontsEnabled,
         imageLoadingPolicy: String = prefs.imageLoadingPolicy,
+        hardenedJsNoJit: Boolean = prefs.hardenedJsNoJitEnabled,
     ) {
         ensureRuntimeConfigFile(
             sendDoNotTrack = sendDoNotTrack,
@@ -371,6 +375,7 @@ class GeckoRuntimeManager(context: Context) {
             refererTrimmingPolicy = refererTrimmingPolicy,
             blockWebFonts = blockWebFonts,
             imageLoadingPolicy = imageLoadingPolicy,
+            hardenedJsNoJit = hardenedJsNoJit,
         )
     }
 
@@ -398,6 +403,10 @@ class GeckoRuntimeManager(context: Context) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), imageLoadingPolicy = policy)
     }
 
+    fun persistHardenedJsNoJitPref(enabled: Boolean) {
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), hardenedJsNoJit = enabled)
+    }
+
     private fun ensureRuntimeConfigFile(
         sendDoNotTrack: Boolean,
         resistFingerprinting: Boolean,
@@ -405,6 +414,7 @@ class GeckoRuntimeManager(context: Context) {
         refererTrimmingPolicy: String,
         blockWebFonts: Boolean,
         imageLoadingPolicy: String,
+        hardenedJsNoJit: Boolean,
     ): File {
         val tuning = resolveDeviceTuningProfile(appContext)
         val yaml = buildRuntimeConfigYaml(
@@ -415,6 +425,7 @@ class GeckoRuntimeManager(context: Context) {
             tuning = tuning,
             blockWebFonts = blockWebFonts,
             imageLoadingPolicy = imageLoadingPolicy,
+            hardenedJsNoJit = hardenedJsNoJit,
         )
         val cachedFile = cachedConfigFile
         if (cachedFile != null && cachedConfigYaml == yaml) {
@@ -555,10 +566,12 @@ class GeckoRuntimeManager(context: Context) {
             tuning: EngineTuningProfile = LEGACY_LOW_RAM_TUNING,
             blockWebFonts: Boolean = false,
             imageLoadingPolicy: String = CorsacPreferences.IMAGES_ALLOW_ALL,
+            hardenedJsNoJit: Boolean = false,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
             val imageDefault = mapImageLoadingPolicy(imageLoadingPolicy)
+            val enableJit = !hardenedJsNoJit
             return "prefs:\n" +
                 "  security.chrome_baseline_csp.enabled: false\n" +
                 "  pdfjs.disabled: false\n" +
@@ -572,6 +585,10 @@ class GeckoRuntimeManager(context: Context) {
                 "  gfx.webrender.allow-partial-present-buffer-age: ${tuning.webRenderAllowPartialPresentBufferAge}\n" +
                 "  gfx.downloadable_fonts.enabled: ${!blockWebFonts}\n" +
                 "  permissions.default.image: $imageDefault\n" +
+                "  javascript.options.ion: $enableJit\n" +
+                "  javascript.options.baselinejit: $enableJit\n" +
+                "  javascript.options.blinterp: $enableJit\n" +
+                "  javascript.options.wasm: $enableJit\n" +
                 "  security.webauth.webauthn: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +

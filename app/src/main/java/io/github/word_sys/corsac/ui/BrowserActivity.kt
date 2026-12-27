@@ -295,10 +295,13 @@ class BrowserActivity :
         }
 
         override fun onResolveAllowJavascript(url: String): Boolean {
+            val app = CorsacApplication.from(this@BrowserActivity)
             val isPrivate = activeSession?.isPrivate == true
-            return CorsacApplication.from(this@BrowserActivity)
-                .siteJavaScriptStore
-                .isJavascriptAllowed(url, isPrivate)
+            return app.siteJavaScriptStore.isJavascriptAllowed(
+                url = url,
+                isPrivate = isPrivate,
+                defaultAllowed = app.preferences.defaultJavascriptEnabled,
+            )
         }
 
         override fun onNewSession(openerTabId: String, uri: String): GeckoResult<GeckoSession> {
@@ -2379,10 +2382,14 @@ class BrowserActivity :
         session.session.settings.allowJavascript = enabled
         val url = session.state.url
         val isPrivate = session.isPrivate
+        val app = CorsacApplication.from(this@BrowserActivity)
         lifecycleScope.launch {
-            CorsacApplication.from(this@BrowserActivity)
-                .siteJavaScriptStore
-                .setJavascriptAllowed(url, enabled, isPrivate)
+            app.siteJavaScriptStore.setJavascriptAllowed(
+                url = url,
+                allowed = enabled,
+                isPrivate = isPrivate,
+                defaultAllowed = app.preferences.defaultJavascriptEnabled,
+            )
         }
         session.reload()
     }

@@ -312,6 +312,18 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_RESIST_FINGERPRINTING, value).apply()
         }
 
+    var defaultJavascriptEnabled: Boolean
+        get() = prefs.getBoolean(KEY_DEFAULT_JAVASCRIPT, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_DEFAULT_JAVASCRIPT, value).apply()
+        }
+
+    var hardenedJsNoJitEnabled: Boolean
+        get() = prefs.getBoolean(KEY_HARDENED_JS_NO_JIT, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_HARDENED_JS_NO_JIT, value).apply()
+        }
+
     var httpsOnlyMode: String
         get() = when (prefs.getString(KEY_HTTPS_ONLY_MODE, HTTPS_ONLY_OFF)) {
             HTTPS_ONLY_PRIVATE -> HTTPS_ONLY_PRIVATE
@@ -608,6 +620,8 @@ class CorsacPreferences(context: Context) {
         const val KEY_BOUNCE_TRACKING_PROTECTION = "pref_bounce_tracking_protection"
         const val KEY_FINGERPRINTING_PROTECTION = "pref_fingerprinting_protection"
         const val KEY_RESIST_FINGERPRINTING = "pref_resist_fingerprinting"
+        const val KEY_DEFAULT_JAVASCRIPT = "pref_default_javascript"
+        const val KEY_HARDENED_JS_NO_JIT = "pref_hardened_js_no_jit"
         const val KEY_HTTPS_ONLY_MODE = "pref_https_only_mode"
         const val KEY_SAFE_BROWSING = "pref_safe_browsing"
         const val KEY_SAFE_BROWSING_REALTIME = "pref_safe_browsing_realtime"

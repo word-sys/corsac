@@ -19,8 +19,8 @@ class SiteJavaScriptStore(
         val entries = runCatching { repository.listAll() }.getOrDefault(emptyList())
         normalOverrides.clear()
         for (entity in entries) {
-            if (entity.permissionType == PERMISSION_TYPE_JAVASCRIPT && !entity.allowed) {
-                normalOverrides[entity.origin] = false
+            if (entity.permissionType == PERMISSION_TYPE_JAVASCRIPT) {
+                normalOverrides[entity.origin] = entity.allowed
             }
         }
     }
@@ -42,28 +42,29 @@ class SiteJavaScriptStore(
         url: String?,
         allowed: Boolean,
         isPrivate: Boolean,
+        defaultAllowed: Boolean = true,
     ): String? {
         val origin = SitePermissionRepository.normalizeOrigin(url) ?: return null
         if (isPrivate) {
             privateOverrides[origin] = allowed
             return origin
         }
-        if (allowed) {
+        if (allowed == defaultAllowed) {
             normalOverrides.remove(origin)
             repository.deletePermission(origin, PERMISSION_TYPE_JAVASCRIPT)
         } else {
-            normalOverrides[origin] = false
-            repository.setPermission(origin, PERMISSION_TYPE_JAVASCRIPT, allowed = false)
+            normalOverrides[origin] = allowed
+            repository.setPermission(origin, PERMISSION_TYPE_JAVASCRIPT, allowed = allowed)
         }
         return origin
     }
 
     fun syncNormalOverride(origin: String, allowed: Boolean?) {
         val normalized = SitePermissionRepository.normalizeOrigin(origin) ?: return
-        if (allowed == null || allowed) {
+        if (allowed == null) {
             normalOverrides.remove(normalized)
         } else {
-            normalOverrides[normalized] = false
+            normalOverrides[normalized] = allowed
         }
     }
 

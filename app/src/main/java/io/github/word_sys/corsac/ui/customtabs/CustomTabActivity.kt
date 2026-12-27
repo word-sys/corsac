@@ -113,10 +113,14 @@ class CustomTabActivity : AppCompatActivity() {
             }
         }
 
-        override fun onResolveAllowJavascript(url: String): Boolean =
-            CorsacApplication.from(this@CustomTabActivity)
-                .siteJavaScriptStore
-                .isJavascriptAllowed(url, corsacSession.isPrivate)
+        override fun onResolveAllowJavascript(url: String): Boolean {
+            val app = CorsacApplication.from(this@CustomTabActivity)
+            return app.siteJavaScriptStore.isJavascriptAllowed(
+                url = url,
+                isPrivate = corsacSession.isPrivate,
+                defaultAllowed = app.preferences.defaultJavascriptEnabled,
+            )
+        }
     }
 
     private fun resolveCallerPackage(): String? {
@@ -474,9 +478,13 @@ class CustomTabActivity : AppCompatActivity() {
                 corsacSession.session.settings.allowJavascript = enabled
                 val targetUrl = corsacSession.state.url.ifBlank { config.url }
                 lifecycleScope.launch {
-                    CorsacApplication.from(this@CustomTabActivity)
-                        .siteJavaScriptStore
-                        .setJavascriptAllowed(targetUrl, enabled, corsacSession.isPrivate)
+                    val app = CorsacApplication.from(this@CustomTabActivity)
+                    app.siteJavaScriptStore.setJavascriptAllowed(
+                        url = targetUrl,
+                        allowed = enabled,
+                        isPrivate = corsacSession.isPrivate,
+                        defaultAllowed = app.preferences.defaultJavascriptEnabled,
+                    )
                 }
                 corsacSession.reload()
             },

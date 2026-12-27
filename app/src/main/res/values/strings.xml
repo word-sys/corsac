@@ -526,4 +526,8 @@
     <string name="backup_import_failed">Could not import backup file</string>
     <string name="backup_action_export">Export</string>
     <string name="backup_action_import">Import</string>
+    <string name="pref_default_javascript_title">Enable JavaScript by default</string>
+    <string name="pref_default_javascript_summary">Turn off to block JavaScript everywhere except sites you allow from the padlock menu</string>
+    <string name="pref_hardened_js_no_jit_title">Hardened JavaScript (Disable JIT &amp; WebAssembly)</string>
+    <string name="pref_hardened_js_no_jit_summary">Disables JS JIT compilers and Wasm to reduce exploit surface (may slow heavy web apps). Restart required.</string>
 </resources>
