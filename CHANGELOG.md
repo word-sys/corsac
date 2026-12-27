@@ -9,6 +9,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
+### Added
+
+#### Differentiation & Daily-Driver Privacy (`V3.1`–`V3.5`)
+- **Lightweight Tab Containers (`GeckoSessionSettings.contextId`):** Added `Personal`, `Work`, `Social`, `Shopping`, `Disposable`, and custom containers with isolated session contexts, disposable auto-clear on close, toolbar/tray indicators, container filter chips, and one-tap Clear container data.
+- **One-Tap Privacy Profiles:** Added `Standard`, `Hardened`, and `Disposable` presets in Privacy settings with live `Custom` drift detection and instant runtime updates.
+- **Share & Copy-Link Tracking Stripping:** Added `UrlTrackingSanitizer` (default on) stripping known tracking parameters (`utm_*`, `fbclid`, `gclid`, `si`, etc.) across share intents, URL bar copy, context menu (`Copy clean link`), and Custom Tabs.
+- **Idle Tab Auto-Sleep & Data Saver:** Added configurable background tab idle sleep (`Off` / `15m` / `1h` / `6h`) with `SLEEP` badge in Tab Tray, plus Data-Saver prefs for downloadable web fonts (`gfx.downloadable_fonts.enabled`) and image loading (`Allow all` / `First-party only` / `Block all`).
+- **Passphrase-Encrypted Local Backup:** Added zero-cloud, API-23-safe `PBKDF2-HMAC-SHA256` + `AES/GCM/NoPadding` `.corsac-backup` export/import via SAF covering bookmarks, custom search engines, containers, site permissions, and curated preferences.
+
+#### Hardened Security & Distribution (`V3.6`–`V3.10`)
+- **Default-JS-Off Mode & Hardened JS:** Added global default JavaScript toggle (`Allow` / `Block — allowlist per site`) backed by bidirectional `SiteJavaScriptStore`, plus opt-in JIT-less / no-Wasm **Hardened JavaScript** (`javascript.options.{ion,baselinejit,blinterp,wasm}: false`).
+- **SOCKS5 / HTTP Proxy Support:** Added `Direct / System`, `Orbot SOCKS5 (127.0.0.1:9050)`, `Custom SOCKS5`, and `Custom HTTP(S)` proxy configuration with validation, bypass list, enforced remote DNS on SOCKS5, and active proxy badge in `SecurityInfoDialog`.
+- **Anti-Phishing UI Guards:** Added API-23-safe `IdnUrlGuard` flagging invalid punycode, invisible/bidi characters, mixed-script, and whole-script Cyrillic/Greek lookalike domains (displaying raw punycode and `0dp` warning banner), plus confirmation dialogs before downloading or opening executable/installer files (`.apk`, `.apks`, `.xapk`, `.dex`, `.sh`, `.jar`).
+- **Private Tab Auto-Close & Keyguard Lock:** Added `Off` / `On screen off` / `5m` / `15m` Private tab auto-close (`ProcessLifecycleOwner` + dynamic `ACTION_SCREEN_OFF` receiver registered only while Private tabs exist) and optional device screen-lock gating (`KeyguardManager.createConfirmDeviceCredentialIntent`) for Private tabs and encrypted backups.
+- **Protection Summary & Obtainium/Fastlane Metadata:** Added read-only `Protection summary` dialog in Privacy settings showing live security posture and zero-GMS/telemetry build stamp, plus `fastlane/metadata/android/en-US/` and [docs/OBTAINIUM.md](docs/OBTAINIUM.md).
+
+### Improved
+
+#### Performance, Lean `omni.ja` & ThinLTO + `-O3` Engine (`V3.11`–`V3.14`)
+- **Lazy Overlay Inflation:** Converted `find_in_page` and `awesome_screen` in `activity_browser.xml` to lazy `<ViewStub>` elements and removed unconditional cold-start `IdleHandler` wiring.
+- **ART Baseline Profile + `androidx.profileinstaller`:** Added `app/src/main/baseline-prof.txt` and `androidx.profileinstaller:1.4.1` so sideloaded GitHub Releases / Obtainium APKs install and consume `assets/dexopt/baseline.prof` on Android 7–15+ (`scripts/audit-apk.sh` enforces `BASELINE_PROFILE=PRESENT`).
+- **Adaptive GPU, Scrolling & Legacy eMMC Tuning (`V3.12.1`):** Extended `EngineTuningProfile` to disable `layout.css.backdrop-filter.enabled` and `layout.css.scroll-driven-animations.enabled` and cap disk cache (`50 MiB`, `smart_size: false`) on legacy/low-RAM devices (`armeabi-v7a` / API `< 28`), plus opt-in `Reduce visual effects` toggle for modern devices (`network.http.http3.enable: true` pinned).
+- **Trimmed `assets/omni.ja` (`Patch 0014`):** Guarded desktop/unused ML, translations (`cld-worker.js{.mem}`), certificate viewer (`pkijs.js`), DevTools compatibility dataset (`css-properties.json` with `try/catch` fallback), and 45 non-English hyphenation dictionaries out of Android `omni.ja`, cutting stored `omni.ja` from `11.39 MiB` (`2,276` entries) to **`8.76 MiB`** (`2,169` entries, **`-2.64 MiB` / `-23.1%`**).
+- **Dual-ABI ThinLTO + `-O3` Engine Rebuild (`V3.14`):** Rebuilt both `armeabi-v7a` and 16 KB ELF-aligned `arm64-v8a` GeckoView AARs with `--enable-optimize="-O3"`, `RUSTC_OPT_LEVEL=3`, and `--enable-lto=thin` (`-Wl,--thinlto-jobs=4`; automatic `rust.mk` `-Clto` for Rust 1.96.1 while Clang 21.1.8 runs ThinLTO on C++).
+
 ## [0.2.1] - 2026-12-25
 
 ### Changed

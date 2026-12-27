@@ -23,7 +23,7 @@
 
 Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0esr_RELEASE`, supported upstream through September 2027) with a compact, classic Android XML Views shell built specifically to stay fast and lean on memory-constrained hardware such as the Samsung Galaxy Note 4 (`SM-N910C`, 3 GB RAM, Android 6.0.1).
 
-- **Custom API 23 Engine:** Upstream `esr153` is kept out of Git (`upstream/gecko/`, gitignored) and patched via an ordered 13-patch `MPL-2.0` stack ([patches/series](patches/series)) covering API 24–26+ Java/NDK/Rust guards, WebRender/GPU compatibility on Android 6.0.1, and runtime memory defaults.
+- **Custom API 23 Engine:** Upstream `esr153` is kept out of Git (`upstream/gecko/`, gitignored) and patched via an ordered 14-patch `MPL-2.0` stack ([patches/series](patches/series)) covering API 24–26+ Java/NDK/Rust guards, WebRender/GPU compatibility on Android 6.0.1, runtime memory defaults, and trimmed `omni.ja` assets (`-2.64 MiB` / `-23.1%`).
 - **Zero-Bloat Shell:** Standalone Android XML Views (`ViewBinding`, `RecyclerView`, `Room`, `PreferenceFragmentCompat`) with strict **`0dp` ultra-sharp styling** (`0dp` corners/elevation, `1dp` dividers, `miter`/`square` icons, selectable **Ultra-Sharp Light**, **Ultra-Sharp Dark**, **AMOLED Pure Black**, **Classic Gray**, and **Follow system** themes, and crisp `110–180 ms` motion tokens).
 - **Zero Telemetry & Zero GMS:** No Jetpack Compose, no `android-components`, no Fenix code, no Glean/Nimbus/Pocket/FxA/WebAuthn-FIDO2, no Google Play Services, and no Firebase.
 - **Dual-ABI Per-ABI Builds:** Separate lean APKs for both **32-bit `armeabi-v7a`** (legacy/3 GB RAM devices) and **64-bit `arm64-v8a`** (16 KB ELF page-aligned for Android 15+ and modern devices).
@@ -43,13 +43,14 @@ Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0es
 - Per-extension **Allow in private browsing** opt-in isolation, instant enable/disable without restart, local `.xpi` SAF sideloading, and clean uninstall.
 - Verified end-to-end on Galaxy Note 4 with **uBlock Origin** (`1.78.0` / `1.78.2`), **Dark Reader** (`4.9.138`), and **Decentraleyes** (`3.0.3`).
 
-### Memory-Aware Tabs & Private Browsing
+### Memory-Aware Tabs, Containers & Private Browsing
+- **Tab Containers & Auto-Sleep:** Lightweight containers (`Personal`, `Work`, `Social`, `Shopping`, `Disposable`, and custom containers) backed by `GeckoSessionSettings.contextId` isolation, plus configurable idle tab auto-sleep (`Off` / `15m` / `1h` / `6h`) and Data-Saver web-font/image controls.
 - `TabStore` and `SessionPool` with a dynamic warm-session cap (`3` → `2` warm sessions on 3 GB devices when extensions are active), `onTrimMemory` suspension/restore, and persistent session restore (`tabs.json`).
 - Full-screen grid `TabTrayFragment` with tab thumbnails, Normal/Private switch, and Undo Close.
 - Isolated Private Browsing context with a persistent close-all notification and zero disk persistence of tabs, history, or site permission overrides.
 
 ### Privacy, Site Permissions & Reader Mode
-- **Privacy & Network Hardening:** Tracking Protection (`Off` / `Standard` / `Strict` aligned with Firefox Android ETP flags), Cookie Policy, Query Parameter Stripping, Bounce Tracking Protection, Fingerprinting Protection + opt-in `resistFingerprinting`, DNS-over-HTTPS (DoH/TRR with Quad9, Cloudflare, AdGuard, custom HTTPS URL, and excluded domains), HTTPS-Only Mode (`Off` / `Private Only` / `Always` with per-site session bypass & revoke), Safe Browsing opt-in (off by default), Private `FLAG_SECURE`, WebRTC IP policy, cross-origin Referer trimming, Global Privacy Control (`GPC`), Do Not Track (`DNT`), Clear Browsing Data, and Clear Data on Quit.
+- **Privacy & Network Hardening:** One-tap Privacy Profiles (`Standard` / `Hardened` / `Disposable`), Tracking Protection (`Off` / `Standard` / `Strict`), Cookie Policy, Query Parameter Stripping + Share/Copy clean links, Bounce Tracking Protection, Fingerprinting Protection + opt-in `resistFingerprinting`, DNS-over-HTTPS (Quad9, Cloudflare, AdGuard, custom URL), **SOCKS5 / HTTP Proxy** (Orbot `127.0.0.1:9050` preset + remote DNS), **Default-JS-Off** allowlist mode + opt-in **Hardened JS** (no JIT/Wasm), **IDN homograph warnings** & executable download confirmation, Private auto-close timeout (`Screen off` / `5m` / `15m`) & optional device screen-lock gating, **Protection summary** screen, passphrase-encrypted local backup (`.corsac-backup`), HTTPS-Only Mode, Safe Browsing opt-in (off by default), Private `FLAG_SECURE`, WebRTC IP policy, cross-origin Referer trimming, GPC, DNT, Clear Browsing Data, and Clear Data on Quit.
 - **Default Site Permissions & Per-Site JavaScript:** Global policies (Notifications default to **Block**) backed by Room `site_permissions`, `"Remember this choice"` prompts (skipped in Private Browsing), per-origin JavaScript toggle, and padlock overrides.
 - **Modern Android Compatibility:** Fullscreen HTML5 video display cutout handling (`shortEdges` on API 28+), API 33+ once-only `POST_NOTIFICATIONS` gating, explicit `android:exported` declarations, and `FLAG_IMMUTABLE` `PendingIntent`s.
 - **Offline Data & Downloads:** Hierarchical Bookmarks with Netscape HTML export/import via SAF, History, Downloads with `FileProvider` open and `<input type="file">` picker, and `about:config` (with warning dialog).
@@ -61,7 +62,7 @@ Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0es
 | Key | Value |
 | :--- | :--- |
 | Application ID | `io.github.word_sys.corsac` |
-| Current Release | `0.2.1-esr153` (`versionCode = 4`) |
+| Current Release | `0.3.0-esr153` (`versionCode = 5`) |
 | License | `MPL-2.0` ([LICENSE](LICENSE)) |
 | Engine Base | Firefox ESR 153 (`FIREFOX_153_9_0esr_RELEASE`, commit `ddb95fa1bb32`) |
 | Android SDK | `minSdk 23` / `targetSdk 34` / `compileSdk 35` |
@@ -104,20 +105,20 @@ Verify checksums before installing:
 ```bash
 sha256sum -c SHA256SUMS
 # Optional signature check:
-apksigner verify --verbose --print-certs corsac-0.2.1-esr153-arm64-v8a-release.apk
+apksigner verify --verbose --print-certs corsac-0.3.0-esr153-arm64-v8a-release.apk
 ```
 
 Install over ADB:
 
 ```bash
 # Modern 64-bit device (fresh install)
-adb install corsac-0.2.1-esr153-arm64-v8a-release.apk
+adb install corsac-0.3.0-esr153-arm64-v8a-release.apk
 
 # Legacy 32-bit device (fresh install)
-adb install corsac-0.2.1-esr153-armeabi-v7a-release.apk
+adb install corsac-0.3.0-esr153-armeabi-v7a-release.apk
 
 # In-place upgrade of an existing release install (same signing key)
-adb install -r corsac-0.2.1-esr153-arm64-v8a-release.apk
+adb install -r corsac-0.3.0-esr153-arm64-v8a-release.apk
 ```
 
 > **Note:** Switching from a debug build to a signed release build requires `adb uninstall io.github.word_sys.corsac` first because the signing keys differ.

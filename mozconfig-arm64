@@ -21,17 +21,19 @@ export MOZ_APP_DISPLAYNAME=Corsac
 
 ac_add_options --enable-release
 ac_add_options --disable-debug
-ac_add_options --enable-optimize="-O2"
+ac_add_options --enable-optimize="-O3"
 ac_add_options --enable-linker=lld
 ac_add_options --enable-strip
 ac_add_options --disable-debug-symbols
 ac_add_options --with-android-min-sdk=23
 ac_add_options --with-android-version=23
+# Clang 21 ThinLTO for C++ + automatic rust.mk -Clto for Rust 1.96 (LLVM 22).
+ac_add_options --enable-lto=thin
 # Android 15+ requires 16 KB ELF PT_LOAD page alignment for arm64-v8a shared libraries.
-export LDFLAGS="-Wl,-z,max-page-size=16384"
+export LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,--thinlto-jobs=4"
 
-export RUSTC_OPT_LEVEL=2
-export MOZ_RUST_DEFAULT_FLAGS="-C opt-level=2"
+export RUSTC_OPT_LEVEL=3
+export MOZ_RUST_DEFAULT_FLAGS="-C opt-level=3"
 export CARGO_BUILD_JOBS=4
 jobs="$(nproc)"
 if [ "$jobs" -gt 6 ]; then

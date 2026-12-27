@@ -358,3 +358,42 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - 45 non-English `hyphenation/*.dic` files (only `hyphenation/hyph_en_US.dic` kept)
 - **Preserved & Verified Present:** `hyphenation/hyph_en_US.dic`, `chrome/pdfjs/content/build/pdf.mjs`, `chrome/pdfjs/content/build/pdf.worker.mjs`, `modules/AddonManager.sys.mjs`, `compatibility.js`, and `config.xhtml`.
 - **Engine Audits (`armeabi-v7a`):** `audit-aar: PASS`, `audit-symbols: PASS`, `audit-dex-api23: PASS` (`0` unguarded). Note: `arm64-v8a` rebuild and on-device smoke tests (PDF.js, Reader Mode, `about:config`, `uBlock Origin`, `Dark Reader`, WebGL2) are scheduled with `V3.14` (no ADB device connected).
+
+## v0.3.0 (`V3.14`) — Dual-ABI ThinLTO + `-O3` Engine & Release Verification
+
+- **Date (UTC):** `2026-12-27`
+- **Version:** `0.3.0-esr153` (`versionCode = 5`)
+- **Compiler & LTO Configuration:**
+  - `--enable-optimize="-O3"`, `RUSTC_OPT_LEVEL=3`, `MOZ_RUST_DEFAULT_FLAGS="-C opt-level=3"`
+  - `--enable-lto=thin` with `-Wl,--thinlto-jobs=4` (Mozilla Clang `21.1.8` ThinLTO for C++ + automatic `config/makefiles/rust.mk` `-Clto` for Rust `1.96.1` / LLVM `22.1.2`; avoids LLVM 22→21 bitcode mismatch of `--enable-lto=cross`).
+  - `armeabi-v7a`: verified `HAVE_ARM_NEON=1`, `BUILD_ARM_NEON=1`, `MOZ_LTO=1`, `MOZ_OPTIMIZE_FLAGS=['-O3']`.
+  - `arm64-v8a`: verified `-Wl,-z,max-page-size=16384` + `ELF64_16KB_ALIGNMENT=PASS`, `MOZ_LTO=1`, `MOZ_OPTIMIZE_FLAGS=['-O3']`.
+- **Engine AARs & Audits:**
+  - `geckoview-corsac-armv7.aar`: `78,872,442 B` (SHA-256 `a9a82ae38abd0e49aa0af44171ad0f88cee336160254bf5c0481b21d847a2bd7`), `libxul.so` `120,428,468 B` (`114.85 MiB` uncomp / `61,182,998 B` comp), `audit-aar`/`audit-symbols`/`audit-dex-api23`: `PASS`.
+  - `geckoview-corsac-arm64.aar`: `82,446,781 B` (SHA-256 `8592ce2b80233391ca883276aeb1f0f526a8b21ecd671e24683de2888266e566`), `libxul.so` `160,631,288 B` (`153.19 MiB` uncomp / `65,143,567 B` comp), `audit-aar`/`audit-symbols`/`audit-dex-api23`: `PASS` (`ELF64_16KB_ALIGNMENT=PASS`).
+
+### Unsigned Release APK Comparison (`v0.2.1` vs. `v0.3.0`)
+
+| Section | `v0.2.1` `armeabi-v7a` | `v0.3.0` `armeabi-v7a` | Delta | `v0.2.1` `arm64-v8a` | `v0.3.0` `arm64-v8a` | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `lib/` (compressed) | `65,347,684 B` | `68,564,048 B` | `+3.07 MiB` (`-O3`+ThinLTO) | `68,867,976 B` | `72,138,462 B` | `+3.12 MiB` (`-O3`+ThinLTO) |
+| `assets/` (`omni.ja` trimmed) | `11,981,684 B` | **`9,219,525 B`** | **`-2.63 MiB` (`-23.1%`)** | `11,981,659 B` | **`9,219,492 B`** | **`-2.63 MiB` (`-23.1%`)** |
+| `classes*.dex` (compressed) | `1,902,897 B` | `1,939,816 B` | `+36.1 KiB` (all `v0.3.0` features) | `1,903,017 B` | `1,939,839 B` | `+36.0 KiB` |
+| `res/` (compressed) | `338,379 B` | `340,189 B` | `+1.8 KiB` | `338,379 B` | `340,189 B` | `+1.8 KiB` |
+| **`TOTAL APK`** | **`80,131,821 B` (`76.42 MiB`)** | **`80,636,998 B` (`76.90 MiB`)** | **`+0.48 MiB` (`+0.6%`)** | **`83,652,167 B` (`79.78 MiB`)** | **`84,211,360 B` (`80.31 MiB`)** | **`+0.53 MiB` (`+0.7%`)** |
+
+*Net result:* `Patch 0014` (`-2.63 MiB` in `assets/omni.ja`) almost completely offset the `-O3` + ThinLTO native code growth (`+3.1 MiB`), adding **Tab Containers, Privacy Profiles, Backup, JS-Off/Hardened JS, SOCKS5/Orbot Proxy, Anti-Phishing Guards, Private Timeout/Lock, Protection Summary, `profileinstaller`, and `-O3` + ThinLTO** for only **`+0.48 MiB` (`armeabi-v7a`) / `+0.53 MiB` (`arm64-v8a`)**.
+
+### Automated Verification
+
+- `check-repo-hygiene: OK`, `check-license-headers: OK (196 files checked)`, `audit-xml-api23: OK`
+- `:app:testDebugUnitTest`: **`257/257` passed** (`0` failures, `0` errors, `0` skipped, `49` suites)
+- `:app:lintRelease`: **`0` errors**, `116` warnings
+- `audit-apk` (both ABIs): `PASS`, `DEX_COUNT=1` (`4,011` class descriptors), `BASELINE_PROFILE=PRESENT (3418 B)`, `ELF64_16KB_ALIGNMENT=PASS` (`arm64-v8a`)
+- `generate-mpl-source-manifest`: `OK` (`14 patches`), `dist/SHA256SUMS`: verified `OK`
+
+### Pending Hardware QA (No ADB Device Connected)
+
+Connect Note 4 (`armeabi-v7a`) and S10+ (`arm64-v8a`), install the signed `v0.3.0` APKs, and verify:
+- Cold start delta (`./scripts/bench-cold-start.sh`) and PSS RAM delta (`./scripts/bench-memory.sh`)
+- PDF.js, Reader Mode, `about:config`, WebGL2, `uBlock Origin`, `Dark Reader`, Tab Containers isolation, Orbot/SOCKS5 proxy, and IDN homograph warning.
