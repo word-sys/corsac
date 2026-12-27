@@ -23,7 +23,7 @@
 
 Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0esr_RELEASE`, supported upstream through September 2027) with a compact, classic Android XML Views shell built specifically to stay fast and lean on memory-constrained hardware such as the Samsung Galaxy Note 4 (`SM-N910C`, 3 GB RAM, Android 6.0.1).
 
-- **Custom API 23 Engine:** Upstream `esr153` is kept out of Git (`upstream/gecko/`, gitignored) and patched via an ordered 14-patch `MPL-2.0` stack ([patches/series](patches/series)) covering API 24–26+ Java/NDK/Rust guards, WebRender/GPU compatibility on Android 6.0.1, runtime memory defaults, and trimmed `omni.ja` assets (`-2.64 MiB` / `-23.1%`).
+- **Custom API 23 Engine:** Upstream `esr153` is kept out of Git (`upstream/gecko/`, gitignored) and patched via an ordered 15-patch `MPL-2.0` stack ([patches/series](patches/series)) covering API 24–26+ Java/NDK/Rust guards, WebRender/GPU compatibility on Android 6.0.1, runtime memory defaults, and trimmed `omni.ja` assets (`-2.64 MiB` / `-23.1%`).
 - **Zero-Bloat Shell:** Standalone Android XML Views (`ViewBinding`, `RecyclerView`, `Room`, `PreferenceFragmentCompat`) with strict **`0dp` ultra-sharp styling** (`0dp` corners/elevation, `1dp` dividers, `miter`/`square` icons, selectable **Ultra-Sharp Light**, **Ultra-Sharp Dark**, **AMOLED Pure Black**, **Classic Gray**, and **Follow system** themes, and crisp `110–180 ms` motion tokens).
 - **Zero Telemetry & Zero GMS:** No Jetpack Compose, no `android-components`, no Fenix code, no Glean/Nimbus/Pocket/FxA/WebAuthn-FIDO2, no Google Play Services, and no Firebase.
 - **Dual-ABI Per-ABI Builds:** Separate lean APKs for both **32-bit `armeabi-v7a`** (legacy/3 GB RAM devices) and **64-bit `arm64-v8a`** (16 KB ELF page-aligned for Android 15+ and modern devices).
@@ -123,10 +123,6 @@ adb install -r corsac-0.3.0-esr153-arm64-v8a-release.apk
 
 > **Note:** Switching from a debug build to a signed release build requires `adb uninstall io.github.word_sys.corsac` first because the signing keys differ.
 
-### Automatic Updates (Obtainium)
-
-Use **Obtainium** to track and install signed per-ABI updates directly from GitHub Releases without Google Play. See [docs/OBTAINIUM.md](docs/OBTAINIUM.md) for APK regex filters (`arm64-v8a` / `armeabi-v7a`) and ready-to-import JSON snippets.
-
 ## Architecture & Repository Layout
 
 - **Engine:** Upstream Mozilla `esr153` is fetched locally into `upstream/gecko/` (gitignored), patched via numbered Git patches under `patches/` ordered by `patches/series`, and exported as `app/libs/geckoview-corsac-armv7.aar`.
@@ -167,7 +163,6 @@ See [docs/BUILDING.md](docs/BUILDING.md) for prerequisites, environment variable
 ## Documentation
 
 - [docs/BUILDING.md](docs/BUILDING.md) — Reproducible Linux build guide from scratch
-- [docs/OBTAINIUM.md](docs/OBTAINIUM.md) — Obtainium auto-update setup and IzzyOnDroid fastlane metadata
 - [docs/REBASING_ESR153.md](docs/REBASING_ESR153.md) — Biweekly `esr153` security point-release rebase runbook
 - [docs/PATCH_SERIES.md](docs/PATCH_SERIES.md) — Ordered API 23 GeckoView patch series reference
 - [docs/PRIVACY_AUDIT.md](docs/PRIVACY_AUDIT.md) — Safe Browsing, zero-Google, and Note 4 network verification audit

@@ -170,11 +170,19 @@ Corsac never vendors Mozilla Gecko source code. All Android API 23 (`armeabi-v7a
 - **Details:** Sets `browser.translations.enable: false` and `browser.ml.enable: false`; guards non-`en-US` `hyphenation/*.dic`, `cld-worker.js{.mem}`, heavy translations/ML/certviewer bundles, and `css-properties.json` (`try/catch` fallback in `compatibility.js`) behind `CONFIG["MOZ_BUILD_APP"] != "mobile/android"` / `#ifndef ANDROID`. Preserves `hyph_en_US.dic`, PDF.js, Reader Mode, `about:config`, remote debugging protocol, WebGL2, and WebExtensions.
 - **Rebase Notes:** Guard `toolkit/components/certviewer/jar.mn` entries (never remove `JAR_MANIFESTS` from `certviewer/moz.build`, or Gecko's emitter aborts).
 
+### `0015-guard-editorinfo-contentmimetypes-api25.patch`
+- **Bugzilla:** N/A (API 23–24 `contenteditable` IME crash fix)
+- **Purpose:** Prevent `java.lang.NoSuchFieldError: EditorInfo.contentMimeTypes` when focusing rich-text `contenteditable` prompt inputs (e.g., Gemini, ChatGPT, Notion, Gmail) on Android 6.0.1 / 7.0 (API 23–24).
+- **Files Touched:**
+  - `mobile/android/geckoview/src/main/java/org/mozilla/geckoview/GeckoEditable.java`
+- **API 23 Fallback:** Guards `outAttrs.contentMimeTypes` behind `Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1`.
+- **Rebase Notes:** Verified by `scripts/audit-dex-api23.sh` (instruction-offset guard check).
+
 ## Point-Release Rebase Procedure
 
 1. Update `ESR_TAG` and `ESR_COMMIT` in `upstream.env`.
 2. Fetch the new commit via `./scripts/fetch-esr153.sh`.
-3. Run `./scripts/apply-patches.sh` and resolve any rejects patch-by-patch in order `0001` → `0014`.
+3. Run `./scripts/apply-patches.sh` and resolve any rejects patch-by-patch in order `0001` → `0015`.
 4. Update `.cargo-checksum.json` if Patch `0011` touches a bumped vendored crate.
 5. Export clean patches with `./scripts/export-patches.sh` and verify replay with `./scripts/apply-patches.sh --check`.
 6. Rebuild with `./scripts/build-geckoview.sh` and re-run all three audits:

@@ -334,15 +334,14 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 - **Device-Adaptive GeckoView Tuning:** Added `EngineTuningProfile` selecting `MODERN_HIGH_RAM_TUNING` (`dom.ipc.processCount = 2`, `32/64/16 MiB` caches, WebRender optimized shaders + `max-partial-present-rects = 1`) on `arm64-v8a` API 28+ devices with `> 3.2 GiB` non-low-RAM memory, while preserving `LEGACY_LOW_RAM_TUNING` (Step 162 + Patch 0013 defaults) on `armeabi-v7a`, API < 28, and low-RAM devices.
 - **Lossless WebP & R8 Cleanup:** Converted all `10/10` `mipmap-*/ic_launcher*.png` icons to lossless WebP (`97,240 B → 51,616 B`, `-46.9%`), enabled `android.r8.optimizedResourceShrinking=true`, disabled `vcsInfo` and `dependenciesInfo`, stripped `Log.v`/`d`/`i` in release builds, and excluded `META-INF/*.version`, `kotlin/**`, `kotlin-tooling-metadata.json`, and `app-metadata.properties`.
 
-## v0.3.0 (`V3.11`) — Lazy Layout Inflation (`ViewStub`) for Browser Overlays
+## v0.3.0 — Lazy Layout Inflation (`ViewStub`) for Browser Overlays
 
 - **Date (UTC):** `2026-12-27`
 - **Changes Applied:**
   - `activity_browser.xml`: converted eager `<include>` tags for `find_in_page` and `awesome_screen` into `<ViewStub>` elements (`find_in_page_stub` / `awesome_screen_stub`) preserving `android:inflatedId="@+id/find_in_page"` and `android:inflatedId="@+id/awesome_screen"`.
   - `BrowserActivity.kt`: made `findInPageController` and `awesomeScreenController` nullable and lazily inflated via `ensureFindInPageController()` / `ensureAwesomeScreenController()` on first user invocation. Removed the post-`onCreate()` `IdleHandler` that previously inflated and wired AwesomeScreen unconditionally on cold start. All lifecycle, navigation, shortcut, and toolbar lock paths are null-safe when stubs are not yet inflated.
-- **Cold-Start Hardware Delta (`bench-cold-start.sh`):** Pending `V3.14` hardware benchmark pass (no ADB device attached at `V3.11` verification time).
 
-## v0.3.0 (`V3.13`) — Trimmed `assets/omni.ja` Bloat (`Patch 0014`)
+## v0.3.0 — Trimmed `assets/omni.ja` Bloat (`Patch 0014`)
 
 - **Date (UTC):** `2026-12-27`
 - **Patch:** `patches/0014-trim-unused-omni-ja-assets.patch` (repackaged incrementally via `./mach build faster` + `./scripts/build-geckoview.sh --abi=armeabi-v7a --no-build`)
@@ -357,9 +356,9 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - `chrome/toolkit/content/global/certviewer/` (`vendor/pkijs.js` and desktop `about:certificate` UI; guarded in `certviewer/jar.mn`)
   - 45 non-English `hyphenation/*.dic` files (only `hyphenation/hyph_en_US.dic` kept)
 - **Preserved & Verified Present:** `hyphenation/hyph_en_US.dic`, `chrome/pdfjs/content/build/pdf.mjs`, `chrome/pdfjs/content/build/pdf.worker.mjs`, `modules/AddonManager.sys.mjs`, `compatibility.js`, and `config.xhtml`.
-- **Engine Audits (`armeabi-v7a`):** `audit-aar: PASS`, `audit-symbols: PASS`, `audit-dex-api23: PASS` (`0` unguarded). Note: `arm64-v8a` rebuild and on-device smoke tests (PDF.js, Reader Mode, `about:config`, `uBlock Origin`, `Dark Reader`, WebGL2) are scheduled with `V3.14` (no ADB device connected).
+- **Engine Audits (`armeabi-v7a`):** `audit-aar: PASS`, `audit-symbols: PASS`, `audit-dex-api23: PASS` (`0` unguarded).
 
-## v0.3.0 (`V3.14`) — Dual-ABI ThinLTO + `-O3` Engine & Release Verification
+## v0.3.0 — Dual-ABI ThinLTO + `-O3` Engine & Release Verification
 
 - **Date (UTC):** `2026-12-27`
 - **Version:** `0.3.0-esr153` (`versionCode = 5`)

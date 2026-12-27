@@ -15,3 +15,4 @@
 0012-corsac-unofficial-branding-and-geckoview-prefs.patch
 0013-note4-gpu-webrender-compatibility.patch
 0014-trim-unused-omni-ja-assets.patch
+0015-guard-editorinfo-contentmimetypes-api25.patch

@@ -151,19 +151,20 @@ def extract_code_cp_refs(code_bytes: bytes):
     refs = set()
     pc = 0
     while pc < code_len:
+        inst_pc = pc
         op = bc[pc]
         pc += 1
         if op == 0x12:
-            refs.add((op, bc[pc]))
+            refs.add((inst_pc, op, bc[pc]))
             pc += 1
         elif op in (0x13, 0x14, 0xB2, 0xB3, 0xB4, 0xB5, 0xB6, 0xB7, 0xB8, 0xBB, 0xBD, 0xC0, 0xC1):
-            refs.add((op, struct.unpack_from(">H", bc, pc)[0]))
+            refs.add((inst_pc, op, struct.unpack_from(">H", bc, pc)[0]))
             pc += 2
         elif op in (0xB9, 0xBA):
-            refs.add((op, struct.unpack_from(">H", bc, pc)[0]))
+            refs.add((inst_pc, op, struct.unpack_from(">H", bc, pc)[0]))
             pc += 4
         elif op == 0xC5:
-            refs.add((op, struct.unpack_from(">H", bc, pc)[0]))
+            refs.add((inst_pc, op, struct.unpack_from(">H", bc, pc)[0]))
             pc += 3
         elif op in (0x10, 0x15, 0x16, 0x17, 0x18, 0x19, 0x36, 0x37, 0x38, 0x39, 0x3A, 0xA9, 0xBC):
             pc += 1
@@ -269,7 +270,8 @@ with jar_ctx as jar_zf:
             code_data = next((d for an, d in mattrs if an == "Code"), None)
             refs = extract_code_cp_refs(code_data) if code_data else set()
             reads_sdk_int = False
-            for op, idx in refs:
+            sdk_int_pcs = []
+            for inst_pc, op, idx in refs:
                 entry = cp[idx] if idx < len(cp) else None
                 if op == 0xB2 and entry and entry[0] == 9:
                     rc_entry = cp[entry[1][0]]
@@ -278,23 +280,25 @@ with jar_ctx as jar_zf:
                     rn = cp[nt_entry[1][0]][1]
                     if rc == "android/os/Build$VERSION" and rn == "SDK_INT":
                         reads_sdk_int = True
-                        break
+                        sdk_int_pcs.append(inst_pc)
             if reads_sdk_int and mdesc.endswith((")Z", ")I")):
                 sdk_int_helpers.add((c, mname, mdesc))
-            method_refs.append((mname, mdesc, mattrs, refs, reads_sdk_int))
+            method_refs.append((mname, mdesc, mattrs, refs, reads_sdk_int, sdk_int_pcs))
         parsed_classes.append((parsed, method_refs))
 
 # Propagate guardedness for methods calling SDK_INT helper methods and track inner class instantiations.
 instantiation_sites = {}
 class_guarded = {}
 method_guarded = {}
+method_earliest_guard_pc = {}
 
 for (c, _, _, _, _, cattrs, cp), method_refs in parsed_classes:
     cls_g = has_api_guard_annotation(cattrs, cp)
     class_guarded[c] = cls_g
-    for mname, mdesc, mattrs, refs, reads_sdk_int in method_refs:
+    for mname, mdesc, mattrs, refs, reads_sdk_int, sdk_int_pcs in method_refs:
+        guard_pcs = list(sdk_int_pcs)
         calls_helper = False
-        for op, idx in refs:
+        for inst_pc, op, idx in refs:
             if op in (0xB6, 0xB7, 0xB8, 0xB9):
                 entry = cp[idx] if idx < len(cp) else None
                 if entry and entry[0] in (10, 11):
@@ -303,20 +307,25 @@ for (c, _, _, _, _, cattrs, cp), method_refs in parsed_classes:
                     rd = cp[cp[entry[1][1]][1][1]][1]
                     if (rc, rn, rd) in sdk_int_helpers:
                         calls_helper = True
-                        break
-        mg = cls_g or has_api_guard_annotation(mattrs, cp) or reads_sdk_int or calls_helper
+                        guard_pcs.append(inst_pc)
+        ann_guarded = cls_g or has_api_guard_annotation(mattrs, cp)
+        mg = ann_guarded or reads_sdk_int or calls_helper
         method_guarded[(c, mname, mdesc)] = mg
+        method_earliest_guard_pc[(c, mname, mdesc)] = (
+            -1 if ann_guarded else (min(guard_pcs) if guard_pcs else None)
+        )
 
 for (c, _, _, _, _, _, cp), method_refs in parsed_classes:
-    for mname, mdesc, _, refs, _ in method_refs:
-        mg = method_guarded[(c, mname, mdesc)]
-        for op, idx in refs:
+    for mname, mdesc, _, refs, _, _ in method_refs:
+        earliest_pc = method_earliest_guard_pc[(c, mname, mdesc)]
+        for inst_pc, op, idx in refs:
             if op == 0xBB:
                 entry = cp[idx] if idx < len(cp) else None
                 if entry and entry[0] == 7:
                     target_cls = cp[entry[1]][1]
                     if "$" in target_cls:
-                        instantiation_sites.setdefault(target_cls, []).append(mg)
+                        site_guarded = earliest_pc is not None and (earliest_pc < 0 or inst_pc > earliest_pc)
+                        instantiation_sites.setdefault(target_cls, []).append(site_guarded)
 
 effective_class_guarded = {}
 for c, cls_g in class_guarded.items():
@@ -338,12 +347,13 @@ for (c, sup, ifs, _, _, _, cp), method_refs in parsed_classes:
             hit = (c, "<class>", f"extends/implements {base}")
             (guarded_hits if cls_g else unguarded_hits).add(hit)
 
-    for mname, mdesc, _, refs, _ in method_refs:
-        mg = cls_g or method_guarded[(c, mname, mdesc)]
-        for op, idx in refs:
+    for mname, mdesc, _, refs, _, _ in method_refs:
+        earliest_pc = -1 if cls_g else method_earliest_guard_pc[(c, mname, mdesc)]
+        for inst_pc, op, idx in refs:
             entry = cp[idx] if idx < len(cp) else None
             if not entry:
                 continue
+            ref_guarded = earliest_pc is not None and (earliest_pc < 0 or inst_pc > earliest_pc)
             tag = entry[0]
             if tag == 7:
                 rc = cp[entry[1]][1]
@@ -351,7 +361,7 @@ for (c, sup, ifs, _, _, _, cp), method_refs in parsed_classes:
                     continue
                 if rc not in api_classes:
                     hit = (c, f"{mname}{mdesc}", f"class {rc}")
-                    (guarded_hits if mg else unguarded_hits).add(hit)
+                    (guarded_hits if ref_guarded else unguarded_hits).add(hit)
             elif tag in (9, 10, 11):
                 rc = cp[cp[entry[1][0]][1]][1]
                 if rc.startswith("[") or not is_platform_class(rc):
@@ -363,15 +373,15 @@ for (c, sup, ifs, _, _, _, cp), method_refs in parsed_classes:
                     continue
                 if rc not in api_classes:
                     hit = (c, f"{mname}{mdesc}", f"{rc}.{rn}:{rd}")
-                    (guarded_hits if mg else unguarded_hits).add(hit)
+                    (guarded_hits if ref_guarded else unguarded_hits).add(hit)
                 elif tag == 9:
                     if not has_member(rc, (rn, rd), api_fields):
                         hit = (c, f"{mname}{mdesc}", f"field {rc}.{rn}:{rd}")
-                        (guarded_hits if mg else unguarded_hits).add(hit)
+                        (guarded_hits if ref_guarded else unguarded_hits).add(hit)
                 else:
                     if not has_member(rc, (rn, rd), api_methods):
                         hit = (c, f"{mname}{mdesc}", f"method {rc}.{rn}{rd}")
-                        (guarded_hits if mg else unguarded_hits).add(hit)
+                        (guarded_hits if ref_guarded else unguarded_hits).add(hit)
 
 for item in sorted(unguarded_hits):
     print(f"UNGUARDED: {item[0]} {item[1]} -> {item[2]}")
