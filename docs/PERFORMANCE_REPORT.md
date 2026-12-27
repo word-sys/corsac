@@ -333,3 +333,11 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 - **Zero-IO Runtime Config & Prewarming:** Reused `attachedPreferences` in `GeckoRuntimeManager.getOrCreate()`, moved `appContext.filesDir` resolution into `CorsacRuntimeIO`, cached generated YAML/file in memory, and scheduled `prewarmRuntimeConfigOnIo` during deferred idle startup.
 - **Device-Adaptive GeckoView Tuning:** Added `EngineTuningProfile` selecting `MODERN_HIGH_RAM_TUNING` (`dom.ipc.processCount = 2`, `32/64/16 MiB` caches, WebRender optimized shaders + `max-partial-present-rects = 1`) on `arm64-v8a` API 28+ devices with `> 3.2 GiB` non-low-RAM memory, while preserving `LEGACY_LOW_RAM_TUNING` (Step 162 + Patch 0013 defaults) on `armeabi-v7a`, API < 28, and low-RAM devices.
 - **Lossless WebP & R8 Cleanup:** Converted all `10/10` `mipmap-*/ic_launcher*.png` icons to lossless WebP (`97,240 B → 51,616 B`, `-46.9%`), enabled `android.r8.optimizedResourceShrinking=true`, disabled `vcsInfo` and `dependenciesInfo`, stripped `Log.v`/`d`/`i` in release builds, and excluded `META-INF/*.version`, `kotlin/**`, `kotlin-tooling-metadata.json`, and `app-metadata.properties`.
+
+## v0.3.0 (`V3.11`) — Lazy Layout Inflation (`ViewStub`) for Browser Overlays
+
+- **Date (UTC):** `2026-12-27`
+- **Changes Applied:**
+  - `activity_browser.xml`: converted eager `<include>` tags for `find_in_page` and `awesome_screen` into `<ViewStub>` elements (`find_in_page_stub` / `awesome_screen_stub`) preserving `android:inflatedId="@+id/find_in_page"` and `android:inflatedId="@+id/awesome_screen"`.
+  - `BrowserActivity.kt`: made `findInPageController` and `awesomeScreenController` nullable and lazily inflated via `ensureFindInPageController()` / `ensureAwesomeScreenController()` on first user invocation. Removed the post-`onCreate()` `IdleHandler` that previously inflated and wired AwesomeScreen unconditionally on cold start. All lifecycle, navigation, shortcut, and toolbar lock paths are null-safe when stubs are not yet inflated.
+- **Cold-Start Hardware Delta (`bench-cold-start.sh`):** Pending `V3.14` hardware benchmark pass (no ADB device attached at `V3.11` verification time).
