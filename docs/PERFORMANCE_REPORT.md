@@ -413,3 +413,22 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - **IDN Homograph Guard verified live on device:** toolbar rendered raw ASCII punycode `www.xn--80ak6aa92e.com` with accessibility label `Lookalike domain warning` (`cd_security_idn_warning`).
   - **Logcat Audit:** `0` fatal exceptions, `0` `SIGSEGV`/`SIGILL`/`SIGABRT`, `0` `NoSuchMethodError`/`NoClassDefFoundError`/`UnsatisfiedLinkError`, `0` `omni.ja`/missing-asset errors (`cld-worker`, `css-properties`, `pkijs`, `ort.webgpu`, `transformers.js`), and `0` `lmkd`/OOM kills. *(Only 2 benign upstream background-tab switch messages appeared in `GeckoConsole`.)*
 - **Pending Optional QA:** S10+ (`arm64-v8a`) live check (plug in S10+ whenever ready to test `corsac-0.3.0-esr153-arm64-v8a-release.apk`).
+
+## v0.3.1 — Engine Fluidity, JS Bytecode Cache & Image Decode Tuning
+
+- **Date (UTC):** `2026-12-27`
+- **Source Audited:** `upstream/gecko` (`modules/libpref/init/StaticPrefList.yaml`, `dom/script/ScriptLoader.cpp`, `gfx/webrender_bindings/RenderThread.cpp`, `mobile/android/app/geckoview-prefs.js`)
+- **Scope:** Runtime YAML configuration in `GeckoRuntimeManager.EngineTuningProfile` (zero engine recompile required; all pref names, types, and mirror modes verified in ESR 153).
+
+| Preference | ESR 153 Default | `LEGACY_LOW_RAM_TUNING` | `MODERN_HIGH_RAM_TUNING` | Rationale |
+| :--- | ---: | ---: | ---: | :--- |
+| `browser.cache.memory.max_entry_size` (KiB) | `5120` | **`2048`** | `5120` | Prevents a single 5 MiB entry from evicting a third of the 16 MiB legacy memory cache |
+| `image.mem.decode_bytes_at_a_time` (B) | `16384` | **`32768`** | **`65536`** | Larger decode chunks within existing 32 MiB / 64 MiB surface cache ceilings |
+| `dom.script_loader.bytecode_cache.enabled` | `true` | `true` | `true` | Explicitly pinned on across both profiles |
+| `dom.script_loader.bytecode_cache.strategy` | `0` (`4` fetches, `≥1 KiB`) | **`1`** (`2` fetches, `≥1 KiB`) | **`-1`** (eager, 1st visit) | Faster repeat SPA loads while skipping tiny `< 1 KiB` scripts on legacy eMMC / 50 MiB disk cache |
+| `network.dnsCacheEntries` | `1600` | `1600` | **`2000`** | Higher reuse headroom on modern multi-tab sessions |
+| `network.dnsCacheExpiration` (s) | `60` | **`300`** | **`300`** | Extends fallback DNS TTL (`network.dns.get-ttl` is `false` on Android) to cut repeat lookups |
+| `gfx.webrender.precache-shaders` | `false` | `false` | **`true`** | Warms WebRender shaders on modern GPUs without risking Mali-T760 startup stalls |
+| `nglayout.initialpaint.delay` (ms) | `5` | `5` | `5` | Kept at `5 ms` (avoids `0 ms` early-reflow thrash) |
+
+- Enabling the **Reduce visual effects** preference on `MODERN_HIGH_RAM_TUNING` continues to override only compositor visual effects and does not downgrade bytecode cache, image decode, DNS cache, or shader precaching settings.

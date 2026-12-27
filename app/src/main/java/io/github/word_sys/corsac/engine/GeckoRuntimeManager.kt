@@ -43,6 +43,13 @@ class GeckoRuntimeManager(context: Context) {
         val scrollDrivenAnimationsEnabled: Boolean = false,
         val diskCacheSmartSizeEnabled: Boolean = false,
         val diskCacheCapacityKb: Int = 51200,
+        val memoryCacheMaxEntrySizeKb: Int = 2048,
+        val imageDecodeBytesAtATime: Int = 32768,
+        val jsBytecodeCacheStrategy: Int = 1,
+        val dnsCacheEntries: Int = 1600,
+        val dnsCacheExpirationSeconds: Int = 300,
+        val webRenderPrecacheShaders: Boolean = false,
+        val initialPaintDelayMs: Int = 5,
     )
 
     data class TrackingProtectionConfig(
@@ -507,6 +514,13 @@ class GeckoRuntimeManager(context: Context) {
             scrollDrivenAnimationsEnabled = false,
             diskCacheSmartSizeEnabled = false,
             diskCacheCapacityKb = 51200,
+            memoryCacheMaxEntrySizeKb = 2048,
+            imageDecodeBytesAtATime = 32768,
+            jsBytecodeCacheStrategy = 1,
+            dnsCacheEntries = 1600,
+            dnsCacheExpirationSeconds = 300,
+            webRenderPrecacheShaders = false,
+            initialPaintDelayMs = 5,
         )
 
         internal val MODERN_HIGH_RAM_TUNING = EngineTuningProfile(
@@ -521,6 +535,13 @@ class GeckoRuntimeManager(context: Context) {
             scrollDrivenAnimationsEnabled = false,
             diskCacheSmartSizeEnabled = true,
             diskCacheCapacityKb = 256000,
+            memoryCacheMaxEntrySizeKb = 5120,
+            imageDecodeBytesAtATime = 65536,
+            jsBytecodeCacheStrategy = -1,
+            dnsCacheEntries = 2000,
+            dnsCacheExpirationSeconds = 300,
+            webRenderPrecacheShaders = true,
+            initialPaintDelayMs = 5,
         )
 
         internal fun computeEngineTuningProfile(
@@ -623,14 +644,22 @@ class GeckoRuntimeManager(context: Context) {
                 "  browser.cache.disk.smart_size.enabled: ${tuning.diskCacheSmartSizeEnabled}\n" +
                 "  browser.cache.disk.capacity: ${tuning.diskCacheCapacityKb}\n" +
                 "  browser.cache.memory.capacity: ${tuning.memoryCacheCapacityKb}\n" +
+                "  browser.cache.memory.max_entry_size: ${tuning.memoryCacheMaxEntrySizeKb}\n" +
+                "  image.mem.decode_bytes_at_a_time: ${tuning.imageDecodeBytesAtATime}\n" +
                 "  image.mem.surfacecache.max_size_kb: ${tuning.imageSurfaceCacheMaxKb}\n" +
                 "  media.memory_cache_max_size: ${tuning.mediaMemoryCacheMaxKb}\n" +
+                "  dom.script_loader.bytecode_cache.enabled: true\n" +
+                "  dom.script_loader.bytecode_cache.strategy: ${tuning.jsBytecodeCacheStrategy}\n" +
+                "  network.dnsCacheEntries: ${tuning.dnsCacheEntries}\n" +
+                "  network.dnsCacheExpiration: ${tuning.dnsCacheExpirationSeconds}\n" +
                 "  layout.css.backdrop-filter.enabled: $enableBackdropFilter\n" +
                 "  layout.css.scroll-driven-animations.enabled: $enableScrollDrivenAnimations\n" +
                 "  network.http.http3.enable: true\n" +
                 "  gfx.webrender.use-optimized-shaders: ${tuning.webRenderOptimizedShaders}\n" +
+                "  gfx.webrender.precache-shaders: ${tuning.webRenderPrecacheShaders}\n" +
                 "  gfx.webrender.max-partial-present-rects: ${tuning.webRenderMaxPartialPresentRects}\n" +
                 "  gfx.webrender.allow-partial-present-buffer-age: ${tuning.webRenderAllowPartialPresentBufferAge}\n" +
+                "  nglayout.initialpaint.delay: ${tuning.initialPaintDelayMs}\n" +
                 "  gfx.downloadable_fonts.enabled: ${!blockWebFonts}\n" +
                 "  permissions.default.image: $imageDefault\n" +
                 "  javascript.options.ion: $enableJit\n" +

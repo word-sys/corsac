@@ -36,6 +36,14 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
         assertTrue(yaml.contains("browser.cache.disk.smart_size.enabled: false"))
         assertTrue(yaml.contains("browser.cache.disk.capacity: 51200"))
+        assertTrue(yaml.contains("browser.cache.memory.max_entry_size: 2048"))
+        assertTrue(yaml.contains("image.mem.decode_bytes_at_a_time: 32768"))
+        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.enabled: true"))
+        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.strategy: 1"))
+        assertTrue(yaml.contains("network.dnsCacheEntries: 1600"))
+        assertTrue(yaml.contains("network.dnsCacheExpiration: 300"))
+        assertTrue(yaml.contains("gfx.webrender.precache-shaders: false"))
+        assertTrue(yaml.contains("nglayout.initialpaint.delay: 5"))
         assertTrue(yaml.contains("network.http.http3.enable: true"))
     }
 
@@ -50,6 +58,14 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("layout.css.backdrop-filter.enabled: true"))
         assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
         assertTrue(yaml.contains("browser.cache.disk.smart_size.enabled: true"))
+        assertTrue(yaml.contains("browser.cache.memory.max_entry_size: 5120"))
+        assertTrue(yaml.contains("image.mem.decode_bytes_at_a_time: 65536"))
+        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.enabled: true"))
+        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.strategy: -1"))
+        assertTrue(yaml.contains("network.dnsCacheEntries: 2000"))
+        assertTrue(yaml.contains("network.dnsCacheExpiration: 300"))
+        assertTrue(yaml.contains("gfx.webrender.precache-shaders: true"))
+        assertTrue(yaml.contains("nglayout.initialpaint.delay: 5"))
         assertTrue(yaml.contains("network.http.http3.enable: true"))
     }
 
@@ -64,6 +80,14 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("layout.css.backdrop-filter.enabled: false"))
         assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
         assertTrue(yaml.contains("browser.cache.disk.smart_size.enabled: true"))
+        assertTrue(yaml.contains("browser.cache.memory.max_entry_size: 5120"))
+        assertTrue(yaml.contains("image.mem.decode_bytes_at_a_time: 65536"))
+        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.enabled: true"))
+        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.strategy: -1"))
+        assertTrue(yaml.contains("network.dnsCacheEntries: 2000"))
+        assertTrue(yaml.contains("network.dnsCacheExpiration: 300"))
+        assertTrue(yaml.contains("gfx.webrender.precache-shaders: true"))
+        assertTrue(yaml.contains("nglayout.initialpaint.delay: 5"))
         assertTrue(yaml.contains("network.http.http3.enable: true"))
     }
 }
