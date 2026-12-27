@@ -392,8 +392,25 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 - `audit-apk` (both ABIs): `PASS`, `DEX_COUNT=1` (`4,011` class descriptors), `BASELINE_PROFILE=PRESENT (3418 B)`, `ELF64_16KB_ALIGNMENT=PASS` (`arm64-v8a`)
 - `generate-mpl-source-manifest`: `OK` (`14 patches`), `dist/SHA256SUMS`: verified `OK`
 
-### Pending Hardware QA (No ADB Device Connected)
+### Note 4 (`SM-N910C`, Android 6.0.1 / API 23) Verified Benchmarks (`v0.3.0` Signed Release)
 
-Connect Note 4 (`armeabi-v7a`) and S10+ (`arm64-v8a`), install the signed `v0.3.0` APKs, and verify:
-- Cold start delta (`./scripts/bench-cold-start.sh`) and PSS RAM delta (`./scripts/bench-memory.sh`)
-- PDF.js, Reader Mode, `about:config`, WebGL2, `uBlock Origin`, `Dark Reader`, Tab Containers isolation, Orbot/SOCKS5 proxy, and IDN homograph warning.
+- **Device:** Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`, serial `4100fe9fe4b813f3`)
+- **Installed APK:** `dist/corsac-0.3.0-esr153-armeabi-v7a-release.apk` (`80,702,213 B` signed, `v1`+`v2` RSA-4096 verified, non-debuggable, `primaryCpuAbi=armeabi-v7a`)
+- **Installed `/data/app` Size:** `base.apk` `76.96 MiB` (`80,702,213 B`) + `lib/arm/` `129.22 MiB` (`135,500,656 B` extracted)
+- **Cold Start (`scripts/bench-cold-start.sh`, `about:home`, 5 runs):**
+  - `TotalTime`: **`min=383 median=391 max=414 ms`** (vs. `v0.1.0`: `median=397 ms`, `max=432 ms`)
+  - `WaitTime`: **`min=390 median=399 max=421 ms`** (vs. `v0.1.0`: `median=406 ms`)
+  - Individual runs: `404 / 391 / 390 / 414 / 383 ms` (`TotalTime`)
+- **Memory (`scripts/bench-memory.sh`):**
+
+| Scenario | Processes | Total PSS | Total RSS | Max VSZ | Device Free RAM |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `idle-home` (`about:home`) | `1` | **`61,996 KB` (`60.54 MiB`)** | **`82,208 KB` (`80.28 MiB`)** | `1,172,552 KB` (`1,145.07 MiB`) | `1,470,781 KB` (`1,436.31 MiB`) |
+| `1-tab` (`example.com`) | `4` | **`280,325 KB` (`273.75 MiB`)** | `507,900 KB` (`496.00 MiB`) | `1,693,528 KB` (`1,653.84 MiB`) | `1,218,896 KB` (`1,190.33 MiB`) |
+| `5-tabs` *(incl. Wikipedia, PDF.js, IDN)* | `4` | `451,946 KB` (`441.35 MiB`) | `858,544 KB` (`838.42 MiB`) | `1,754,812 KB` (`1,713.68 MiB`) | `1,140,352 KB` (`1,113.62 MiB`) |
+
+- **Live Smoke Tests & Logcat:**
+  - Loaded `example.com`, `iana.org`, `en.wikipedia.org/wiki/Corsac_fox`, PDF.js (`compressed.tracemonkey-pldi-09.pdf`), and IDN homograph proof-of-concept (`https://xn--80ak6aa92e.com/`).
+  - **IDN Homograph Guard verified live on device:** toolbar rendered raw ASCII punycode `www.xn--80ak6aa92e.com` with accessibility label `Lookalike domain warning` (`cd_security_idn_warning`).
+  - **Logcat Audit:** `0` fatal exceptions, `0` `SIGSEGV`/`SIGILL`/`SIGABRT`, `0` `NoSuchMethodError`/`NoClassDefFoundError`/`UnsatisfiedLinkError`, `0` `omni.ja`/missing-asset errors (`cld-worker`, `css-properties`, `pkijs`, `ort.webgpu`, `transformers.js`), and `0` `lmkd`/OOM kills. *(Only 2 benign upstream background-tab switch messages appeared in `GeckoConsole`.)*
+- **Pending Optional QA:** S10+ (`arm64-v8a`) live check (plug in S10+ whenever ready to test `corsac-0.3.0-esr153-arm64-v8a-release.apk`).
