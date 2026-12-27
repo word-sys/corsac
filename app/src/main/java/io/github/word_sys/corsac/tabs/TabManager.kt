@@ -29,6 +29,7 @@ class TabManager(
     private val isDisposableContainer: (String?) -> Boolean = { it == TabContainer.ID_DISPOSABLE },
 ) {
     var onPrivateContextCleared: (() -> Unit)? = null
+    var onPrivateTabCountListener: ((Int) -> Unit)? = null
 
     private constructor(
         context: Context,
@@ -501,6 +502,7 @@ class TabManager(
         val privateTabs = tabStore.privateTabs()
         if (privateTabs.isEmpty()) {
             onPrivateTabCountChanged(0)
+            onPrivateTabCountListener?.invoke(0)
             clearPrivateContextIfSafe()
             return 0
         }
@@ -511,6 +513,7 @@ class TabManager(
         tabStore.removeAll(isPrivate = true)
         clearPrivateContextIfSafe()
         onPrivateTabCountChanged(0)
+        onPrivateTabCountListener?.invoke(0)
         persistAsync()
         return privateTabs.size
     }
@@ -518,6 +521,7 @@ class TabManager(
     private fun syncPrivateBrowsingState(snapshot: TabStore.Snapshot) {
         val privateCount = snapshot.tabs.count { it.isPrivate }
         onPrivateTabCountChanged(privateCount)
+        onPrivateTabCountListener?.invoke(privateCount)
         if (privateCount == 0) {
             clearPrivateContextIfSafe()
         }

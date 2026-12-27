@@ -52,6 +52,9 @@ class TabTrayFragment : DialogFragment() {
         fun onClearContainerData(containerId: String) {}
         fun onOpenContainerPicker() {}
         fun onOpenManageContainers() {}
+        fun requestPrivateUnlock(onUnlocked: () -> Unit) {
+            onUnlocked()
+        }
     }
 
     private var _binding: DialogTabTrayBinding? = null
@@ -152,7 +155,22 @@ class TabTrayFragment : DialogFragment() {
         binding.tabTrayRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()
 
         binding.tabTrayNormalBtn.setOnClickListener { switchPrivacy(false) }
-        binding.tabTrayPrivateBtn.setOnClickListener { switchPrivacy(true) }
+        binding.tabTrayPrivateBtn.setOnClickListener {
+            if (!showingPrivate && currentSnapshot.tabs.any { it.isPrivate }) {
+                val hostCallbacks = callbacks
+                if (hostCallbacks != null) {
+                    hostCallbacks.requestPrivateUnlock {
+                        if (isAdded && _binding != null) {
+                            switchPrivacy(true)
+                        }
+                    }
+                } else {
+                    switchPrivacy(true)
+                }
+            } else {
+                switchPrivacy(true)
+            }
+        }
         binding.tabTrayAdd.setOnClickListener {
             if (!showingPrivate && selectedContainerId != null) {
                 callbacks?.onNewTabInContainer(selectedContainerId)

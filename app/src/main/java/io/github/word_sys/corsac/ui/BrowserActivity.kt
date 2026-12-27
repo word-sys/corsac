@@ -84,6 +84,7 @@ import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.util.NotificationPermissionHelper
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
+import io.github.word_sys.corsac.util.DeviceLockHelper
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import io.github.word_sys.corsac.util.HomeScreenShortcutHelper
 import io.github.word_sys.corsac.util.PrintPdfHelper
@@ -167,6 +168,27 @@ class BrowserActivity :
     private var hasIntentToolbarPositionOverride: Boolean = false
     private var hasIntentDynamicToolbarOverride: Boolean = false
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
+    private var pendingPrivateUnlockAction: (() -> Unit)? = null
+    private var pendingPrivateUnlockCancel: (() -> Unit)? = null
+    private var isDeviceCredentialPromptActive = false
+    private var privateContentConcealed = false
+
+    private val deviceCredentialLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        isDeviceCredentialPromptActive = false
+        val onUnlocked = pendingPrivateUnlockAction
+        val onCancel = pendingPrivateUnlockCancel
+        pendingPrivateUnlockAction = null
+        pendingPrivateUnlockCancel = null
+        if (result.resultCode == Activity.RESULT_OK) {
+            CorsacApplication.from(this).privateLockGate.markUnlocked()
+            revealPrivateContentIfConcealed()
+            onUnlocked?.invoke()
+        } else {
+            onCancel?.invoke()
+        }
+    }
     private var pendingDownloadAction: (() -> Unit)? = null
     private var pendingDownloadCancel: (() -> Unit)? = null
     private var pendingFileReadAction: (() -> Unit)? = null
@@ -697,8 +719,10 @@ class BrowserActivity :
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
+        val app = CorsacApplication.from(this)
+        app.privateTimeoutController.onAppForegrounded()
         if (::tabManager.isInitialized) {
-            tabManager.sleepIdleTabs(CorsacApplication.from(this).preferences.idleTabSleepTimeoutMs)
+            tabManager.sleepIdleTabs(app.preferences.idleTabSleepTimeoutMs)
         }
         val session = activeSession ?: return
         val current = binding.geckoView.session
@@ -739,9 +763,21 @@ class BrowserActivity :
         }
         isActivityResumed = true
         applyAppearancePreferences()
-        CorsacApplication.from(this).extensionManager.attachPromptActivity(this)
+        val app = CorsacApplication.from(this)
+        app.extensionManager.attachPromptActivity(this)
         if (activeSession?.state?.isSuspended == true) {
             recoverActiveSession()
+        }
+        if (::tabManager.isInitialized &&
+            tabManager.tabStore.activeTab()?.isPrivate == true &&
+            app.privateLockGate.needsUnlock() &&
+            !isDeviceCredentialPromptActive
+        ) {
+            concealPrivateContent()
+            requirePrivateUnlock(
+                onCancel = { exitLockedPrivateTabToNormal() },
+                onUnlocked = { revealPrivateContentIfConcealed() },
+            )
         }
     }
 
@@ -936,6 +972,8 @@ class BrowserActivity :
         pendingDownloadCancel = null
         pendingDownloadAction = null
         pendingFilePickerCallback = null
+        pendingPrivateUnlockAction = null
+        pendingPrivateUnlockCancel = null
         dynamicToolbarController.detach()
         fullscreenManager.detach()
         binding.geckoView.setOnTouchListener(null)
@@ -1484,6 +1522,73 @@ class BrowserActivity :
         tabManager.undoClose()
     }
 
+    override fun requestPrivateUnlock(onUnlocked: () -> Unit) {
+        requirePrivateUnlock(onUnlocked = onUnlocked)
+    }
+
+    private fun requirePrivateUnlock(
+        onCancel: () -> Unit = {},
+        onUnlocked: () -> Unit,
+    ) {
+        val app = CorsacApplication.from(this)
+        if (!app.privateLockGate.needsUnlock()) {
+            revealPrivateContentIfConcealed()
+            onUnlocked()
+            return
+        }
+        if (isDeviceCredentialPromptActive) return
+        val intent = DeviceLockHelper.createConfirmCredentialIntent(
+            context = this,
+            title = getString(R.string.device_lock_private_title),
+            description = getString(R.string.device_lock_private_desc),
+        )
+        if (intent == null) {
+            revealPrivateContentIfConcealed()
+            onUnlocked()
+            return
+        }
+        isDeviceCredentialPromptActive = true
+        pendingPrivateUnlockAction = onUnlocked
+        pendingPrivateUnlockCancel = onCancel
+        try {
+            deviceCredentialLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            isDeviceCredentialPromptActive = false
+            pendingPrivateUnlockAction = null
+            pendingPrivateUnlockCancel = null
+            revealPrivateContentIfConcealed()
+            onUnlocked()
+        }
+    }
+
+    private fun concealPrivateContent() {
+        privateContentConcealed = true
+        binding.geckoView.visibility = View.INVISIBLE
+        binding.homeView.visibility = View.INVISIBLE
+    }
+
+    private fun revealPrivateContentIfConcealed() {
+        if (!privateContentConcealed) return
+        privateContentConcealed = false
+        binding.geckoView.visibility = View.VISIBLE
+        binding.homeView.visibility = if (isHomeVisible) View.VISIBLE else View.GONE
+    }
+
+    private fun exitLockedPrivateTabToNormal() {
+        revealPrivateContentIfConcealed()
+        if (!::tabManager.isInitialized) return
+        val existingNormal = tabManager.tabStore.normalTabs().firstOrNull()
+        if (existingNormal != null) {
+            tabManager.selectTab(existingNormal.id)
+        } else {
+            tabManager.createTab(
+                url = configuredHomepageUrl(),
+                isPrivate = false,
+                select = true,
+            )
+        }
+    }
+
     override fun onTabTrayDismissed() {
         if (isDestroyed) return
         if (tabManager.tabStore.activeTab() == null) {
@@ -1823,6 +1928,9 @@ class BrowserActivity :
     }
 
     private fun openUrlInSession(url: String, isPrivate: Boolean, linkToParent: Boolean = false) {
+        if (isPrivate && tabManager.tabStore.privateTabs().isEmpty()) {
+            CorsacApplication.from(this).privateLockGate.markUnlocked()
+        }
         val currentIsPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
         val parentId = if (linkToParent && isPrivate == currentIsPrivate) {
             activeTabId

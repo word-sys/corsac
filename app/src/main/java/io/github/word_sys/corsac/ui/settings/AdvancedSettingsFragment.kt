@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui.settings
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -25,6 +27,7 @@ import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.EncryptedBackupCodec
 import io.github.word_sys.corsac.storage.SearchEngineStore
 import io.github.word_sys.corsac.ui.BrowserActivity
+import io.github.word_sys.corsac.util.DeviceLockHelper
 import java.util.Arrays
 import javax.crypto.AEADBadTagException
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +39,20 @@ class AdvancedSettingsFragment :
     SettingsTitleProvider {
 
     private var pendingExportPassphrase: CharArray? = null
+    private var pendingBackupAuthAction: (() -> Unit)? = null
+
+    private val deviceCredentialLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val action = pendingBackupAuthAction
+        pendingBackupAuthAction = null
+        if (result.resultCode == Activity.RESULT_OK && isAdded) {
+            (requireContext().applicationContext as? CorsacApplication)
+                ?.privateLockGate
+                ?.markUnlocked()
+            action?.invoke()
+        }
+    }
 
     private val exportBackupLauncher = registerForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -207,17 +224,43 @@ class AdvancedSettingsFragment :
         }
 
         findPreference<Preference>(KEY_EXPORT_BACKUP)?.setOnPreferenceClickListener {
-            showExportPassphraseDialog()
+            requireBackupUnlock { showExportPassphraseDialog() }
             true
         }
 
         findPreference<Preference>(KEY_IMPORT_BACKUP)?.setOnPreferenceClickListener {
-            importBackupLauncher.launch(arrayOf("*/*"))
+            requireBackupUnlock { importBackupLauncher.launch(arrayOf("*/*")) }
             true
         }
     }
 
+    private fun requireBackupUnlock(onUnlocked: () -> Unit) {
+        val ctx = requireContext()
+        val app = ctx.applicationContext as? CorsacApplication
+        if (app == null || !app.privateLockGate.needsUnlock()) {
+            onUnlocked()
+            return
+        }
+        val intent = DeviceLockHelper.createConfirmCredentialIntent(
+            context = ctx,
+            title = getString(R.string.device_lock_backup_title),
+            description = getString(R.string.device_lock_backup_desc),
+        )
+        if (intent == null) {
+            onUnlocked()
+            return
+        }
+        pendingBackupAuthAction = onUnlocked
+        try {
+            deviceCredentialLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            pendingBackupAuthAction = null
+            onUnlocked()
+        }
+    }
+
     override fun onDestroyView() {
+        pendingBackupAuthAction = null
         pendingExportPassphrase?.let { Arrays.fill(it, '\u0000') }
         pendingExportPassphrase = null
         super.onDestroyView()

@@ -241,4 +241,17 @@
         <item>socks5</item>
         <item>http</item>
     </string-array>
+
+    <string-array name="pref_private_auto_close_entries">
+        <item>Off</item>
+        <item>On screen off</item>
+        <item>After 5 minutes in background</item>
+        <item>After 15 minutes in background</item>
+    </string-array>
+    <string-array name="pref_private_auto_close_values">
+        <item>off</item>
+        <item>screen_off</item>
+        <item>5m</item>
+        <item>15m</item>
+    </string-array>
 </resources>

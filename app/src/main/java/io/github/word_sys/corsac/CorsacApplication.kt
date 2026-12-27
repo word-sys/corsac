@@ -9,6 +9,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.StrictMode
+import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.word_sys.corsac.extensions.CorsacExtensionTabDelegate
@@ -26,10 +27,13 @@ import io.github.word_sys.corsac.storage.SiteDataCleaner
 import io.github.word_sys.corsac.storage.SiteJavaScriptStore
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
+import io.github.word_sys.corsac.tabs.PrivateTimeoutController
 import io.github.word_sys.corsac.tabs.SessionPool
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import io.github.word_sys.corsac.util.DeviceLockHelper
+import io.github.word_sys.corsac.util.PrivateLockGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -88,6 +92,20 @@ class CorsacApplication : Application() {
         }
     }
     val memoryPressureManager: MemoryPressureManager = MemoryPressureManager()
+    val privateLockGate: PrivateLockGate by lazy {
+        PrivateLockGate(
+            lockEnabledProvider = { preferences.lockPrivateAndBackupEnabled },
+            isDeviceSecureProvider = { DeviceLockHelper.isDeviceSecure(this) },
+        )
+    }
+    val privateTimeoutController: PrivateTimeoutController by lazy {
+        PrivateTimeoutController(
+            modeProvider = { preferences.privateAutoCloseMode },
+            onNukePrivateTabs = ::nukePrivateTabsFromTimeout,
+            onLockRequired = { privateLockGate.lock() },
+            registerScreenOffReceiver = PrivateTimeoutController.createScreenOffRegistrar(this),
+        )
+    }
     val tabManager: TabManager by lazy {
         TabManager(
             context = this,
@@ -97,6 +115,9 @@ class CorsacApplication : Application() {
             isDisposableContainer = { containerStore.isDisposable(it) },
         ).also { manager ->
             tabManagerInitialized = true
+            manager.onPrivateTabCountListener = { count ->
+                privateTimeoutController.onPrivateTabCountChanged(count)
+            }
             manager.onPrivateContextCleared = {
                 httpsOnlyBypassStore.clearPrivate()
                 siteJavaScriptStore.clearPrivate()
@@ -161,7 +182,22 @@ class CorsacApplication : Application() {
         CorsacPreferences.preloadDefaultPrefsOnIo(this)
         ThemeController.applySavedAppTheme(this)
         registerComponentCallbacks(memoryPressureManager)
+        ProcessLifecycleOwner.get().lifecycle.addObserver(privateTimeoutController)
         scheduleDeferredStartupWork()
+    }
+
+    private fun nukePrivateTabsFromTimeout() {
+        if (!tabManagerInitialized) return
+        val runClose = {
+            if (tabManagerInitialized) {
+                tabManager.closePrivateTabsImmediately()
+            }
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            runClose()
+        } else {
+            Handler(Looper.getMainLooper()).post(runClose)
+        }
     }
 
     private fun isMainProcess(): Boolean {

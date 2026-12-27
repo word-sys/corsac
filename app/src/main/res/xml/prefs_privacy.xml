@@ -122,6 +122,22 @@
             app:title="@string/pref_private_flag_secure_title" />
 
         <ListPreference
+            app:defaultValue="off"
+            app:entries="@array/pref_private_auto_close_entries"
+            app:entryValues="@array/pref_private_auto_close_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_private_auto_close"
+            app:title="@string/pref_private_auto_close_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="pref_lock_private_and_backup"
+            app:summary="@string/pref_lock_private_and_backup_summary"
+            app:title="@string/pref_lock_private_and_backup_title" />
+
+        <ListPreference
             app:defaultValue="enabled"
             app:entries="@array/pref_webrtc_policy_entries"
             app:entryValues="@array/pref_webrtc_policy_values"

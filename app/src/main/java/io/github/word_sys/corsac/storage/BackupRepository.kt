@@ -211,6 +211,8 @@ class BackupRepository(
         put("globalPrivacyControlEnabled", preferences.globalPrivacyControlEnabled)
         put("sendDoNotTrackEnabled", preferences.sendDoNotTrackEnabled)
         put("privateFlagSecureEnabled", preferences.privateFlagSecureEnabled)
+        put("privateAutoCloseMode", preferences.privateAutoCloseMode)
+        put("lockPrivateAndBackupEnabled", preferences.lockPrivateAndBackupEnabled)
         put("webrtcPolicy", preferences.webrtcPolicy)
         put("refererTrimmingPolicy", preferences.refererTrimmingPolicy)
         put("dohMode", preferences.dohMode)
@@ -253,6 +255,8 @@ class BackupRepository(
         if (obj.has("globalPrivacyControlEnabled")) { preferences.globalPrivacyControlEnabled = obj.optBoolean("globalPrivacyControlEnabled"); applied++ }
         if (obj.has("sendDoNotTrackEnabled")) { preferences.sendDoNotTrackEnabled = obj.optBoolean("sendDoNotTrackEnabled"); applied++ }
         if (obj.has("privateFlagSecureEnabled")) { preferences.privateFlagSecureEnabled = obj.optBoolean("privateFlagSecureEnabled"); applied++ }
+        if (obj.has("privateAutoCloseMode")) { preferences.privateAutoCloseMode = obj.optString("privateAutoCloseMode"); applied++ }
+        if (obj.has("lockPrivateAndBackupEnabled")) { preferences.lockPrivateAndBackupEnabled = obj.optBoolean("lockPrivateAndBackupEnabled"); applied++ }
         if (obj.has("webrtcPolicy")) { preferences.webrtcPolicy = obj.optString("webrtcPolicy"); applied++ }
         if (obj.has("refererTrimmingPolicy")) { preferences.refererTrimmingPolicy = obj.optString("refererTrimmingPolicy"); applied++ }
         if (obj.has("dohMode")) { preferences.dohMode = obj.optString("dohMode"); applied++ }

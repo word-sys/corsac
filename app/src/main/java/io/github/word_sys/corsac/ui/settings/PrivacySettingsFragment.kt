@@ -20,6 +20,7 @@ import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.PrivacyProfile
 import io.github.word_sys.corsac.storage.ProxyConfig
+import io.github.word_sys.corsac.util.DeviceLockHelper
 
 class PrivacySettingsFragment :
     PreferenceFragmentCompat(),
@@ -175,6 +176,34 @@ class PrivacySettingsFragment :
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
                 runtimeManager?.persistDoNotTrackPref(enabled)
+                true
+            }
+
+        findPreference<ListPreference>(CorsacPreferences.KEY_PRIVATE_AUTO_CLOSE)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
+                (requireContext().applicationContext as? CorsacApplication)
+                    ?.privateTimeoutController
+                    ?.onModeChanged(mode)
+                true
+            }
+
+        findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_LOCK_PRIVATE_AND_BACKUP)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
+                if (enabled && !DeviceLockHelper.isDeviceSecure(requireContext())) {
+                    Toast.makeText(
+                        requireContext(),
+                        R.string.pref_lock_private_no_screen_lock,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                    return@setOnPreferenceChangeListener false
+                }
+                if (!enabled) {
+                    (requireContext().applicationContext as? CorsacApplication)
+                        ?.privateLockGate
+                        ?.lock()
+                }
                 true
             }
 

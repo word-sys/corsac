@@ -459,6 +459,23 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_PRIVATE_FLAG_SECURE, value).apply()
         }
 
+    var privateAutoCloseMode: String
+        get() = when (prefs.getString(KEY_PRIVATE_AUTO_CLOSE, PRIVATE_AUTO_CLOSE_OFF)) {
+            PRIVATE_AUTO_CLOSE_SCREEN_OFF -> PRIVATE_AUTO_CLOSE_SCREEN_OFF
+            PRIVATE_AUTO_CLOSE_5M -> PRIVATE_AUTO_CLOSE_5M
+            PRIVATE_AUTO_CLOSE_15M -> PRIVATE_AUTO_CLOSE_15M
+            else -> PRIVATE_AUTO_CLOSE_OFF
+        }
+        set(value) {
+            prefs.edit().putString(KEY_PRIVATE_AUTO_CLOSE, value).apply()
+        }
+
+    var lockPrivateAndBackupEnabled: Boolean
+        get() = prefs.getBoolean(KEY_LOCK_PRIVATE_AND_BACKUP, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_LOCK_PRIVATE_AND_BACKUP, value).apply()
+        }
+
     var webrtcPolicy: String
         get() = when (prefs.getString(KEY_WEBRTC_POLICY, WEBRTC_ENABLED)) {
             WEBRTC_NO_NON_PROXIED_UDP -> WEBRTC_NO_NON_PROXIED_UDP
@@ -670,6 +687,12 @@ class CorsacPreferences(context: Context) {
         const val KEY_GLOBAL_PRIVACY_CONTROL = "pref_global_privacy_control"
         const val KEY_SEND_DNT = "pref_send_dnt"
         const val KEY_PRIVATE_FLAG_SECURE = "pref_private_flag_secure"
+        const val KEY_PRIVATE_AUTO_CLOSE = "pref_private_auto_close"
+        const val PRIVATE_AUTO_CLOSE_OFF = "off"
+        const val PRIVATE_AUTO_CLOSE_SCREEN_OFF = "screen_off"
+        const val PRIVATE_AUTO_CLOSE_5M = "5m"
+        const val PRIVATE_AUTO_CLOSE_15M = "15m"
+        const val KEY_LOCK_PRIVATE_AND_BACKUP = "pref_lock_private_and_backup"
         const val KEY_WEBRTC_POLICY = "pref_webrtc_policy"
         const val KEY_REFERER_TRIMMING = "pref_referer_trimming"
         const val KEY_CLEAR_ON_QUIT = "pref_clear_on_quit"

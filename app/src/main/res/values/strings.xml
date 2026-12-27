@@ -555,4 +555,12 @@
     <string name="download_open_dangerous_title">Open executable file?</string>
     <string name="download_open_dangerous_message">“%1$s” is an executable or installer file that can install software or run code on your device. Only open files from sources you trust.</string>
     <string name="download_open_dangerous_confirm">Open anyway</string>
+    <string name="pref_private_auto_close_title">Auto-close Private tabs</string>
+    <string name="pref_lock_private_and_backup_title">Lock Private tabs &amp; backup</string>
+    <string name="pref_lock_private_and_backup_summary">Require your device screen lock to view Private tabs or export/import backups</string>
+    <string name="pref_lock_private_no_screen_lock">Set up a device PIN, pattern, or password in Android Settings first</string>
+    <string name="device_lock_private_title">Unlock Private tabs</string>
+    <string name="device_lock_private_desc">Verify your device screen lock to view Private tabs</string>
+    <string name="device_lock_backup_title">Verify device lock</string>
+    <string name="device_lock_backup_desc">Confirm your device screen lock to access encrypted backups</string>
 </resources>
