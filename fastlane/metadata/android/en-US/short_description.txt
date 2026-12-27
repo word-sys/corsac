@@ -1,0 +1,1 @@
+Lightweight zero-GMS GeckoView browser with Tab Containers & WebExtensions

@@ -46,6 +46,12 @@ class PrivacySettingsFragment :
             }
         refreshProfileSummary()
 
+        findPreference<Preference>(KEY_PROTECTION_SUMMARY)
+            ?.setOnPreferenceClickListener {
+                ProtectionSummaryDialog.show(requireActivity())
+                true
+            }
+
         findPreference<ListPreference>(CorsacPreferences.KEY_TRACKING_PROTECTION)
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val level = newValue as? String ?: return@setOnPreferenceChangeListener false
@@ -707,6 +713,7 @@ class PrivacySettingsFragment :
 
     companion object {
         const val KEY_CLEAR_BROWSING_DATA = "pref_clear_browsing_data"
+        const val KEY_PROTECTION_SUMMARY = "pref_protection_summary"
 
         fun formatSelectedCategoriesSummary(
             selectedValues: Set<String>,

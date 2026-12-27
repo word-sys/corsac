@@ -12,6 +12,13 @@
             app:persistent="false"
             app:title="@string/pref_privacy_profile_title" />
 
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_protection_summary"
+            app:persistent="false"
+            app:summary="@string/pref_protection_summary_summary"
+            app:title="@string/pref_protection_summary_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

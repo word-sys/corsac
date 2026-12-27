@@ -122,6 +122,10 @@ adb install -r corsac-0.2.1-esr153-arm64-v8a-release.apk
 
 > **Note:** Switching from a debug build to a signed release build requires `adb uninstall io.github.word_sys.corsac` first because the signing keys differ.
 
+### Automatic Updates (Obtainium)
+
+Use **Obtainium** to track and install signed per-ABI updates directly from GitHub Releases without Google Play. See [docs/OBTAINIUM.md](docs/OBTAINIUM.md) for APK regex filters (`arm64-v8a` / `armeabi-v7a`) and ready-to-import JSON snippets.
+
 ## Architecture & Repository Layout
 
 - **Engine:** Upstream Mozilla `esr153` is fetched locally into `upstream/gecko/` (gitignored), patched via numbered Git patches under `patches/` ordered by `patches/series`, and exported as `app/libs/geckoview-corsac-armv7.aar`.
@@ -162,6 +166,7 @@ See [docs/BUILDING.md](docs/BUILDING.md) for prerequisites, environment variable
 ## Documentation
 
 - [docs/BUILDING.md](docs/BUILDING.md) — Reproducible Linux build guide from scratch
+- [docs/OBTAINIUM.md](docs/OBTAINIUM.md) — Obtainium auto-update setup and IzzyOnDroid fastlane metadata
 - [docs/REBASING_ESR153.md](docs/REBASING_ESR153.md) — Biweekly `esr153` security point-release rebase runbook
 - [docs/PATCH_SERIES.md](docs/PATCH_SERIES.md) — Ordered API 23 GeckoView patch series reference
 - [docs/PRIVACY_AUDIT.md](docs/PRIVACY_AUDIT.md) — Safe Browsing, zero-Google, and Note 4 network verification audit

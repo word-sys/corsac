@@ -1,0 +1,14 @@
+Corsac is an independent, lightweight, zero-GMS web browser for Android 6.0+ (API 23) built on a custom API-23-patched GeckoView ESR 153 engine and pure Android XML Views.
+
+Highlights:
+- Fast, low-memory pure XML UI with ultra-sharp 0dp styling and selectable themes (Light, Dark, AMOLED Pure Black, Classic Gray, Follow system).
+- Native .xpi WebExtensions support wired directly to GeckoView (supports extensions such as uBlock Origin, Dark Reader, and Decentraleyes, plus per-extension Private Browsing isolation).
+- Lightweight Tab Containers (Personal, Work, Social, Shopping, Disposable, and custom containers) powered by isolated session contexts.
+- One-tap Privacy Profiles (Standard, Hardened, Disposable) with live drift detection.
+- Network and script hardening: DNS-over-HTTPS (Quad9, Cloudflare, AdGuard, or custom URL), SOCKS5/HTTP proxy with Orbot/Tor preset and remote DNS, Tracking Protection, Cookie Policy, Query Parameter Stripping (including Share/Copy clean links), Bounce Tracking Protection, Fingerprinting Protection and opt-in RFP, HTTPS-Only Mode, WebRTC IP policy, Referer trimming, Default-JS-Off allowlist mode, and opt-in JIT-less/no-Wasm Hardened JavaScript.
+- Anti-phishing and Private Browsing guards: IDN homograph punycode warnings, executable/installer download and open confirmation dialogs, Private FLAG_SECURE, Private auto-close timeout (screen off, 5m, 15m), and optional device screen-lock gating for Private tabs and backups.
+- Passphrase-encrypted local backup export/import (no cloud, no account sync).
+- Memory-aware session pooling, idle tab auto-sleep, and Data Saver web-font/image controls.
+- Separate lean per-ABI APKs for arm64-v8a (16 KB ELF page-aligned) and armeabi-v7a.
+
+Zero Google Play Services, zero Firebase, zero telemetry, zero Compose, zero accounts. Licensed under MPL-2.0.

@@ -563,4 +563,8 @@
     <string name="device_lock_private_desc">Verify your device screen lock to view Private tabs</string>
     <string name="device_lock_backup_title">Verify device lock</string>
     <string name="device_lock_backup_desc">Confirm your device screen lock to access encrypted backups</string>
+    <string name="pref_protection_summary_title">Protection summary</string>
+    <string name="pref_protection_summary_summary">View active network, script, and privacy protections</string>
+    <string name="protection_summary_title">Active protections</string>
+    <string name="protection_summary_stamp">Profile: %1$s\nZero GMS · Zero Telemetry · Zero Firebase\nv%2$s (%3$s)</string>
 </resources>
