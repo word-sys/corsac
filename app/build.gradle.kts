@@ -185,6 +185,7 @@ dependencies {
     implementation(libs.androidx.coordinatorlayout)
     implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.androidx.preference.ktx)
+    implementation(libs.androidx.profileinstaller)
     implementation(libs.material)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation("androidx.lifecycle:lifecycle-process:${libs.versions.lifecycleRuntimeKtx.get()}")

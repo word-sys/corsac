@@ -144,6 +144,7 @@ buckets = {
 }
 abis = set()
 dex_count = 0
+baseline_prof_bytes = 0
 errors = []
 
 with zipfile.ZipFile(apk_path, "r") as zf:
@@ -151,6 +152,8 @@ with zipfile.ZipFile(apk_path, "r") as zf:
         if info.is_dir():
             continue
         name = info.filename
+        if name == "assets/dexopt/baseline.prof":
+            baseline_prof_bytes = info.file_size
         if name.startswith("lib/"):
             parts = name.split("/")
             if len(parts) >= 3 and parts[1]:
@@ -214,6 +217,13 @@ if dex_count == 0:
 
 if target_abi == "arm64-v8a" and not any("PT_LOAD" in e or "ELF64" in e for e in errors):
     print("ELF64_16KB_ALIGNMENT=PASS")
+
+if baseline_prof_bytes > 0:
+    print(f"BASELINE_PROFILE=PRESENT ({baseline_prof_bytes} B)")
+else:
+    print("BASELINE_PROFILE=ABSENT")
+    if "release" in os.path.basename(apk_path).lower():
+        errors.append("missing or empty assets/dexopt/baseline.prof in release APK")
 
 if errors:
     for err in errors:

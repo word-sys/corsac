@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MPL-2.0
+# ART Baseline Profile for Corsac cold start, tab management, and primary UI scrolling.
+# Compiled by AGP into assets/dexopt/baseline.prof and installed on sideloaded APKs
+# (Android 7–15+) by androidx.profileinstaller.
+
+# Cold start & chrome shell
+Lio/github/word_sys/corsac/CorsacApplication;
+HSPLio/github/word_sys/corsac/CorsacApplication;->**(**)**
+Lio/github/word_sys/corsac/CorsacApplication$**;
+HSPLio/github/word_sys/corsac/CorsacApplication$**;->**(**)**
+Lio/github/word_sys/corsac/ui/BrowserActivity;
+HSPLio/github/word_sys/corsac/ui/BrowserActivity;->**(**)**
+Lio/github/word_sys/corsac/ui/BrowserActivity$**;
+HSPLio/github/word_sys/corsac/ui/BrowserActivity$**;->**(**)**
+Lio/github/word_sys/corsac/ui/toolbar/BrowserToolbarView;
+HSPLio/github/word_sys/corsac/ui/toolbar/BrowserToolbarView;->**(**)**
+Lio/github/word_sys/corsac/ui/toolbar/ToolbarPositionController;
+HSPLio/github/word_sys/corsac/ui/toolbar/ToolbarPositionController;->**(**)**
+Lio/github/word_sys/corsac/ui/toolbar/DynamicToolbarController;
+HSPLio/github/word_sys/corsac/ui/toolbar/DynamicToolbarController;->**(**)**
+Lio/github/word_sys/corsac/ui/home/HomeView;
+HSPLio/github/word_sys/corsac/ui/home/HomeView;->**(**)**
+Lio/github/word_sys/corsac/ui/home/TopSitesAdapter;
+HSPLio/github/word_sys/corsac/ui/home/TopSitesAdapter;->**(**)**
+Lio/github/word_sys/corsac/ui/home/TopSitesAdapter$**;
+HSPLio/github/word_sys/corsac/ui/home/TopSitesAdapter$**;->**(**)**
+Lio/github/word_sys/corsac/ui/settings/ThemeController;
+HSPLio/github/word_sys/corsac/ui/settings/ThemeController;->**(**)**
+
+# Preferences, stores & engine runtime
+Lio/github/word_sys/corsac/storage/CorsacPreferences;
+HSPLio/github/word_sys/corsac/storage/CorsacPreferences;->**(**)**
+Lio/github/word_sys/corsac/storage/TopSitesStore;
+HSPLio/github/word_sys/corsac/storage/TopSitesStore;->**(**)**
+Lio/github/word_sys/corsac/storage/SearchEngineStore;
+HSPLio/github/word_sys/corsac/storage/SearchEngineStore;->**(**)**
+Lio/github/word_sys/corsac/storage/ContainerStore;
+HSPLio/github/word_sys/corsac/storage/ContainerStore;->**(**)**
+Lio/github/word_sys/corsac/storage/FaviconCache;
+HSPLio/github/word_sys/corsac/storage/FaviconCache;->**(**)**
+Lio/github/word_sys/corsac/engine/GeckoRuntimeManager;
+HSPLio/github/word_sys/corsac/engine/GeckoRuntimeManager;->**(**)**
+Lio/github/word_sys/corsac/engine/CorsacSession;
+HSPLio/github/word_sys/corsac/engine/CorsacSession;->**(**)**
+
+# Tabs & session pool
+Lio/github/word_sys/corsac/tabs/TabManager;
+HSPLio/github/word_sys/corsac/tabs/TabManager;->**(**)**
+Lio/github/word_sys/corsac/tabs/TabStore;
+HSPLio/github/word_sys/corsac/tabs/TabStore;->**(**)**
+Lio/github/word_sys/corsac/tabs/SessionPool;
+HSPLio/github/word_sys/corsac/tabs/SessionPool;->**(**)**
+Lio/github/word_sys/corsac/tabs/SessionStateSerializer;
+HSPLio/github/word_sys/corsac/tabs/SessionStateSerializer;->**(**)**
+Lio/github/word_sys/corsac/tabs/TabModel;
+HSPLio/github/word_sys/corsac/tabs/TabModel;->**(**)**
+Lio/github/word_sys/corsac/tabs/TabContainer;
+HSPLio/github/word_sys/corsac/tabs/TabContainer;->**(**)**
+
+# GeckoView hot classes
+Lorg/mozilla/geckoview/GeckoRuntime;
+HSPLorg/mozilla/geckoview/GeckoRuntime;->**(**)**
+Lorg/mozilla/geckoview/GeckoSession;
+HSPLorg/mozilla/geckoview/GeckoSession;->**(**)**
+Lorg/mozilla/geckoview/GeckoView;
+HSPLorg/mozilla/geckoview/GeckoView;->**(**)**
+
+# Primary interactive UI & scrolling
+Lio/github/word_sys/corsac/ui/awesome/AwesomeScreenController;
+HSPLio/github/word_sys/corsac/ui/awesome/AwesomeScreenController;->**(**)**
+Lio/github/word_sys/corsac/ui/awesome/AwesomeAdapter;
+HSPLio/github/word_sys/corsac/ui/awesome/AwesomeAdapter;->**(**)**
+Lio/github/word_sys/corsac/ui/tabs/TabTrayFragment;
+HSPLio/github/word_sys/corsac/ui/tabs/TabTrayFragment;->**(**)**
+Lio/github/word_sys/corsac/ui/tabs/TabTrayAdapter;
+HSPLio/github/word_sys/corsac/ui/tabs/TabTrayAdapter;->**(**)**
+Lio/github/word_sys/corsac/ui/tabs/TabTrayAdapter$**;
+HSPLio/github/word_sys/corsac/ui/tabs/TabTrayAdapter$**;->**(**)**
+Lio/github/word_sys/corsac/ui/menu/BrowserOverflowMenu;
+HSPLio/github/word_sys/corsac/ui/menu/BrowserOverflowMenu;->**(**)**
+Lio/github/word_sys/corsac/ui/toolbar/SecurityInfoDialog;
+HSPLio/github/word_sys/corsac/ui/toolbar/SecurityInfoDialog;->**(**)**
+Lio/github/word_sys/corsac/ui/settings/SettingsActivity;
+HSPLio/github/word_sys/corsac/ui/settings/SettingsActivity;->**(**)**
+Lio/github/word_sys/corsac/ui/settings/MainSettingsFragment;
+HSPLio/github/word_sys/corsac/ui/settings/MainSettingsFragment;->**(**)**
+Lio/github/word_sys/corsac/ui/settings/PrivacySettingsFragment;
+HSPLio/github/word_sys/corsac/ui/settings/PrivacySettingsFragment;->**(**)**
