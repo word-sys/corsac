@@ -530,4 +530,20 @@
     <string name="pref_default_javascript_summary">Turn off to block JavaScript everywhere except sites you allow from the padlock menu</string>
     <string name="pref_hardened_js_no_jit_title">Hardened JavaScript (Disable JIT &amp; WebAssembly)</string>
     <string name="pref_hardened_js_no_jit_summary">Disables JS JIT compilers and Wasm to reduce exploit surface (may slow heavy web apps). Restart required.</string>
+    <string name="settings_group_proxy">Proxy (Orbot / Tor / local)</string>
+    <string name="pref_proxy_mode_title">Proxy mode</string>
+    <string name="pref_proxy_mode_incomplete_hint">%1$s — set host and port to activate. Restart required.</string>
+    <string name="pref_proxy_host_title">Proxy host</string>
+    <string name="pref_proxy_host_dialog_title">Proxy hostname or IP</string>
+    <string name="pref_proxy_host_hint">127.0.0.1</string>
+    <string name="pref_proxy_host_invalid">Enter a valid proxy hostname or IP</string>
+    <string name="pref_proxy_port_title">Proxy port</string>
+    <string name="pref_proxy_port_dialog_title">Proxy port (1–65535)</string>
+    <string name="pref_proxy_port_hint">9050</string>
+    <string name="pref_proxy_port_invalid">Port must be between 1 and 65535</string>
+    <string name="pref_proxy_no_proxy_title">Bypass proxy for</string>
+    <string name="pref_proxy_no_proxy_dialog_title">Bypass proxy hosts</string>
+    <string name="pref_proxy_no_proxy_hint">localhost, 127.0.0.1, .local</string>
+    <string name="pref_proxy_unset">Not set</string>
+    <string name="security_proxy_active">Proxy: %1$s</string>
 </resources>

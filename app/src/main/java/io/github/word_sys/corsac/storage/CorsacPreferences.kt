@@ -407,6 +407,40 @@ class CorsacPreferences(context: Context) {
             dohExcludedDomainsRaw = formatDohExcludedDomains(value)
         }
 
+    var proxyMode: String
+        get() = ProxyConfig.normalizeMode(prefs.getString(KEY_PROXY_MODE, ProxyConfig.MODE_SYSTEM))
+        set(value) {
+            prefs.edit().putString(KEY_PROXY_MODE, ProxyConfig.normalizeMode(value)).apply()
+        }
+
+    var proxyHost: String
+        get() = ProxyConfig.normalizeHost(prefs.getString(KEY_PROXY_HOST, "")).orEmpty()
+        set(value) {
+            val normalized = if (value.isBlank()) "" else ProxyConfig.normalizeHost(value).orEmpty()
+            prefs.edit().putString(KEY_PROXY_HOST, normalized).apply()
+        }
+
+    var proxyPort: Int
+        get() = prefs.getString(KEY_PROXY_PORT, "").let { ProxyConfig.parsePort(it) ?: 0 }
+        set(value) {
+            val stored = if (value in ProxyConfig.MIN_PORT..ProxyConfig.MAX_PORT) value.toString() else ""
+            prefs.edit().putString(KEY_PROXY_PORT, stored).apply()
+        }
+
+    var proxyNoProxyFor: String
+        get() = ProxyConfig.formatBypassList(prefs.getString(KEY_PROXY_NO_PROXY, ""))
+        set(value) {
+            prefs.edit().putString(KEY_PROXY_NO_PROXY, ProxyConfig.formatBypassList(value)).apply()
+        }
+
+    val proxyConfig: ProxyConfig
+        get() = ProxyConfig(
+            mode = proxyMode,
+            host = proxyHost,
+            port = proxyPort,
+            noProxyFor = proxyNoProxyFor,
+        )
+
     var globalPrivacyControlEnabled: Boolean
         get() = prefs.getBoolean(KEY_GLOBAL_PRIVACY_CONTROL, true)
         set(value) {
@@ -629,6 +663,10 @@ class CorsacPreferences(context: Context) {
         const val KEY_DOH_PROVIDER = "pref_doh_provider"
         const val KEY_DOH_CUSTOM_URI = "pref_doh_custom_uri"
         const val KEY_DOH_EXCLUDED_DOMAINS = "pref_doh_excluded_domains"
+        const val KEY_PROXY_MODE = "pref_proxy_mode"
+        const val KEY_PROXY_HOST = "pref_proxy_host"
+        const val KEY_PROXY_PORT = "pref_proxy_port"
+        const val KEY_PROXY_NO_PROXY = "pref_proxy_no_proxy"
         const val KEY_GLOBAL_PRIVACY_CONTROL = "pref_global_privacy_control"
         const val KEY_SEND_DNT = "pref_send_dnt"
         const val KEY_PRIVATE_FLAG_SECURE = "pref_private_flag_secure"

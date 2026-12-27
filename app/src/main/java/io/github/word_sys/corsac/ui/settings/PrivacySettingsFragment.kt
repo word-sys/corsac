@@ -19,6 +19,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.PrivacyProfile
+import io.github.word_sys.corsac.storage.ProxyConfig
 
 class PrivacySettingsFragment :
     PreferenceFragmentCompat(),
@@ -202,6 +203,7 @@ class PrivacySettingsFragment :
             }
 
         bindDohPreferences(runtimeManager)
+        bindProxyPreferences(runtimeManager)
 
         findPreference<Preference>(KEY_CLEAR_BROWSING_DATA)
             ?.setOnPreferenceClickListener {
@@ -387,6 +389,164 @@ class PrivacySettingsFragment :
             val provider = providerPref?.value ?: prefs.dohProvider
             refreshState(mode, provider, customUriPref?.text.orEmpty(), formatted)
             applyDohToRuntime(mode, provider, customUriPref?.text.orEmpty(), parsed)
+            if (formatted != raw) {
+                (pref as EditTextPreference).text = formatted
+                false
+            } else {
+                true
+            }
+        }
+    }
+
+    private fun bindProxyPreferences(runtimeManager: GeckoRuntimeManager?) {
+        val prefs = CorsacPreferences(requireContext())
+        val modePref = findPreference<ListPreference>(CorsacPreferences.KEY_PROXY_MODE)
+        val hostPref = findPreference<EditTextPreference>(CorsacPreferences.KEY_PROXY_HOST)
+        val portPref = findPreference<EditTextPreference>(CorsacPreferences.KEY_PROXY_PORT)
+        val bypassPref = findPreference<EditTextPreference>(CorsacPreferences.KEY_PROXY_NO_PROXY)
+
+        hostPref?.apply {
+            text = prefs.proxyHost
+            setOnBindEditTextListener { editText ->
+                editText.isSingleLine = true
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                editText.hint = getString(R.string.pref_proxy_host_hint)
+                editText.setSelection(editText.text?.length ?: 0)
+            }
+        }
+        portPref?.apply {
+            text = if (prefs.proxyPort > 0) prefs.proxyPort.toString() else ""
+            setOnBindEditTextListener { editText ->
+                editText.isSingleLine = true
+                editText.inputType = InputType.TYPE_CLASS_NUMBER
+                editText.hint = getString(R.string.pref_proxy_port_hint)
+                editText.setSelection(editText.text?.length ?: 0)
+            }
+        }
+        bypassPref?.apply {
+            text = prefs.proxyNoProxyFor
+            setOnBindEditTextListener { editText ->
+                editText.isSingleLine = true
+                editText.inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                editText.hint = getString(R.string.pref_proxy_no_proxy_hint)
+                editText.setSelection(editText.text?.length ?: 0)
+            }
+        }
+
+        fun persistAndNotify(mode: String, host: String, portRaw: String, bypassRaw: String) {
+            val config = ProxyConfig(
+                mode = mode,
+                host = ProxyConfig.normalizeHost(host).orEmpty(),
+                port = ProxyConfig.parsePort(portRaw) ?: 0,
+                noProxyFor = ProxyConfig.formatBypassList(bypassRaw),
+            )
+            runtimeManager?.persistProxyConfigPref(config)
+            Toast.makeText(
+                requireContext(),
+                R.string.pref_restart_required_notice,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+
+        fun refreshProxyState(mode: String, host: String, portRaw: String, bypassRaw: String) {
+            val isCustom = mode == ProxyConfig.MODE_SOCKS5 || mode == ProxyConfig.MODE_HTTP
+            val isActiveMode = mode != ProxyConfig.MODE_SYSTEM
+            hostPref?.isVisible = isCustom
+            portPref?.isVisible = isCustom
+            bypassPref?.isVisible = isActiveMode
+            val validHost = ProxyConfig.normalizeHost(host)
+            val validPort = ProxyConfig.parsePort(portRaw)
+
+            val modeLabel = lookupEntryLabel(modePref, mode)
+            modePref?.summary = if (isCustom && (validHost == null || validPort == null)) {
+                getString(R.string.pref_proxy_mode_incomplete_hint, modeLabel)
+            } else {
+                modeLabel
+            }
+            hostPref?.summary = validHost ?: getString(R.string.pref_proxy_unset)
+            portPref?.summary = validPort?.toString() ?: getString(R.string.pref_proxy_unset)
+            val formattedBypass = ProxyConfig.formatBypassList(bypassRaw)
+            bypassPref?.summary = formattedBypass.ifEmpty {
+                if (mode == ProxyConfig.MODE_ORBOT) ProxyConfig.DEFAULT_ORBOT_BYPASS else getString(R.string.pref_doh_excluded_domains_none)
+            }
+        }
+
+        val initialPortRaw = if (prefs.proxyPort > 0) prefs.proxyPort.toString() else ""
+        refreshProxyState(prefs.proxyMode, prefs.proxyHost, initialPortRaw, prefs.proxyNoProxyFor)
+
+        modePref?.setOnPreferenceChangeListener { _, newValue ->
+            val mode = ProxyConfig.normalizeMode(newValue as? String)
+            val host = hostPref?.text.orEmpty()
+            val portRaw = portPref?.text.orEmpty()
+            val bypassRaw = bypassPref?.text.orEmpty()
+            refreshProxyState(mode, host, portRaw, bypassRaw)
+            persistAndNotify(mode, host, portRaw, bypassRaw)
+            true
+        }
+
+        hostPref?.setOnPreferenceChangeListener { pref, newValue ->
+            val raw = (newValue as? String).orEmpty()
+            val normalized = if (raw.isBlank()) {
+                ""
+            } else {
+                ProxyConfig.normalizeHost(raw) ?: run {
+                    Toast.makeText(
+                        requireContext(),
+                        R.string.pref_proxy_host_invalid,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@setOnPreferenceChangeListener false
+                }
+            }
+            val mode = modePref?.value ?: prefs.proxyMode
+            val portRaw = portPref?.text.orEmpty()
+            val bypassRaw = bypassPref?.text.orEmpty()
+            refreshProxyState(mode, normalized, portRaw, bypassRaw)
+            persistAndNotify(mode, normalized, portRaw, bypassRaw)
+            if (normalized != raw) {
+                (pref as EditTextPreference).text = normalized
+                false
+            } else {
+                true
+            }
+        }
+
+        portPref?.setOnPreferenceChangeListener { pref, newValue ->
+            val raw = (newValue as? String).orEmpty().trim()
+            val normalized = if (raw.isEmpty()) {
+                ""
+            } else {
+                val parsed = ProxyConfig.parsePort(raw) ?: run {
+                    Toast.makeText(
+                        requireContext(),
+                        R.string.pref_proxy_port_invalid,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    return@setOnPreferenceChangeListener false
+                }
+                parsed.toString()
+            }
+            val mode = modePref?.value ?: prefs.proxyMode
+            val host = hostPref?.text.orEmpty()
+            val bypassRaw = bypassPref?.text.orEmpty()
+            refreshProxyState(mode, host, normalized, bypassRaw)
+            persistAndNotify(mode, host, normalized, bypassRaw)
+            if (normalized != raw) {
+                (pref as EditTextPreference).text = normalized
+                false
+            } else {
+                true
+            }
+        }
+
+        bypassPref?.setOnPreferenceChangeListener { pref, newValue ->
+            val raw = (newValue as? String).orEmpty()
+            val formatted = ProxyConfig.formatBypassList(raw)
+            val mode = modePref?.value ?: prefs.proxyMode
+            val host = hostPref?.text.orEmpty()
+            val portRaw = portPref?.text.orEmpty()
+            refreshProxyState(mode, host, portRaw, formatted)
+            persistAndNotify(mode, host, portRaw, formatted)
             if (formatted != raw) {
                 (pref as EditTextPreference).text = formatted
                 false

@@ -217,6 +217,10 @@ class BackupRepository(
         put("dohProvider", preferences.dohProvider)
         put("dohCustomUri", preferences.dohCustomUri)
         put("dohExcludedDomainsRaw", preferences.dohExcludedDomainsRaw)
+        put("proxyMode", preferences.proxyMode)
+        put("proxyHost", preferences.proxyHost)
+        put("proxyPort", preferences.proxyPort)
+        put("proxyNoProxyFor", preferences.proxyNoProxyFor)
         put("clearDataOnQuitEnabled", preferences.clearDataOnQuitEnabled)
         put("clearOnQuitCategories", JSONArray(preferences.clearOnQuitCategories.sorted()))
         put("automaticFontSizing", preferences.automaticFontSizing)
@@ -255,6 +259,10 @@ class BackupRepository(
         if (obj.has("dohProvider")) { preferences.dohProvider = obj.optString("dohProvider"); applied++ }
         if (obj.has("dohCustomUri")) { preferences.dohCustomUri = obj.optString("dohCustomUri"); applied++ }
         if (obj.has("dohExcludedDomainsRaw")) { preferences.dohExcludedDomainsRaw = obj.optString("dohExcludedDomainsRaw"); applied++ }
+        if (obj.has("proxyMode")) { preferences.proxyMode = obj.optString("proxyMode"); applied++ }
+        if (obj.has("proxyHost")) { preferences.proxyHost = obj.optString("proxyHost"); applied++ }
+        if (obj.has("proxyPort")) { preferences.proxyPort = obj.optInt("proxyPort"); applied++ }
+        if (obj.has("proxyNoProxyFor")) { preferences.proxyNoProxyFor = obj.optString("proxyNoProxyFor"); applied++ }
         if (obj.has("clearDataOnQuitEnabled")) { preferences.clearDataOnQuitEnabled = obj.optBoolean("clearDataOnQuitEnabled"); applied++ }
         obj.optJSONArray("clearOnQuitCategories")?.let { catArr ->
             val set = mutableSetOf<String>()

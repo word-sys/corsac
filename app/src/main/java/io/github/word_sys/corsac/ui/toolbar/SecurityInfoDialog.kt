@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.ui.toolbar
 
 import android.app.Activity
 import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
@@ -138,6 +139,34 @@ object SecurityInfoDialog {
         )
         binding.securityStatusText.setText(statusRes)
         binding.securityStatusText.setTextColor(statusColor)
+
+        val proxyBadge = if (!isLocal) {
+            CorsacPreferences(activity).proxyConfig.displayBadge()
+        } else {
+            null
+        }
+        if (proxyBadge != null) {
+            val density = activity.resources.displayMetrics.density
+            val surface = ThemeController.resolveThemeColor(
+                activity,
+                R.attr.corsacChromeSurface,
+                R.color.chrome_surface,
+            )
+            val divider = ThemeController.resolveThemeColor(
+                activity,
+                R.attr.corsacChromeDivider,
+                R.color.chrome_divider,
+            )
+            binding.securityProxyBadge.text = activity.getString(R.string.security_proxy_active, proxyBadge)
+            binding.securityProxyBadge.background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                setColor(surface)
+                setStroke((1f * density).toInt().coerceAtLeast(1), divider)
+            }
+            binding.securityProxyBadge.visibility = View.VISIBLE
+        } else {
+            binding.securityProxyBadge.visibility = View.GONE
+        }
 
         val cert = info?.certificate
         if (cert != null) {

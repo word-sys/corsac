@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Looper
 import io.github.word_sys.corsac.BuildConfig
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.storage.ProxyConfig
 import io.github.word_sys.corsac.tabs.SessionPool
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import java.io.File
@@ -118,7 +119,11 @@ class GeckoRuntimeManager(context: Context) {
             key == CorsacPreferences.KEY_REFERER_TRIMMING ||
             key == CorsacPreferences.KEY_BLOCK_WEB_FONTS ||
             key == CorsacPreferences.KEY_IMAGE_LOADING_POLICY ||
-            key == CorsacPreferences.KEY_HARDENED_JS_NO_JIT
+            key == CorsacPreferences.KEY_HARDENED_JS_NO_JIT ||
+            key == CorsacPreferences.KEY_PROXY_MODE ||
+            key == CorsacPreferences.KEY_PROXY_HOST ||
+            key == CorsacPreferences.KEY_PROXY_PORT ||
+            key == CorsacPreferences.KEY_PROXY_NO_PROXY
         ) {
             persistRuntimeConfigPrefs(prefs)
             return
@@ -199,6 +204,7 @@ class GeckoRuntimeManager(context: Context) {
                 blockWebFonts = prefs.blockWebFontsEnabled,
                 imageLoadingPolicy = prefs.imageLoadingPolicy,
                 hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
+                proxyConfig = prefs.proxyConfig,
             )
             val builder = GeckoRuntimeSettings.Builder()
                 .configFilePath(configFile.absolutePath)
@@ -355,6 +361,7 @@ class GeckoRuntimeManager(context: Context) {
             blockWebFonts = prefs.blockWebFontsEnabled,
             imageLoadingPolicy = prefs.imageLoadingPolicy,
             hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
+            proxyConfig = prefs.proxyConfig,
         )
     }
 
@@ -367,6 +374,7 @@ class GeckoRuntimeManager(context: Context) {
         blockWebFonts: Boolean = prefs.blockWebFontsEnabled,
         imageLoadingPolicy: String = prefs.imageLoadingPolicy,
         hardenedJsNoJit: Boolean = prefs.hardenedJsNoJitEnabled,
+        proxyConfig: ProxyConfig = prefs.proxyConfig,
     ) {
         ensureRuntimeConfigFile(
             sendDoNotTrack = sendDoNotTrack,
@@ -376,6 +384,7 @@ class GeckoRuntimeManager(context: Context) {
             blockWebFonts = blockWebFonts,
             imageLoadingPolicy = imageLoadingPolicy,
             hardenedJsNoJit = hardenedJsNoJit,
+            proxyConfig = proxyConfig,
         )
     }
 
@@ -407,6 +416,10 @@ class GeckoRuntimeManager(context: Context) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), hardenedJsNoJit = enabled)
     }
 
+    fun persistProxyConfigPref(proxyConfig: ProxyConfig) {
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), proxyConfig = proxyConfig)
+    }
+
     private fun ensureRuntimeConfigFile(
         sendDoNotTrack: Boolean,
         resistFingerprinting: Boolean,
@@ -415,6 +428,7 @@ class GeckoRuntimeManager(context: Context) {
         blockWebFonts: Boolean,
         imageLoadingPolicy: String,
         hardenedJsNoJit: Boolean,
+        proxyConfig: ProxyConfig,
     ): File {
         val tuning = resolveDeviceTuningProfile(appContext)
         val yaml = buildRuntimeConfigYaml(
@@ -426,6 +440,7 @@ class GeckoRuntimeManager(context: Context) {
             blockWebFonts = blockWebFonts,
             imageLoadingPolicy = imageLoadingPolicy,
             hardenedJsNoJit = hardenedJsNoJit,
+            proxyConfig = proxyConfig,
         )
         val cachedFile = cachedConfigFile
         if (cachedFile != null && cachedConfigYaml == yaml) {
@@ -567,11 +582,13 @@ class GeckoRuntimeManager(context: Context) {
             blockWebFonts: Boolean = false,
             imageLoadingPolicy: String = CorsacPreferences.IMAGES_ALLOW_ALL,
             hardenedJsNoJit: Boolean = false,
+            proxyConfig: ProxyConfig = ProxyConfig.DIRECT,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
             val imageDefault = mapImageLoadingPolicy(imageLoadingPolicy)
             val enableJit = !hardenedJsNoJit
+            val proxyBlock = buildProxyYamlBlock(proxyConfig)
             return "prefs:\n" +
                 "  security.chrome_baseline_csp.enabled: false\n" +
                 "  pdfjs.disabled: false\n" +
@@ -589,6 +606,7 @@ class GeckoRuntimeManager(context: Context) {
                 "  javascript.options.baselinejit: $enableJit\n" +
                 "  javascript.options.blinterp: $enableJit\n" +
                 "  javascript.options.wasm: $enableJit\n" +
+                proxyBlock +
                 "  security.webauth.webauthn: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2.residentkey: false\n" +
@@ -601,6 +619,48 @@ class GeckoRuntimeManager(context: Context) {
                 "  network.http.referer.XOriginTrimmingPolicy: $refererTrim\n" +
                 "  privacy.donottrackheader.enabled: $sendDoNotTrack\n" +
                 "  privacy.resistFingerprinting: $resistFingerprinting\n"
+        }
+
+        private fun buildProxyYamlBlock(proxyConfig: ProxyConfig): String {
+            val endpoint = proxyConfig.effectiveEndpoint()
+            val bypass = proxyConfig.effectiveBypassList()
+            return if (endpoint != null && (proxyConfig.mode == ProxyConfig.MODE_ORBOT || proxyConfig.mode == ProxyConfig.MODE_SOCKS5)) {
+                val (host, port) = endpoint
+                "  network.proxy.type: 1\n" +
+                    "  network.proxy.socks: \"$host\"\n" +
+                    "  network.proxy.socks_port: $port\n" +
+                    "  network.proxy.socks_version: 5\n" +
+                    "  network.proxy.socks_remote_dns: true\n" +
+                    "  network.proxy.socks5_remote_dns: true\n" +
+                    "  network.proxy.http: \"\"\n" +
+                    "  network.proxy.http_port: 0\n" +
+                    "  network.proxy.ssl: \"\"\n" +
+                    "  network.proxy.ssl_port: 0\n" +
+                    "  network.proxy.no_proxies_on: \"$bypass\"\n"
+            } else if (endpoint != null && proxyConfig.mode == ProxyConfig.MODE_HTTP) {
+                val (host, port) = endpoint
+                "  network.proxy.type: 1\n" +
+                    "  network.proxy.http: \"$host\"\n" +
+                    "  network.proxy.http_port: $port\n" +
+                    "  network.proxy.ssl: \"$host\"\n" +
+                    "  network.proxy.ssl_port: $port\n" +
+                    "  network.proxy.socks: \"\"\n" +
+                    "  network.proxy.socks_port: 0\n" +
+                    "  network.proxy.socks_remote_dns: false\n" +
+                    "  network.proxy.socks5_remote_dns: false\n" +
+                    "  network.proxy.no_proxies_on: \"$bypass\"\n"
+            } else {
+                "  network.proxy.type: 5\n" +
+                    "  network.proxy.socks: \"\"\n" +
+                    "  network.proxy.socks_port: 0\n" +
+                    "  network.proxy.http: \"\"\n" +
+                    "  network.proxy.http_port: 0\n" +
+                    "  network.proxy.ssl: \"\"\n" +
+                    "  network.proxy.ssl_port: 0\n" +
+                    "  network.proxy.socks_remote_dns: true\n" +
+                    "  network.proxy.socks5_remote_dns: true\n" +
+                    "  network.proxy.no_proxies_on: \"\"\n"
+            }
         }
 
         // Matches Firefox Android ETP presets; omits AntiTracking.CONTENT (content-track-digest256)

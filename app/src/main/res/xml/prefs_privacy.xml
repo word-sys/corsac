@@ -193,6 +193,41 @@
 
     <PreferenceCategory
         app:iconSpaceReserved="false"
+        app:title="@string/settings_group_proxy">
+
+        <ListPreference
+            app:defaultValue="system"
+            app:entries="@array/pref_proxy_mode_entries"
+            app:entryValues="@array/pref_proxy_mode_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_proxy_mode"
+            app:title="@string/pref_proxy_mode_title" />
+
+        <EditTextPreference
+            app:defaultValue=""
+            app:dialogTitle="@string/pref_proxy_host_dialog_title"
+            app:iconSpaceReserved="false"
+            app:key="pref_proxy_host"
+            app:title="@string/pref_proxy_host_title" />
+
+        <EditTextPreference
+            app:defaultValue=""
+            app:dialogTitle="@string/pref_proxy_port_dialog_title"
+            app:iconSpaceReserved="false"
+            app:key="pref_proxy_port"
+            app:title="@string/pref_proxy_port_title" />
+
+        <EditTextPreference
+            app:defaultValue=""
+            app:dialogTitle="@string/pref_proxy_no_proxy_dialog_title"
+            app:iconSpaceReserved="false"
+            app:key="pref_proxy_no_proxy"
+            app:title="@string/pref_proxy_no_proxy_title" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
         app:title="@string/settings_group_browsing_data">
 
         <Preference
