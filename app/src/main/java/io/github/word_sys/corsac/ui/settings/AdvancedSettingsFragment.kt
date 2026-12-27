@@ -3,10 +3,16 @@ package io.github.word_sys.corsac.ui.settings
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -14,12 +20,41 @@ import androidx.preference.SeekBarPreference
 import androidx.preference.SwitchPreferenceCompat
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.storage.BackupRepository
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.storage.EncryptedBackupCodec
+import io.github.word_sys.corsac.storage.SearchEngineStore
 import io.github.word_sys.corsac.ui.BrowserActivity
+import java.util.Arrays
+import javax.crypto.AEADBadTagException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class AdvancedSettingsFragment :
     PreferenceFragmentCompat(),
     SettingsTitleProvider {
+
+    private var pendingExportPassphrase: CharArray? = null
+
+    private val exportBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val pass = pendingExportPassphrase
+        pendingExportPassphrase = null
+        if (uri == null || pass == null || !isAdded) {
+            if (pass != null) Arrays.fill(pass, '\u0000')
+            return@registerForActivityResult
+        }
+        performBackupExport(uri, pass)
+    }
+
+    private val importBackupLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null || !isAdded) return@registerForActivityResult
+        showImportPassphraseDialog(uri)
+    }
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.prefs_advanced, rootKey)
@@ -158,6 +193,165 @@ class AdvancedSettingsFragment :
             showAboutConfigWarningDialog()
             true
         }
+
+        findPreference<Preference>(KEY_EXPORT_BACKUP)?.setOnPreferenceClickListener {
+            showExportPassphraseDialog()
+            true
+        }
+
+        findPreference<Preference>(KEY_IMPORT_BACKUP)?.setOnPreferenceClickListener {
+            importBackupLauncher.launch(arrayOf("*/*"))
+            true
+        }
+    }
+
+    override fun onDestroyView() {
+        pendingExportPassphrase?.let { Arrays.fill(it, '\u0000') }
+        pendingExportPassphrase = null
+        super.onDestroyView()
+    }
+
+    private fun buildBackupRepository(): BackupRepository {
+        val app = CorsacApplication.from(requireContext())
+        return BackupRepository(
+            bookmarkRepository = app.bookmarkRepository,
+            sitePermissionRepository = app.sitePermissionRepository,
+            searchEngineStore = SearchEngineStore(app),
+            containerStore = app.containerStore,
+            preferences = app.preferences,
+        )
+    }
+
+    private fun showExportPassphraseDialog() {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        val passInput = EditText(ctx).apply {
+            hint = getString(R.string.backup_passphrase_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        val confirmInput = EditText(ctx).apply {
+            hint = getString(R.string.backup_passphrase_confirm_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        container.addView(passInput)
+        container.addView(confirmInput)
+
+        val dialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.backup_export_dialog_title)
+            .setView(container)
+            .setPositiveButton(R.string.backup_action_export, null)
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        dialog.show()
+
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            val pass = passInput.text?.toString().orEmpty()
+            val confirm = confirmInput.text?.toString().orEmpty()
+            if (pass.length < MIN_BACKUP_PASSPHRASE_LENGTH) {
+                Toast.makeText(ctx, R.string.backup_error_passphrase_short, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            if (pass != confirm) {
+                Toast.makeText(ctx, R.string.backup_error_passphrase_mismatch, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            pendingExportPassphrase?.let { Arrays.fill(it, '\u0000') }
+            pendingExportPassphrase = pass.toCharArray()
+            dialog.dismiss()
+            exportBackupLauncher.launch(DEFAULT_BACKUP_FILENAME)
+        }
+    }
+
+    private fun showImportPassphraseDialog(uri: Uri) {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val pad = (16 * density).toInt()
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad / 2, pad, pad / 2)
+        }
+        val passInput = EditText(ctx).apply {
+            hint = getString(R.string.backup_passphrase_hint)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            isSingleLine = true
+        }
+        container.addView(passInput)
+
+        AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.backup_import_dialog_title)
+            .setView(container)
+            .setPositiveButton(R.string.backup_action_import) { _, _ ->
+                val pass = passInput.text?.toString().orEmpty().toCharArray()
+                performBackupImport(uri, pass)
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .show()
+    }
+
+    private fun performBackupExport(uri: Uri, passphrase: CharArray) {
+        val appContext = requireContext().applicationContext
+        val repo = buildBackupRepository()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val result = try {
+                val bytes = repo.exportEncrypted(passphrase)
+                withContext(Dispatchers.IO) {
+                    appContext.contentResolver.openOutputStream(uri)?.use { out ->
+                        out.write(bytes)
+                        out.flush()
+                    } ?: error("Output stream unavailable")
+                }
+                true
+            } catch (_: Throwable) {
+                false
+            } finally {
+                Arrays.fill(passphrase, '\u0000')
+            }
+            if (isAdded) {
+                Toast.makeText(
+                    requireContext(),
+                    if (result) R.string.backup_export_success else R.string.backup_export_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    private fun performBackupImport(uri: Uri, passphrase: CharArray) {
+        val app = CorsacApplication.from(requireContext())
+        val repo = buildBackupRepository()
+        viewLifecycleOwner.lifecycleScope.launch {
+            val message = try {
+                val bytes = withContext(Dispatchers.IO) {
+                    app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Input stream unavailable")
+                }
+                val summary = repo.importEncrypted(bytes, passphrase)
+                app.runtimeManager.applyPrivacyPreferences(app.preferences)
+                getString(
+                    R.string.backup_import_success,
+                    summary.bookmarksImported,
+                    summary.sitePermissionsImported,
+                )
+            } catch (_: AEADBadTagException) {
+                getString(R.string.backup_import_wrong_passphrase)
+            } catch (_: EncryptedBackupCodec.InvalidBackupFormatException) {
+                getString(R.string.backup_import_wrong_passphrase)
+            } catch (_: Throwable) {
+                getString(R.string.backup_import_failed)
+            } finally {
+                Arrays.fill(passphrase, '\u0000')
+            }
+            if (isAdded) {
+                Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -195,6 +389,10 @@ class AdvancedSettingsFragment :
     companion object {
         const val KEY_OPEN_EXTENSIONS = "pref_open_extensions"
         const val KEY_OPEN_ABOUT_CONFIG = "pref_open_about_config"
+        const val KEY_EXPORT_BACKUP = "pref_export_backup"
+        const val KEY_IMPORT_BACKUP = "pref_import_backup"
         const val URL_ABOUT_CONFIG = "about:config"
+        private const val DEFAULT_BACKUP_FILENAME = "corsac-backup.corsac-backup"
+        private const val MIN_BACKUP_PASSPHRASE_LENGTH = 6
     }
 }

@@ -508,4 +508,22 @@
     <string name="pref_block_web_fonts_title">Block downloadable web fonts</string>
     <string name="pref_block_web_fonts_summary">Use system fonts to save data and speed up page loads. Restart required.</string>
     <string name="pref_image_loading_title">Image loading</string>
+    <string name="settings_group_local_backup">Encrypted local backup</string>
+    <string name="pref_export_backup_title">Export encrypted backup</string>
+    <string name="pref_export_backup_summary">Save bookmarks, settings, containers, and site exceptions to a passphrase-encrypted file</string>
+    <string name="pref_import_backup_title">Import encrypted backup</string>
+    <string name="pref_import_backup_summary">Restore from a local .corsac-backup file (no cloud or account required)</string>
+    <string name="backup_export_dialog_title">Set backup passphrase</string>
+    <string name="backup_import_dialog_title">Enter backup passphrase</string>
+    <string name="backup_passphrase_hint">Passphrase (min 6 characters)</string>
+    <string name="backup_passphrase_confirm_hint">Confirm passphrase</string>
+    <string name="backup_error_passphrase_short">Passphrase must be at least 6 characters</string>
+    <string name="backup_error_passphrase_mismatch">Passphrases do not match</string>
+    <string name="backup_export_success">Encrypted backup saved</string>
+    <string name="backup_export_failed">Could not export encrypted backup</string>
+    <string name="backup_import_success">Restored backup (%1$d bookmarks, %2$d site exceptions)</string>
+    <string name="backup_import_wrong_passphrase">Wrong passphrase or corrupted backup file</string>
+    <string name="backup_import_failed">Could not import backup file</string>
+    <string name="backup_action_export">Export</string>
+    <string name="backup_action_import">Import</string>
 </resources>

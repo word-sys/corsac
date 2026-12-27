@@ -92,4 +92,24 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:title="@string/settings_group_local_backup">
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_export_backup"
+            app:persistent="false"
+            app:summary="@string/pref_export_backup_summary"
+            app:title="@string/pref_export_backup_title" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_import_backup"
+            app:persistent="false"
+            app:summary="@string/pref_import_backup_summary"
+            app:title="@string/pref_import_backup_title" />
+
+    </PreferenceCategory>
+
 </androidx.preference.PreferenceScreen>

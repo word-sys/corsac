@@ -1,0 +1,287 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.storage
+
+import io.github.word_sys.corsac.BuildConfig
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+class BackupRepository(
+    private val bookmarkRepository: BookmarkRepository,
+    private val sitePermissionRepository: SitePermissionRepository,
+    private val searchEngineStore: SearchEngineStore,
+    private val containerStore: ContainerStore,
+    private val preferences: CorsacPreferences,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+) {
+    data class ImportSummary(
+        val bookmarksImported: Int,
+        val searchEnginesImported: Int,
+        val containersImported: Int,
+        val sitePermissionsImported: Int,
+        val preferencesApplied: Int,
+    )
+
+    suspend fun exportEncrypted(
+        passphrase: CharArray,
+        iterations: Int = EncryptedBackupCodec.DEFAULT_ITERATIONS,
+    ): ByteArray = withContext(ioDispatcher) {
+        val root = JSONObject().apply {
+            put(KEY_FORMAT, FORMAT_ID)
+            put(KEY_SCHEMA_VERSION, SCHEMA_VERSION)
+            put(KEY_EXPORTED_AT, System.currentTimeMillis())
+            put(KEY_APP_VERSION, BuildConfig.VERSION_NAME)
+            put(KEY_BOOKMARKS, JSONObject(BookmarkHtmlCodec.exportJson(bookmarkRepository.listAll())))
+            put(KEY_SEARCH_ENGINES, encodeSearchEngines())
+            put(KEY_CONTAINERS, encodeCustomContainers())
+            put(KEY_SITE_PERMISSIONS, encodeSitePermissions())
+            put(KEY_PREFERENCES, encodePreferences())
+        }
+        EncryptedBackupCodec.encrypt(root.toString(), passphrase, iterations)
+    }
+
+    suspend fun importEncrypted(
+        envelope: ByteArray,
+        passphrase: CharArray,
+    ): ImportSummary = withContext(ioDispatcher) {
+        val json = EncryptedBackupCodec.decrypt(envelope, passphrase)
+        val root = try {
+            JSONObject(json)
+        } catch (_: Exception) {
+            throw EncryptedBackupCodec.InvalidBackupFormatException("Backup payload is not valid JSON")
+        }
+        if (root.optString(KEY_FORMAT) != FORMAT_ID || root.optInt(KEY_SCHEMA_VERSION) != SCHEMA_VERSION) {
+            throw EncryptedBackupCodec.InvalidBackupFormatException("Unsupported backup payload schema")
+        }
+
+        val bookmarksCount = root.optJSONObject(KEY_BOOKMARKS)?.let { bmObj ->
+            val nodes = BookmarkHtmlCodec.parseJson(bmObj.toString())
+            BookmarkHtmlCodec.importIntoRepository(nodes, bookmarkRepository)
+        } ?: 0
+
+        val enginesCount = root.optJSONObject(KEY_SEARCH_ENGINES)?.let { decodeSearchEngines(it) } ?: 0
+        val containersCount = root.optJSONArray(KEY_CONTAINERS)?.let { decodeCustomContainers(it) } ?: 0
+        val permsCount = root.optJSONArray(KEY_SITE_PERMISSIONS)?.let { decodeSitePermissions(it) } ?: 0
+        val prefsCount = root.optJSONObject(KEY_PREFERENCES)?.let { decodePreferences(it) } ?: 0
+
+        ImportSummary(
+            bookmarksImported = bookmarksCount,
+            searchEnginesImported = enginesCount,
+            containersImported = containersCount,
+            sitePermissionsImported = permsCount,
+            preferencesApplied = prefsCount,
+        )
+    }
+
+    private fun encodeSearchEngines(): JSONObject {
+        val customArr = JSONArray()
+        searchEngineStore.getCustomEngines().forEach { engine ->
+            customArr.put(
+                JSONObject().apply {
+                    put("name", engine.name)
+                    put("searchUrlTemplate", engine.searchUrlTemplate)
+                    if (engine.suggestionUrlTemplate != null) {
+                        put("suggestionUrlTemplate", engine.suggestionUrlTemplate)
+                    }
+                },
+            )
+        }
+        return JSONObject().apply {
+            val active = searchEngineStore.getActiveEngine()
+            put("activeEngineId", active.id)
+            put("activeEngineTemplate", active.searchUrlTemplate)
+            put("customEngines", customArr)
+        }
+    }
+
+    private fun decodeSearchEngines(obj: JSONObject): Int {
+        var added = 0
+        val existingByTemplate = searchEngineStore.getAllEngines()
+            .associateBy { it.searchUrlTemplate }
+            .toMutableMap()
+
+        val customArr = obj.optJSONArray("customEngines")
+        if (customArr != null) {
+            for (i in 0 until customArr.length()) {
+                val item = customArr.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                val template = item.optString("searchUrlTemplate")
+                val suggest = item.optString("suggestionUrlTemplate").takeIf { it.isNotBlank() }
+                if (template in existingByTemplate) continue
+                val created = searchEngineStore.addCustomEngine(name, template, suggest)
+                if (created != null) {
+                    existingByTemplate[created.searchUrlTemplate] = created
+                    added += 1
+                }
+            }
+        }
+        val activeTemplate = obj.optString("activeEngineTemplate").takeIf { it.isNotBlank() }
+        val activeId = obj.optString("activeEngineId").takeIf { it.isNotBlank() }
+        val resolvedId = activeTemplate?.let { existingByTemplate[it]?.id } ?: activeId
+        if (resolvedId != null) {
+            searchEngineStore.setActiveEngine(resolvedId)
+        }
+        return added
+    }
+
+    private fun encodeCustomContainers(): JSONArray {
+        val arr = JSONArray()
+        containerStore.getCustomContainers().forEach { container ->
+            arr.put(
+                JSONObject().apply {
+                    put("name", container.name)
+                    put("colorIndex", container.colorIndex)
+                    put("isDisposable", container.isDisposable)
+                },
+            )
+        }
+        return arr
+    }
+
+    private fun decodeCustomContainers(arr: JSONArray): Int {
+        var added = 0
+        val existingNames = containerStore.getAllContainers()
+            .map { it.name.lowercase() }
+            .toMutableSet()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val name = item.optString("name").trim()
+            if (name.isEmpty() || name.lowercase() in existingNames) continue
+            val created = containerStore.addCustomContainer(
+                name = name,
+                colorIndex = item.optInt("colorIndex", 0),
+                isDisposable = item.optBoolean("isDisposable", false),
+            )
+            if (created != null) {
+                existingNames.add(created.name.lowercase())
+                added += 1
+            }
+        }
+        return added
+    }
+
+    private suspend fun encodeSitePermissions(): JSONArray {
+        val arr = JSONArray()
+        sitePermissionRepository.listAll().forEach { entity ->
+            arr.put(
+                JSONObject().apply {
+                    put("origin", entity.origin)
+                    put("permissionType", entity.permissionType)
+                    put("allowed", entity.allowed)
+                },
+            )
+        }
+        return arr
+    }
+
+    private suspend fun decodeSitePermissions(arr: JSONArray): Int {
+        var applied = 0
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val origin = item.optString("origin")
+            val type = item.optString("permissionType")
+            if (!item.has("allowed")) continue
+            val allowed = item.optBoolean("allowed")
+            if (sitePermissionRepository.setPermission(origin, type, allowed) != null) {
+                applied += 1
+            }
+        }
+        return applied
+    }
+
+    private fun encodePreferences(): JSONObject = JSONObject().apply {
+        put("homepageUrl", preferences.homepageUrl)
+        put("restoreTabsOnStartup", preferences.restoreTabsOnStartup)
+        put("idleTabSleepMode", preferences.idleTabSleepMode)
+        put("pullToRefreshEnabled", preferences.pullToRefreshEnabled)
+        put("toolbarPosition", preferences.toolbarPositionValue)
+        put("hideToolbarOnScroll", preferences.hideToolbarOnScroll)
+        put("trackingProtectionLevel", preferences.trackingProtectionLevel)
+        put("cookiePolicy", preferences.cookiePolicy)
+        put("queryParameterStrippingMode", preferences.queryParameterStrippingMode)
+        put("stripTrackingOnShareEnabled", preferences.stripTrackingOnShareEnabled)
+        put("bounceTrackingProtectionMode", preferences.bounceTrackingProtectionMode)
+        put("fingerprintingProtectionMode", preferences.fingerprintingProtectionMode)
+        put("resistFingerprintingEnabled", preferences.resistFingerprintingEnabled)
+        put("httpsOnlyMode", preferences.httpsOnlyMode)
+        put("safeBrowsingEnabled", preferences.safeBrowsingEnabled)
+        put("safeBrowsingRealTimeEnabled", preferences.safeBrowsingRealTimeEnabled)
+        put("globalPrivacyControlEnabled", preferences.globalPrivacyControlEnabled)
+        put("sendDoNotTrackEnabled", preferences.sendDoNotTrackEnabled)
+        put("privateFlagSecureEnabled", preferences.privateFlagSecureEnabled)
+        put("webrtcPolicy", preferences.webrtcPolicy)
+        put("refererTrimmingPolicy", preferences.refererTrimmingPolicy)
+        put("dohMode", preferences.dohMode)
+        put("dohProvider", preferences.dohProvider)
+        put("dohCustomUri", preferences.dohCustomUri)
+        put("dohExcludedDomainsRaw", preferences.dohExcludedDomainsRaw)
+        put("clearDataOnQuitEnabled", preferences.clearDataOnQuitEnabled)
+        put("clearOnQuitCategories", JSONArray(preferences.clearOnQuitCategories.sorted()))
+        put("automaticFontSizing", preferences.automaticFontSizing)
+        put("fontSizePercent", preferences.fontSizePercent)
+        put("openLinksInExternalApps", preferences.openLinksInAppsPolicy)
+        put("blockWebFontsEnabled", preferences.blockWebFontsEnabled)
+        put("imageLoadingPolicy", preferences.imageLoadingPolicy)
+    }
+
+    private fun decodePreferences(obj: JSONObject): Int {
+        var applied = 0
+        if (obj.has("homepageUrl")) { preferences.homepageUrl = obj.optString("homepageUrl"); applied++ }
+        if (obj.has("restoreTabsOnStartup")) { preferences.restoreTabsOnStartup = obj.optBoolean("restoreTabsOnStartup"); applied++ }
+        if (obj.has("idleTabSleepMode")) { preferences.idleTabSleepMode = obj.optString("idleTabSleepMode"); applied++ }
+        if (obj.has("pullToRefreshEnabled")) { preferences.pullToRefreshEnabled = obj.optBoolean("pullToRefreshEnabled"); applied++ }
+        if (obj.has("toolbarPosition")) { preferences.toolbarPositionValue = obj.optString("toolbarPosition"); applied++ }
+        if (obj.has("hideToolbarOnScroll")) { preferences.hideToolbarOnScroll = obj.optBoolean("hideToolbarOnScroll"); applied++ }
+        if (obj.has("trackingProtectionLevel")) { preferences.trackingProtectionLevel = obj.optString("trackingProtectionLevel"); applied++ }
+        if (obj.has("cookiePolicy")) { preferences.cookiePolicy = obj.optString("cookiePolicy"); applied++ }
+        if (obj.has("queryParameterStrippingMode")) { preferences.queryParameterStrippingMode = obj.optString("queryParameterStrippingMode"); applied++ }
+        if (obj.has("stripTrackingOnShareEnabled")) { preferences.stripTrackingOnShareEnabled = obj.optBoolean("stripTrackingOnShareEnabled"); applied++ }
+        if (obj.has("bounceTrackingProtectionMode")) { preferences.bounceTrackingProtectionMode = obj.optString("bounceTrackingProtectionMode"); applied++ }
+        if (obj.has("fingerprintingProtectionMode")) { preferences.fingerprintingProtectionMode = obj.optString("fingerprintingProtectionMode"); applied++ }
+        if (obj.has("resistFingerprintingEnabled")) { preferences.resistFingerprintingEnabled = obj.optBoolean("resistFingerprintingEnabled"); applied++ }
+        if (obj.has("httpsOnlyMode")) { preferences.httpsOnlyMode = obj.optString("httpsOnlyMode"); applied++ }
+        if (obj.has("safeBrowsingEnabled")) { preferences.safeBrowsingEnabled = obj.optBoolean("safeBrowsingEnabled"); applied++ }
+        if (obj.has("safeBrowsingRealTimeEnabled")) { preferences.safeBrowsingRealTimeEnabled = obj.optBoolean("safeBrowsingRealTimeEnabled"); applied++ }
+        if (obj.has("globalPrivacyControlEnabled")) { preferences.globalPrivacyControlEnabled = obj.optBoolean("globalPrivacyControlEnabled"); applied++ }
+        if (obj.has("sendDoNotTrackEnabled")) { preferences.sendDoNotTrackEnabled = obj.optBoolean("sendDoNotTrackEnabled"); applied++ }
+        if (obj.has("privateFlagSecureEnabled")) { preferences.privateFlagSecureEnabled = obj.optBoolean("privateFlagSecureEnabled"); applied++ }
+        if (obj.has("webrtcPolicy")) { preferences.webrtcPolicy = obj.optString("webrtcPolicy"); applied++ }
+        if (obj.has("refererTrimmingPolicy")) { preferences.refererTrimmingPolicy = obj.optString("refererTrimmingPolicy"); applied++ }
+        if (obj.has("dohMode")) { preferences.dohMode = obj.optString("dohMode"); applied++ }
+        if (obj.has("dohProvider")) { preferences.dohProvider = obj.optString("dohProvider"); applied++ }
+        if (obj.has("dohCustomUri")) { preferences.dohCustomUri = obj.optString("dohCustomUri"); applied++ }
+        if (obj.has("dohExcludedDomainsRaw")) { preferences.dohExcludedDomainsRaw = obj.optString("dohExcludedDomainsRaw"); applied++ }
+        if (obj.has("clearDataOnQuitEnabled")) { preferences.clearDataOnQuitEnabled = obj.optBoolean("clearDataOnQuitEnabled"); applied++ }
+        obj.optJSONArray("clearOnQuitCategories")?.let { catArr ->
+            val set = mutableSetOf<String>()
+            for (i in 0 until catArr.length()) {
+                val value = catArr.optString(i)
+                if (value.isNotBlank()) set.add(value)
+            }
+            preferences.clearOnQuitCategories = set
+            applied++
+        }
+        if (obj.has("automaticFontSizing")) { preferences.automaticFontSizing = obj.optBoolean("automaticFontSizing"); applied++ }
+        if (obj.has("fontSizePercent")) { preferences.fontSizePercent = obj.optInt("fontSizePercent"); applied++ }
+        if (obj.has("openLinksInExternalApps")) { preferences.openLinksInAppsPolicy = obj.optString("openLinksInExternalApps"); applied++ }
+        if (obj.has("blockWebFontsEnabled")) { preferences.blockWebFontsEnabled = obj.optBoolean("blockWebFontsEnabled"); applied++ }
+        if (obj.has("imageLoadingPolicy")) { preferences.imageLoadingPolicy = obj.optString("imageLoadingPolicy"); applied++ }
+        return applied
+    }
+
+    companion object {
+        private const val FORMAT_ID = "corsac-backup"
+        private const val SCHEMA_VERSION = 1
+        private const val KEY_FORMAT = "format"
+        private const val KEY_SCHEMA_VERSION = "schemaVersion"
+        private const val KEY_EXPORTED_AT = "exportedAt"
+        private const val KEY_APP_VERSION = "appVersion"
+        private const val KEY_BOOKMARKS = "bookmarks"
+        private const val KEY_SEARCH_ENGINES = "searchEngines"
+        private const val KEY_CONTAINERS = "containers"
+        private const val KEY_SITE_PERMISSIONS = "sitePermissions"
+        private const val KEY_PREFERENCES = "preferences"
+    }
+}
