@@ -159,6 +159,18 @@ class AdvancedSettingsFragment :
                 true
             }
 
+        findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_REDUCE_VISUAL_EFFECTS)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistReduceVisualEffectsPref(enabled)
+                Toast.makeText(
+                    requireContext(),
+                    R.string.pref_restart_required_notice,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                true
+            }
+
         findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_RESIST_FINGERPRINTING)
             ?.setOnPreferenceChangeListener { pref, newValue ->
                 val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false

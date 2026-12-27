@@ -167,6 +167,12 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_BLOCK_WEB_FONTS, value).apply()
         }
 
+    var reduceVisualEffectsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_REDUCE_VISUAL_EFFECTS, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_REDUCE_VISUAL_EFFECTS, value).apply()
+        }
+
     var imageLoadingPolicy: String
         get() = when (prefs.getString(KEY_IMAGE_LOADING_POLICY, IMAGES_ALLOW_ALL)) {
             IMAGES_FIRST_PARTY -> IMAGES_FIRST_PARTY
@@ -648,6 +654,7 @@ class CorsacPreferences(context: Context) {
         const val IDLE_SLEEP_1H = "1h"
         const val IDLE_SLEEP_6H = "6h"
         const val KEY_BLOCK_WEB_FONTS = "pref_block_web_fonts"
+        const val KEY_REDUCE_VISUAL_EFFECTS = "pref_reduce_visual_effects"
         const val KEY_IMAGE_LOADING_POLICY = "pref_image_loading_policy"
         const val IMAGES_ALLOW_ALL = "allow_all"
         const val IMAGES_FIRST_PARTY = "first_party"

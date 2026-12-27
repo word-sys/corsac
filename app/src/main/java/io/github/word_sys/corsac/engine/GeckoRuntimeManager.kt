@@ -39,6 +39,10 @@ class GeckoRuntimeManager(context: Context) {
         val webRenderOptimizedShaders: Boolean,
         val webRenderMaxPartialPresentRects: Int,
         val webRenderAllowPartialPresentBufferAge: Boolean,
+        val backdropFilterEnabled: Boolean = false,
+        val scrollDrivenAnimationsEnabled: Boolean = false,
+        val diskCacheSmartSizeEnabled: Boolean = false,
+        val diskCacheCapacityKb: Int = 51200,
     )
 
     data class TrackingProtectionConfig(
@@ -119,6 +123,7 @@ class GeckoRuntimeManager(context: Context) {
             key == CorsacPreferences.KEY_REFERER_TRIMMING ||
             key == CorsacPreferences.KEY_BLOCK_WEB_FONTS ||
             key == CorsacPreferences.KEY_IMAGE_LOADING_POLICY ||
+            key == CorsacPreferences.KEY_REDUCE_VISUAL_EFFECTS ||
             key == CorsacPreferences.KEY_HARDENED_JS_NO_JIT ||
             key == CorsacPreferences.KEY_PROXY_MODE ||
             key == CorsacPreferences.KEY_PROXY_HOST ||
@@ -203,6 +208,7 @@ class GeckoRuntimeManager(context: Context) {
                 refererTrimmingPolicy = prefs.refererTrimmingPolicy,
                 blockWebFonts = prefs.blockWebFontsEnabled,
                 imageLoadingPolicy = prefs.imageLoadingPolicy,
+                reduceVisualEffects = prefs.reduceVisualEffectsEnabled,
                 hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
                 proxyConfig = prefs.proxyConfig,
             )
@@ -360,6 +366,7 @@ class GeckoRuntimeManager(context: Context) {
             refererTrimmingPolicy = prefs.refererTrimmingPolicy,
             blockWebFonts = prefs.blockWebFontsEnabled,
             imageLoadingPolicy = prefs.imageLoadingPolicy,
+            reduceVisualEffects = prefs.reduceVisualEffectsEnabled,
             hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
             proxyConfig = prefs.proxyConfig,
         )
@@ -373,6 +380,7 @@ class GeckoRuntimeManager(context: Context) {
         refererTrimmingPolicy: String = prefs.refererTrimmingPolicy,
         blockWebFonts: Boolean = prefs.blockWebFontsEnabled,
         imageLoadingPolicy: String = prefs.imageLoadingPolicy,
+        reduceVisualEffects: Boolean = prefs.reduceVisualEffectsEnabled,
         hardenedJsNoJit: Boolean = prefs.hardenedJsNoJitEnabled,
         proxyConfig: ProxyConfig = prefs.proxyConfig,
     ) {
@@ -383,6 +391,7 @@ class GeckoRuntimeManager(context: Context) {
             refererTrimmingPolicy = refererTrimmingPolicy,
             blockWebFonts = blockWebFonts,
             imageLoadingPolicy = imageLoadingPolicy,
+            reduceVisualEffects = reduceVisualEffects,
             hardenedJsNoJit = hardenedJsNoJit,
             proxyConfig = proxyConfig,
         )
@@ -412,6 +421,10 @@ class GeckoRuntimeManager(context: Context) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), imageLoadingPolicy = policy)
     }
 
+    fun persistReduceVisualEffectsPref(enabled: Boolean) {
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), reduceVisualEffects = enabled)
+    }
+
     fun persistHardenedJsNoJitPref(enabled: Boolean) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), hardenedJsNoJit = enabled)
     }
@@ -427,6 +440,7 @@ class GeckoRuntimeManager(context: Context) {
         refererTrimmingPolicy: String,
         blockWebFonts: Boolean,
         imageLoadingPolicy: String,
+        reduceVisualEffects: Boolean,
         hardenedJsNoJit: Boolean,
         proxyConfig: ProxyConfig,
     ): File {
@@ -439,6 +453,7 @@ class GeckoRuntimeManager(context: Context) {
             tuning = tuning,
             blockWebFonts = blockWebFonts,
             imageLoadingPolicy = imageLoadingPolicy,
+            reduceVisualEffects = reduceVisualEffects,
             hardenedJsNoJit = hardenedJsNoJit,
             proxyConfig = proxyConfig,
         )
@@ -488,6 +503,10 @@ class GeckoRuntimeManager(context: Context) {
             webRenderOptimizedShaders = false,
             webRenderMaxPartialPresentRects = 0,
             webRenderAllowPartialPresentBufferAge = false,
+            backdropFilterEnabled = false,
+            scrollDrivenAnimationsEnabled = false,
+            diskCacheSmartSizeEnabled = false,
+            diskCacheCapacityKb = 51200,
         )
 
         internal val MODERN_HIGH_RAM_TUNING = EngineTuningProfile(
@@ -498,6 +517,10 @@ class GeckoRuntimeManager(context: Context) {
             webRenderOptimizedShaders = true,
             webRenderMaxPartialPresentRects = 1,
             webRenderAllowPartialPresentBufferAge = false,
+            backdropFilterEnabled = true,
+            scrollDrivenAnimationsEnabled = false,
+            diskCacheSmartSizeEnabled = true,
+            diskCacheCapacityKb = 256000,
         )
 
         internal fun computeEngineTuningProfile(
@@ -581,12 +604,15 @@ class GeckoRuntimeManager(context: Context) {
             tuning: EngineTuningProfile = LEGACY_LOW_RAM_TUNING,
             blockWebFonts: Boolean = false,
             imageLoadingPolicy: String = CorsacPreferences.IMAGES_ALLOW_ALL,
+            reduceVisualEffects: Boolean = false,
             hardenedJsNoJit: Boolean = false,
             proxyConfig: ProxyConfig = ProxyConfig.DIRECT,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
             val imageDefault = mapImageLoadingPolicy(imageLoadingPolicy)
+            val enableBackdropFilter = tuning.backdropFilterEnabled && !reduceVisualEffects
+            val enableScrollDrivenAnimations = tuning.scrollDrivenAnimationsEnabled && !reduceVisualEffects
             val enableJit = !hardenedJsNoJit
             val proxyBlock = buildProxyYamlBlock(proxyConfig)
             return "prefs:\n" +
@@ -594,9 +620,14 @@ class GeckoRuntimeManager(context: Context) {
                 "  pdfjs.disabled: false\n" +
                 "  dom.ipc.processCount: ${tuning.domIpcProcessCount}\n" +
                 "  fission.webContentIsolationStrategy: $PREF_WEB_CONTENT_ISOLATION_STRATEGY\n" +
+                "  browser.cache.disk.smart_size.enabled: ${tuning.diskCacheSmartSizeEnabled}\n" +
+                "  browser.cache.disk.capacity: ${tuning.diskCacheCapacityKb}\n" +
                 "  browser.cache.memory.capacity: ${tuning.memoryCacheCapacityKb}\n" +
                 "  image.mem.surfacecache.max_size_kb: ${tuning.imageSurfaceCacheMaxKb}\n" +
                 "  media.memory_cache_max_size: ${tuning.mediaMemoryCacheMaxKb}\n" +
+                "  layout.css.backdrop-filter.enabled: $enableBackdropFilter\n" +
+                "  layout.css.scroll-driven-animations.enabled: $enableScrollDrivenAnimations\n" +
+                "  network.http.http3.enable: true\n" +
                 "  gfx.webrender.use-optimized-shaders: ${tuning.webRenderOptimizedShaders}\n" +
                 "  gfx.webrender.max-partial-present-rects: ${tuning.webRenderMaxPartialPresentRects}\n" +
                 "  gfx.webrender.allow-partial-present-buffer-age: ${tuning.webRenderAllowPartialPresentBufferAge}\n" +

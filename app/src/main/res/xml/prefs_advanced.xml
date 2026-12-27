@@ -47,6 +47,13 @@
             app:title="@string/pref_image_loading_title"
             app:useSimpleSummaryProvider="true" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="pref_reduce_visual_effects"
+            app:summary="@string/pref_reduce_visual_effects_summary"
+            app:title="@string/pref_reduce_visual_effects_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

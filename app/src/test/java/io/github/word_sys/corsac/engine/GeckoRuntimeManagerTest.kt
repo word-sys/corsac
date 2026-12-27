@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.engine
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class GeckoRuntimeManagerTest {
+    @Test
+    fun computeEngineTuningProfileSelectsLegacyAndModernProfiles() {
+        val note4 = GeckoRuntimeManager.computeEngineTuningProfile(
+            sdkInt = 23,
+            totalMemBytes = 3L * 1024 * 1024 * 1024,
+            isLowRamDevice = false,
+            targetAbi = "armeabi-v7a",
+        )
+        assertEquals(GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING, note4)
+
+        val s10Plus = GeckoRuntimeManager.computeEngineTuningProfile(
+            sdkInt = 31,
+            totalMemBytes = 8L * 1024 * 1024 * 1024,
+            isLowRamDevice = false,
+            targetAbi = "arm64-v8a",
+        )
+        assertEquals(GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING, s10Plus)
+    }
+
+    @Test
+    fun legacyProfileDisablesBackdropFilterAndCapsDiskCache() {
+        val yaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING,
+            reduceVisualEffects = false,
+        )
+        assertTrue(yaml.contains("layout.css.backdrop-filter.enabled: false"))
+        assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
+        assertTrue(yaml.contains("browser.cache.disk.smart_size.enabled: false"))
+        assertTrue(yaml.contains("browser.cache.disk.capacity: 51200"))
+        assertTrue(yaml.contains("network.http.http3.enable: true"))
+    }
+
+    @Test
+    fun modernProfileKeepsBackdropFilterAndSmartDiskCacheByDefault() {
+        val yaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            reduceVisualEffects = false,
+        )
+        assertTrue(yaml.contains("dom.ipc.processCount: 2"))
+        assertTrue(yaml.contains("layout.css.backdrop-filter.enabled: true"))
+        assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
+        assertTrue(yaml.contains("browser.cache.disk.smart_size.enabled: true"))
+        assertTrue(yaml.contains("network.http.http3.enable: true"))
+    }
+
+    @Test
+    fun reduceVisualEffectsToggleOverridesModernProfileWithoutLoweringCache() {
+        val yaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            reduceVisualEffects = true,
+        )
+        assertTrue(yaml.contains("dom.ipc.processCount: 2"))
+        assertTrue(yaml.contains("layout.css.backdrop-filter.enabled: false"))
+        assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
+        assertTrue(yaml.contains("browser.cache.disk.smart_size.enabled: true"))
+        assertTrue(yaml.contains("network.http.http3.enable: true"))
+    }
+}

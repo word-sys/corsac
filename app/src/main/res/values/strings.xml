@@ -567,4 +567,6 @@
     <string name="pref_protection_summary_summary">View active network, script, and privacy protections</string>
     <string name="protection_summary_title">Active protections</string>
     <string name="protection_summary_stamp">Profile: %1$s\nZero GMS · Zero Telemetry · Zero Firebase\nv%2$s (%3$s)</string>
+    <string name="pref_reduce_visual_effects_title">Reduce visual effects</string>
+    <string name="pref_reduce_visual_effects_summary">Disable frosted-glass blur (backdrop-filter) for smoother scrolling; automatically applied on legacy devices. Restart required.</string>
 </resources>
