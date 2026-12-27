@@ -32,6 +32,14 @@ ac_add_options --enable-lto=thin
 # Android 15+ requires 16 KB ELF PT_LOAD page alignment for arm64-v8a shared libraries.
 export LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,--thinlto-jobs=4"
 
+if [ -n "${CORSAC_PGO_PROFILE:-}" ] && [ -f "$CORSAC_PGO_PROFILE" ]; then
+  ac_add_options --enable-profile-use
+  ac_add_options --with-pgo-profile-path="$CORSAC_PGO_PROFILE"
+fi
+if [ -n "${CORSAC_PGO_JARLOG:-}" ] && [ -s "$CORSAC_PGO_JARLOG" ]; then
+  ac_add_options --with-pgo-jarlog="$CORSAC_PGO_JARLOG"
+fi
+
 export RUSTC_OPT_LEVEL=3
 export MOZ_RUST_DEFAULT_FLAGS="-C opt-level=3"
 export CARGO_BUILD_JOBS=4

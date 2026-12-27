@@ -12,25 +12,47 @@ GECKO_DIR="$REPO_ROOT/upstream/gecko"
 export MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
 
 no_build=0
+no_pgo=0
+pgo_profile="${CORSAC_PGO_PROFILE:-}"
 build_abi="${TARGET_ABI:-armeabi-v7a}"
 for arg in "$@"; do
   case "$arg" in
     --no-build)
       no_build=1
       ;;
+    --no-pgo)
+      no_pgo=1
+      ;;
+    --pgo-profile=*)
+      pgo_profile="${arg#--pgo-profile=}"
+      ;;
     --abi=armeabi-v7a|--abi=arm64-v8a)
       build_abi="${arg#--abi=}"
       ;;
     -h|--help)
-      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--no-build]"
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--no-build] [--no-pgo] [--pgo-profile=<path>]"
       exit 0
       ;;
     *)
-      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--no-build]" >&2
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--no-build] [--no-pgo] [--pgo-profile=<path>]" >&2
       exit 2
       ;;
   esac
 done
+
+if [[ "$no_pgo" -eq 1 ]]; then
+  unset CORSAC_PGO_PROFILE CORSAC_PGO_JARLOG || true
+else
+  if [[ -z "$pgo_profile" && -f "$REPO_ROOT/upstream/pgo-profiles/merged.profdata" ]]; then
+    pgo_profile="$REPO_ROOT/upstream/pgo-profiles/merged.profdata"
+  fi
+  if [[ -n "$pgo_profile" ]]; then
+    export CORSAC_PGO_PROFILE="$pgo_profile"
+    if [[ -z "${CORSAC_PGO_JARLOG:-}" && -s "$REPO_ROOT/upstream/pgo-profiles/en-US.log" ]]; then
+      export CORSAC_PGO_JARLOG="$REPO_ROOT/upstream/pgo-profiles/en-US.log"
+    fi
+  fi
+fi
 
 case "$build_abi" in
   armeabi-v7a)

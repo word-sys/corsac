@@ -432,3 +432,32 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 | `nglayout.initialpaint.delay` (ms) | `5` | `5` | `5` | Kept at `5 ms` (avoids `0 ms` early-reflow thrash) |
 
 - Enabling the **Reduce visual effects** preference on `MODERN_HIGH_RAM_TUNING` continues to override only compositor visual effects and does not downgrade bytecode cache, image decode, DNS cache, or shader precaching settings.
+
+## v0.3.1 — Clang 21 C++ PGO + ThinLTO + `-O3` Engine Rebuild
+
+- **Date (UTC):** `2026-12-27`
+- **Pipeline:** `scripts/build-geckoview-pgo.sh` (3-stage Clang `21.1.8` IR PGO without `=cross` to avoid the LLVM 21/22 Rust mismatch, paired with `--enable-lto=thin`, `--enable-optimize="-O3"`, `RUSTC_OPT_LEVEL=3`, `-Wl,--thinlto-jobs=4`, and `lld` automatic `--call-graph-profile-sort`).
+- **Included Engine Fixes:** All `15` patches, including Patch `0015` guarding `EditorInfo.contentMimeTypes` behind `Build.VERSION_CODES.N_MR1` (`API 25`) for Android 6.0.1–7.0 rich-text / `contenteditable` inputs.
+
+### Note 4 (`SM-N910C`) PGO Profile Collection Summary
+
+- **Workload:** Speedometer 3 (`180s`), `build/pgo/blueprint/*`, `js-input/3d-thingy.html`, `crypto-otp.html`, SunSpider tests, and live pages (`en.wikipedia.org/wiki/Corsac_fox`, `www.iana.org/domains/reserved`, `example.com`).
+- **Dump & Pull:** `WAIT_EXIT_SECONDS=2`, `PROFRAW_DUMP_LOG_HITS=4`, **`6` `.profraw` files** pulled cleanly via binary-safe `adb exec-out` (`4 × 47 MiB` full `libxul.so` profiles + `2 × 160 B` child profiles).
+- **Merged Profile (`upstream/pgo-profiles/merged.profdata`):** **`95,555,488 B`** (`91.1 MiB`), **`402,496` functions**, **`2,456,029` blocks**, **`10,849,612,793` total executed counts** (top hot paths: `ScriptDecoder::DecodeRawDataHelper<Utf8Unit>`, `nsTArray_Impl`, `js::unicode::CountUTF16CodeUnits`, `skia::convolve_horizontally_neon`, `js::gc::MarkingTracer::processMarkStackTop`).
+- **Jarlog (`upstream/pgo-profiles/en-US.log`):** **`391,394 B`** passed via `--with-pgo-jarlog` for `omni.ja` ordering.
+
+### Dual-ABI Engine AAR Comparison (`v0.3.0` ThinLTO `-O3` vs. `v0.3.1` PGO + ThinLTO `-O3`)
+
+| Artifact / Metric | `v0.3.0` `armeabi-v7a` | `v0.3.1` `armeabi-v7a` | `v0.3.0` `arm64-v8a` | `v0.3.1` `arm64-v8a` |
+| :--- | ---: | ---: | ---: | ---: |
+| AAR size (B) | `78,872,442` | **`79,921,961`** (`+1.00 MiB`) | `82,446,781` | **`83,092,630`** (`+0.62 MiB`) |
+| `libxul.so` uncomp (B) | `120,428,468` | **`119,936,724`** (`-480 KiB`) | `160,631,288` | **`159,486,744`** (`-1.09 MiB`) |
+| `libxul.so` comp (B) | `61,182,998` | `62,712,278` | `65,143,567` | `66,457,087` |
+| `assets/omni.ja` uncomp (B) | `9,181,687` | `9,181,839` *(jarlog)* | `9,181,654` | `9,181,806` *(jarlog)* |
+| SHA-256 | `a9a82ae3…a2bd7` | `6975b55ad00909771b8b6eca1da0aaf69f1966bc82e1429b53869cc2b15b2f56` | `8592ce2b…e566` | `12b12f5b7a8a5c293ad8ff481f0c9fb7290f91a52781ac952a8699351508bf7a` |
+
+### Active Flags & Audit Verdicts
+
+- **`armeabi-v7a`:** `MOZ_PGO=1`, `MOZ_PROFILE_USE=1`, `MOZ_LTO=1` (`-flto=thin`), `MOZ_OPTIMIZE_FLAGS=['-O3']`, `HAVE_ARM_NEON=1`, `BUILD_ARM_NEON=1`, `MOZ_LTO_RUST_CROSS=''`. `audit-aar: PASS`, `audit-symbols: PASS` (`11` libs), `audit-dex-api23: PASS` (`1267` classes, `207` guarded, `1` allowlisted, `0` unguarded).
+- **`arm64-v8a`:** `MOZ_PGO=1`, `MOZ_PROFILE_USE=1`, `MOZ_LTO=1` (`-flto=thin`), `MOZ_OPTIMIZE_FLAGS=['-O3']`, `-Wl,-z,max-page-size=16384`, `MOZ_LTO_RUST_CROSS=''`. `audit-aar: PASS` (`11 ELF64 AArch64 (16 KB) libs`), `audit-symbols: PASS` (`11` libs), `audit-dex-api23: PASS` (`1267` classes, `207` guarded, `1` allowlisted, `0` unguarded).
+- **On-device benchmarks (cold start, Speedometer 3, Gemini IME typing, PSS RAM):** to be recorded during the `v0.3.1` release QA pass.
