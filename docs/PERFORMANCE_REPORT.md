@@ -558,3 +558,43 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   9. `js::NumberValueToStringBuilder` — `150,217,754`
   10. `mozilla::dom::ScriptLoadHandler::OnIncrementalData` — `149,865,447`
 - **Cleanup:** `org.mozilla.geckoview_example` uninstalled from `SM-G975F` and `upstream/obj-corsac-arm64-pgo-gen` deleted (`28G` free disk).
+
+## v0.4.0 — Native `arm64-v8a` Cross-LTO + Cross-PGO Rebuild & S10+ Speedometer 3.1
+
+- **Date (UTC):** `2026-12-28`
+- **Reference Device:** Samsung Galaxy S10+ (`SM-G975F`, Android `12` / API `31`, `arm64-v8a`, serial `R58MA1XV3QX`)
+- **Active Engine Flags (`config.status`):** `MOZ_LTO=1`, **`MOZ_LTO_RUST_CROSS=thin`**, `MOZ_PGO=1`, **`MOZ_PGO_RUST=1`**, `MOZ_PROFILE_USE=1`, `MOZ_OPTIMIZE_FLAGS=['-O3']`, `RUSTC_OPT_LEVEL=3`, `-Wl,-z,max-page-size=16384`, `PGO_PROFILE_PATH=upstream/pgo-profiles/arm64/merged.profdata`, `PGO_JARLOG_PATH=upstream/pgo-profiles/arm64/en-US.log`
+- **Toolchain Match:** Mozilla Clang `21.1.8` + Rust `1.94.1` (exact **LLVM `21.1.8`** bitcode match)
+- **PGO Profile Hash-Mismatch Warnings (`[-Wbackend-plugin]`):** dropped from `20,221` (reused 32-bit profile) → **`94`** (**`-99.54%`**)
+- **Mandatory Engine Audits:** `audit-aar: PASS` (`minSdk=23`, `11 ELF64 AArch64 (16 KB) libs`, `res=clean`), `audit-symbols: PASS` (`11` libs), `audit-dex-api23: PASS` (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded)
+
+### `arm64-v8a` Engine AAR Size Progression
+
+| Artifact / Entry | `v0.3.0` (ThinLTO `-O3`) | `v0.3.1` (32-bit PGO + ThinLTO) | `v0.4.0` (Native Cross-PGO + Cross-LTO) | Delta vs `v0.3.1` |
+| :--- | ---: | ---: | ---: | ---: |
+| `geckoview-corsac-arm64.aar` | `82,446,781 B` (`78.63 MiB`) | `83,092,630 B` (`79.24 MiB`) | **`82,311,560 B` (`78.50 MiB`)** | **`-781 KiB` (`-0.9%`)** |
+| `libxul.so` (uncompressed) | `160,631,288 B` (`153.19 MiB`) | `159,486,744 B` (`152.10 MiB`) | **`154,370,576 B` (`147.22 MiB`)** | **`-5.12 MiB` (`-3.2%`)** |
+| `libxul.so` (compressed) | `65,143,567 B` | `66,457,087 B` | **`65,654,882 B`** | **`-802 KiB` (`-1.2%`)** |
+| `assets/omni.ja` (uncompressed) | `9,181,654 B` | `9,181,806 B` | `9,181,812 B` *(jarlog)* | `+6 B` |
+| AAR SHA-256 | `8592ce2b…e566` | `12b12f5b…bf7a` | `bba1981ab881263fd62245ff814ef45ee65517bd90e5abf611c6d1b2699fb8a4` | — |
+
+### Speedometer 3.1 Results on Galaxy S10+ (`scripts/bench-speedometer.sh --runs 3`)
+
+| Build | Runs (Score) | Median Score | Mean Score | Median Geomean | Delta vs `v0.3.1` (`6.99`) | Delta vs `8.19` ref |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| Corsac `v0.3.1` *(prior user test)* | — | `6.99` | — | — | `0.00` | `-1.20` (`-14.7%`) |
+| **Corsac `v0.4.0` (Cross-LTO + Cross-PGO + tuned prefs)** | `8.36 / 8.41 / 8.44` | **`8.41`** | **`8.40`** | **`119.80 ms`** | **`+1.42` (`+20.3%`)** | **`+0.22` (`+2.7%`)** |
+| Corsac `v0.4.0` *(A/B: Mozilla Android defaults)* | `8.39 / 8.35 / 8.34` | `8.35` | `8.36` | `120.41 ms` | `+1.36` (`+19.5%`) | `+0.16` (`+2.0%`) |
+| **Firefox `162.0.2` (live, same S10+)** | `8.49 / 8.47 / 8.54` | **`8.49`** | **`8.50`** | **`118.53 ms`** | `+1.50` (`+21.5%`) | `+0.30` (`+3.7%`) |
+
+- **Corsac `v0.4.0` vs Firefox `162.0.2` live median:** **`-0.08` (`-0.9%`)** — effectively tied with Firefox `162.0.2` (9 major engine releases newer than ESR `153`) while gaining **`+20.3%`** over `v0.3.1`.
+- **Notable suite wins (Corsac faster than Firefox `162.0.2` on median run):**
+  - `TodoMVC-jQuery`: `359.5 ms` vs `460.9 ms` (**`-22.0%`**)
+  - `TodoMVC-JavaScript-ES6-Webpack-Complex-DOM`: `106.6 ms` vs `136.6 ms` (**`-22.0%`**)
+  - `TodoMVC-Svelte-Complex-DOM`: `37.4 ms` vs `45.6 ms` (**`-18.0%`**)
+  - `TodoMVC-WebComponents`: `60.2 ms` vs `72.7 ms` (**`-17.2%`**)
+  - `TodoMVC-JavaScript-ES5`: `103.1 ms` vs `114.0 ms` (**`-9.6%`**)
+  - `Editor-TipTap`: `130.2 ms` vs `141.2 ms` (**`-7.8%`**)
+  - `TodoMVC-React-Complex-DOM`: `128.3 ms` vs `134.1 ms` (**`-4.3%`**)
+- **Notable suites where Firefox `162.0.2` led:** `NewsSite-Next` (`+21.0%`), `Perf-Dashboard` (`+22.7%`), `NewsSite-Nuxt` (`+14.4%`), `TodoMVC-Lit-Complex-DOM` (`+34.0%`), and `Charts-chartjs` (`+12.2%`).
+- **A/B conclusion:** Keeping `gc_parallel_marking = true`, `precache-shaders = true`, and `bytecode_cache.strategy = 1` outperformed Mozilla's Android defaults (`8.41` vs `8.35` median, stronger steady-state iterations `5–9`: `8.72–8.88` vs `8.25–8.69`).
