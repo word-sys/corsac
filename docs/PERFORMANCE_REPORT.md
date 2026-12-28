@@ -602,3 +602,31 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 - **SpiderMonkey JIT pref A/B (`self_hosted_cache = true` + `baselinejit.offthread_compilation_strategy = 3` on `MODERN_HIGH_RAM_TUNING`, disabled under Hardened JS no-JIT):** Fair 3-run 1-tab shootout (`5s` warmup + `20s` cooldown between every run) on S10+:
   - **Corsac:** `8.35 / 8.21 / 8.03` (**median `8.21`**, mean `8.20`, geomean `122.50 ms`, Iteration 0 floor `6.43–6.72`)
   - **Firefox `162.0.2`:** `8.00 / 8.47 / 6.86` (**median `8.00`**, mean `7.78`, geomean `127.34 ms`) — **Corsac beat Firefox's 3-run median by `+0.21` (`+2.6%`)** with tighter thermal stability and zero crashes. Retained both prefs on `MODERN_HIGH_RAM_TUNING`.
+
+## v0.4.0 — Native `armeabi-v7a` Cross-Language PGO Profile Collection (Note 4)
+
+- **Date (UTC):** `2026-12-28`
+- **Reference Device:** Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`, serial `4100fe9fe4b813f3`)
+- **Toolchains:** Mozilla Clang `21.1.8` + Rust `1.94.1` (matching **LLVM `21.1.8`** bitcode)
+- **Instrumentation:** `--enable-profile-generate=cross` (`MOZ_PGO_RUST=1`, `RUSTC_OPT_LEVEL=3`, `--enable-optimize="-O3"`, `HAVE_ARM_NEON=1`)
+- **Instrumented APK:** `upstream/pgo-profiles/armv7/geckoview_example-pgo-gen.apk` (`360,553,730 B`, SHA-256 `ae51a08d9ae17f15de5de3364df8025abb345e8b9a1585cfb46065c9a613aa50`)
+- **Workloads:** Speedometer 3.1 (`240s`), StyleBench (`60s`), ARES-6 (`60s`), Talos CSS/DOM/SVG singletons (`8` pages), Blueprint (`4` pages + scroll swipes), `js-input` / SunSpider (`6` pages), and live browsing (`en.wikipedia.org/wiki/Corsac_fox`, `github.com/mozilla-firefox/firefox`, `m.youtube.com`, `gemini.google.com/app`, `www.iana.org/domains/reserved`, `example.com`).
+- **Dump & Pull:** `WAIT_EXIT_SECONDS=3`, `PROFRAW_DUMP_LOG_HITS=7`, **`11` `.profraw` files** pulled cleanly via binary-safe `adb exec-out` (`7 × 60 MiB` full `libxul.so` profiles + `4 × 160 B` child profiles).
+- **Merged Profile (`upstream/pgo-profiles/armv7/merged.profdata`):**
+  - **Size:** `118,431,272 B` (`112.94 MiB`)
+  - **SHA-256:** `e92a5a14f7a533e8a24d57f459b135dfcf9fef1db2478b550ce1889f05058e6e`
+  - **Functions:** **`482,655`** (`3,410,956` blocks, **`27,734,846,821` total executed counts** — `2.6×` more than `v0.3.1`'s `10.85B`)
+  - **Rust Profiled Functions (`style`/`webrender`/`geckoservo`/`selectors`/`encoding_rs`):** **`16,733`** (top 3 hottest functions overall are Rust Stylo/selector matching!)
+- **Jarlog (`upstream/pgo-profiles/armv7/en-US.log`):** `391,495 B`
+- **Top Hot Functions (C++ & Rust):**
+  1. `geckoservo` / `style::selector_map::SelectorMap::get_matching_rules` — `249,774,081`
+  2. `geckoservo` / `selectors::matching::matches_simple_selector` — `167,803,000`
+  3. `geckoservo` / `selectors::matching::matches_complex_selector_internal` — `165,445,604`
+  4. `mozilla::dom::ScriptDecoder::DecodeRawDataHelper<Utf8Unit>` — `165,114,354`
+  5. `HasSubstringFn::Check` — `128,188,188`
+  6. `js::unicode::CountUTF16CodeUnits` — `105,543,655`
+  7. `style::shared_lock::Locked::read_with` — `84,781,781`
+  8. `encoding_rs::ascii::unpack_stride` — `77,686,592`
+  9. `nsTArray_Impl` — `72,962,416`
+  10. `skia::convolve_horizontally_neon` — `67,448,226`
+- **Cleanup:** `org.mozilla.geckoview_example` uninstalled from `SM-N910C` and `upstream/obj-corsac-armv7-pgo-gen` deleted (`20G` free disk).
