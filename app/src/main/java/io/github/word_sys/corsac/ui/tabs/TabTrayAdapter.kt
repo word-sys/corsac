@@ -3,7 +3,7 @@ package io.github.word_sys.corsac.ui.tabs
 
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
-import android.graphics.drawable.GradientDrawable
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -17,7 +17,11 @@ import io.github.word_sys.corsac.databinding.ItemTabCardBinding
 import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.util.UrlClassifier
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import io.github.word_sys.corsac.ui.settings.UiShapeStyle
+import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
 import java.util.Locale
 
 class TabTrayAdapter(
@@ -29,6 +33,13 @@ class TabTrayAdapter(
 
     private var activeTabId: String? = null
     private var showingPrivate: Boolean = false
+    private var uiSurfaceStyle: UiSurfaceStyle? = null
+
+    fun setSurfaceStyle(style: UiSurfaceStyle) {
+        if (uiSurfaceStyle == style) return
+        uiSurfaceStyle = style
+        notifyItemRangeChanged(0, itemCount)
+    }
 
     fun setActiveTabId(tabId: String?) {
         if (activeTabId == tabId) return
@@ -79,23 +90,30 @@ class TabTrayAdapter(
             val primaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
             val secondaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
 
-            val strokeWidthPx = ((if (isActive) 2f else 1f) * density).toInt().coerceAtLeast(1)
-            val borderDrawable = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(headerBg)
-                setStroke(strokeWidthPx, if (isActive) accentColor else dividerColor)
-            }
-            binding.tabCardRoot.background = borderDrawable
+            val style = uiSurfaceStyle ?: ThemeController.getUiSurfaceStyle(ctx)
+            val activeStrokePx = (2f * density).toInt().coerceAtLeast(1)
+            val borderStrokePx = if (isActive) activeStrokePx else style.strokeWidthPx(density)
+            binding.tabCardRoot.background = CorsacDrawableFactory.surface(
+                context = ctx,
+                fillColor = headerBg,
+                strokeColor = if (isActive) accentColor else dividerColor,
+                shapeStyle = style.shapeStyle,
+                slot = ShapeSlot.MEDIUM,
+                strokeWidthPx = borderStrokePx,
+            )
+            binding.tabCardRoot.clipToOutline = style.shapeStyle != UiShapeStyle.SHARP
             binding.tabCardHeader.setBackgroundColor(headerBg)
             binding.tabCardHeaderDivider.setBackgroundColor(dividerColor)
             binding.tabCardPreview.setBackgroundColor(previewBg)
 
-            val chipBg = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(previewBg)
-                setStroke((1f * density).toInt().coerceAtLeast(1), dividerColor)
-            }
-            binding.tabCardInitial.background = chipBg
+            binding.tabCardInitial.background = CorsacDrawableFactory.surface(
+                context = ctx,
+                fillColor = previewBg,
+                strokeColor = dividerColor,
+                shapeStyle = style.shapeStyle,
+                slot = ShapeSlot.SMALL,
+                strokeWidthPx = style.strokeWidthPx(density),
+            )
             binding.tabCardInitial.setTextColor(primaryText)
             binding.tabCardTitle.setTextColor(primaryText)
 
@@ -111,11 +129,14 @@ class TabTrayAdapter(
             binding.tabCardSuspended.visibility = if (tab.isSuspended) View.VISIBLE else View.GONE
             if (tab.isSuspended) {
                 binding.tabCardSleepBadge.setTextColor(secondaryText)
-                binding.tabCardSleepBadge.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(headerBg)
-                    setStroke((1f * density).toInt().coerceAtLeast(1), dividerColor)
-                }
+                binding.tabCardSleepBadge.background = CorsacDrawableFactory.surface(
+                    context = ctx,
+                    fillColor = headerBg,
+                    strokeColor = dividerColor,
+                    shapeStyle = style.shapeStyle,
+                    slot = ShapeSlot.SMALL,
+                    strokeWidthPx = style.strokeWidthPx(density),
+                )
                 binding.tabCardSleepBadge.visibility = View.VISIBLE
             } else {
                 binding.tabCardSleepBadge.visibility = View.GONE
@@ -127,10 +148,14 @@ class TabTrayAdapter(
                 binding.tabCardContainerBar.setBackgroundColor(containerColor)
                 binding.tabCardContainerBar.visibility = View.VISIBLE
                 binding.tabCardContainerBadge.text = container.name.uppercase(Locale.ROOT)
-                binding.tabCardContainerBadge.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(containerColor)
-                }
+                binding.tabCardContainerBadge.background = CorsacDrawableFactory.surface(
+                    context = ctx,
+                    fillColor = containerColor,
+                    strokeColor = Color.TRANSPARENT,
+                    shapeStyle = style.shapeStyle,
+                    slot = ShapeSlot.SMALL,
+                    strokeWidthPx = 0,
+                )
                 binding.tabCardContainerBadge.setTextColor(ContextCompat.getColor(ctx, R.color.chrome_tile_text))
                 binding.tabCardContainerBadge.visibility = View.VISIBLE
             } else {

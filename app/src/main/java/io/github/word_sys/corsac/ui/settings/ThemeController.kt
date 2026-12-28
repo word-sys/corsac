@@ -63,9 +63,29 @@ enum class AppThemePalette(val prefValue: String) {
 object ThemeController {
     const val KEY_APP_THEME = CorsacPreferences.KEY_APP_THEME
     const val KEY_WEB_COLOR_SCHEME = CorsacPreferences.KEY_WEB_COLOR_SCHEME
+    const val KEY_UI_SHAPE_STYLE = CorsacPreferences.KEY_UI_SHAPE_STYLE
+    const val KEY_TOOLBAR_DENSITY = CorsacPreferences.KEY_TOOLBAR_DENSITY
+    const val KEY_SHOW_CARD_BORDERS = CorsacPreferences.KEY_SHOW_CARD_BORDERS
 
     internal const val LEGACY_PREFS_NAME = "corsac_theme"
     internal const val LEGACY_KEY_THEME_MODE = "theme_mode"
+
+    fun getUiSurfaceStyle(context: Context): UiSurfaceStyle {
+        val prefs = defaultPrefs(context)
+        return UiSurfaceStyle(
+            shapeStyle = UiShapeStyle.fromPrefValue(prefs.getString(KEY_UI_SHAPE_STYLE, null)),
+            toolbarDensity = ToolbarDensity.fromPrefValue(prefs.getString(KEY_TOOLBAR_DENSITY, null)),
+            showBorders = prefs.getBoolean(KEY_SHOW_CARD_BORDERS, true),
+        )
+    }
+
+    fun setUiSurfaceStyle(context: Context, style: UiSurfaceStyle) {
+        defaultPrefs(context).edit()
+            .putString(KEY_UI_SHAPE_STYLE, style.shapeStyle.prefValue)
+            .putString(KEY_TOOLBAR_DENSITY, style.toolbarDensity.prefValue)
+            .putBoolean(KEY_SHOW_CARD_BORDERS, style.showBorders)
+            .apply()
+    }
 
     fun defaultAppPalette(sdkInt: Int = Build.VERSION.SDK_INT): AppThemePalette =
         if (sdkInt < Build.VERSION_CODES.Q) {

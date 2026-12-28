@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: MPL-2.0
+package io.github.word_sys.corsac.ui.settings
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.graphics.drawable.StateListDrawable
+import android.util.LruCache
+import io.github.word_sys.corsac.R
+
+object CorsacDrawableFactory {
+    private const val MAX_CACHE_ENTRIES = 64
+
+    private data class SurfaceKey(
+        val fillColor: Int,
+        val strokeColor: Int,
+        val strokeWidthPx: Int,
+        val radiusPxBits: Int,
+    )
+
+    private val surfaceCache = LruCache<SurfaceKey, Drawable.ConstantState>(MAX_CACHE_ENTRIES)
+
+    @Volatile
+    internal var cacheHits: Int = 0
+
+    fun clearCache() {
+        synchronized(surfaceCache) {
+            surfaceCache.evictAll()
+            cacheHits = 0
+        }
+    }
+
+    private fun defaultHairlinePx(context: Context): Int =
+        context.resources.getDimensionPixelSize(R.dimen.chrome_hairline).coerceAtLeast(1)
+
+    fun surface(
+        context: Context,
+        fillColor: Int,
+        strokeColor: Int,
+        shapeStyle: UiShapeStyle,
+        slot: ShapeSlot = ShapeSlot.MEDIUM,
+        strokeWidthPx: Int = defaultHairlinePx(context),
+    ): GradientDrawable {
+        val density = context.resources.displayMetrics.density
+        val radiusPx = (shapeStyle.radiusDp(slot) * density).coerceAtLeast(0f)
+        val normalizedStroke = strokeWidthPx.coerceAtLeast(0)
+        val normalizedStrokeColor = if (normalizedStroke > 0) strokeColor else Color.TRANSPARENT
+        val key = SurfaceKey(
+            fillColor = fillColor,
+            strokeColor = normalizedStrokeColor,
+            strokeWidthPx = normalizedStroke,
+            radiusPxBits = radiusPx.toBits(),
+        )
+        val cachedState = synchronized(surfaceCache) {
+            surfaceCache.get(key)
+        }
+        if (cachedState != null) {
+            cacheHits++
+            return cachedState.newDrawable(context.resources).mutate() as GradientDrawable
+        }
+        val created = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            setColor(fillColor)
+            cornerRadius = radiusPx
+            if (normalizedStroke > 0) {
+                setStroke(normalizedStroke, normalizedStrokeColor)
+            }
+        }
+        created.constantState?.let { state ->
+            synchronized(surfaceCache) {
+                surfaceCache.put(key, state)
+            }
+        }
+        return created
+    }
+
+    fun outlineStroke(
+        context: Context,
+        strokeColor: Int,
+        shapeStyle: UiShapeStyle,
+        slot: ShapeSlot = ShapeSlot.SMALL,
+        strokeWidthPx: Int = defaultHairlinePx(context),
+    ): GradientDrawable = surface(
+        context = context,
+        fillColor = Color.TRANSPARENT,
+        strokeColor = strokeColor,
+        shapeStyle = shapeStyle,
+        slot = slot,
+        strokeWidthPx = strokeWidthPx,
+    )
+
+    fun interactiveSurface(
+        context: Context,
+        fillColor: Int,
+        strokeColor: Int,
+        rippleColor: Int,
+        shapeStyle: UiShapeStyle,
+        slot: ShapeSlot = ShapeSlot.MEDIUM,
+        strokeWidthPx: Int = defaultHairlinePx(context),
+    ): Drawable {
+        val content = surface(
+            context = context,
+            fillColor = fillColor,
+            strokeColor = strokeColor,
+            shapeStyle = shapeStyle,
+            slot = slot,
+            strokeWidthPx = strokeWidthPx,
+        )
+        val mask = surface(
+            context = context,
+            fillColor = Color.WHITE,
+            strokeColor = Color.TRANSPARENT,
+            shapeStyle = shapeStyle,
+            slot = slot,
+            strokeWidthPx = 0,
+        )
+        return RippleDrawable(ColorStateList.valueOf(rippleColor), content, mask)
+    }
+
+    fun switchThumb(
+        context: Context,
+        uncheckedColor: Int,
+        checkedColor: Int,
+        borderColor: Int,
+        shapeStyle: UiShapeStyle,
+    ): StateListDrawable {
+        val hairline = defaultHairlinePx(context)
+        val density = context.resources.displayMetrics.density
+        val sizePx = (18f * density).toInt().coerceAtLeast(12)
+        val checked = surface(context, checkedColor, borderColor, shapeStyle, ShapeSlot.SMALL, hairline).apply {
+            setSize(sizePx, sizePx)
+        }
+        val unchecked = surface(context, uncheckedColor, borderColor, shapeStyle, ShapeSlot.SMALL, hairline).apply {
+            setSize(sizePx, sizePx)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_checked), checked)
+            addState(intArrayOf(), unchecked)
+        }
+    }
+
+    fun switchTrack(
+        context: Context,
+        uncheckedColor: Int,
+        checkedColor: Int,
+        borderColor: Int,
+        shapeStyle: UiShapeStyle,
+    ): StateListDrawable {
+        val hairline = defaultHairlinePx(context)
+        val density = context.resources.displayMetrics.density
+        val heightPx = (20f * density).toInt().coerceAtLeast(14)
+        val widthPx = (38f * density).toInt().coerceAtLeast(28)
+        val checked = surface(context, checkedColor, checkedColor, shapeStyle, ShapeSlot.PILL, hairline).apply {
+            setSize(widthPx, heightPx)
+        }
+        val unchecked = surface(context, uncheckedColor, borderColor, shapeStyle, ShapeSlot.PILL, hairline).apply {
+            setSize(widthPx, heightPx)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_checked), checked)
+            addState(intArrayOf(), unchecked)
+        }
+    }
+}

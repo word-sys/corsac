@@ -3,7 +3,6 @@ package io.github.word_sys.corsac.ui.home
 
 import android.content.Context
 import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
 import android.util.AttributeSet
 import android.view.LayoutInflater
 import android.view.View
@@ -14,7 +13,10 @@ import androidx.recyclerview.widget.GridLayoutManager
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewHomePageBinding
 import io.github.word_sys.corsac.storage.TopSite
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
 
 class HomeView @JvmOverloads constructor(
     context: Context,
@@ -37,6 +39,17 @@ class HomeView @JvmOverloads constructor(
     var callbacks: Callbacks? = null
 
     private var lastRenderedPrivateMode: Boolean? = null
+    private var uiSurfaceStyle: UiSurfaceStyle = ThemeController.getUiSurfaceStyle(context)
+
+    fun applySurfaceStyle(style: UiSurfaceStyle) {
+        if (style == uiSurfaceStyle) return
+        uiSurfaceStyle = style
+        val prevPrivate = lastRenderedPrivateMode
+        lastRenderedPrivateMode = null
+        if (prevPrivate != null) {
+            render(prevPrivate, topSitesAdapter.currentList)
+        }
+    }
 
     private val topSitesAdapter = TopSitesAdapter(
         onSiteClick = { site -> callbacks?.onOpenUrl(site.url) },
@@ -70,7 +83,8 @@ class HomeView @JvmOverloads constructor(
             val dividerColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeDivider, R.color.chrome_divider)
             val textPrimary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
             val textSecondary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
-            val hairlinePx = resources.getDimensionPixelSize(R.dimen.chrome_hairline)
+            val touchHighlight = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTouchHighlight, R.color.chrome_touch_highlight)
+            val strokeWidthPx = uiSurfaceStyle.strokeWidthPx(resources.displayMetrics.density)
 
             setBackgroundColor(bgColor)
             binding.homeBrandWordmark.setTextColor(textPrimary)
@@ -82,11 +96,14 @@ class HomeView @JvmOverloads constructor(
                 val accent = ContextCompat.getColor(context, R.color.private_accent)
                 binding.homeBrandIcon.setImageResource(R.drawable.ic_private_mask)
                 ImageViewCompat.setImageTintList(binding.homeBrandIcon, ColorStateList.valueOf(accent))
-                binding.homePrivateNotice.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(surfaceColor)
-                    setStroke(hairlinePx, dividerColor)
-                }
+                binding.homePrivateNotice.background = CorsacDrawableFactory.surface(
+                    context = context,
+                    fillColor = surfaceColor,
+                    strokeColor = dividerColor,
+                    shapeStyle = uiSurfaceStyle.shapeStyle,
+                    slot = ShapeSlot.MEDIUM,
+                    strokeWidthPx = strokeWidthPx,
+                )
                 binding.homePrivateNotice.visibility = View.VISIBLE
                 binding.homeTopSitesSection.visibility = View.GONE
             } else {
@@ -103,11 +120,16 @@ class HomeView @JvmOverloads constructor(
                 binding.homeChipExtensions,
             )
             chips.forEach { chip ->
-                chip.background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(surfaceColor)
-                    setStroke(hairlinePx, dividerColor)
-                }
+                chip.foreground = null
+                chip.background = CorsacDrawableFactory.interactiveSurface(
+                    context = context,
+                    fillColor = surfaceColor,
+                    strokeColor = dividerColor,
+                    rippleColor = touchHighlight,
+                    shapeStyle = uiSurfaceStyle.shapeStyle,
+                    slot = ShapeSlot.PILL,
+                    strokeWidthPx = strokeWidthPx,
+                )
                 chip.setTextColor(textPrimary)
             }
         }

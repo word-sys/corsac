@@ -4,6 +4,9 @@ package io.github.word_sys.corsac.storage
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
+import io.github.word_sys.corsac.ui.settings.ToolbarDensity
+import io.github.word_sys.corsac.ui.settings.UiShapeStyle
+import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
@@ -178,6 +181,31 @@ class CorsacPreferences(context: Context) {
         set(value) {
             prefs.edit().putString(KEY_ENGINE_PERFORMANCE_MODE, normalizeEnginePerformanceMode(value)).apply()
         }
+
+    var uiShapeStyle: UiShapeStyle
+        get() = UiShapeStyle.fromPrefValue(prefs.getString(KEY_UI_SHAPE_STYLE, null))
+        set(value) {
+            prefs.edit().putString(KEY_UI_SHAPE_STYLE, value.prefValue).apply()
+        }
+
+    var toolbarDensity: ToolbarDensity
+        get() = ToolbarDensity.fromPrefValue(prefs.getString(KEY_TOOLBAR_DENSITY, null))
+        set(value) {
+            prefs.edit().putString(KEY_TOOLBAR_DENSITY, value.prefValue).apply()
+        }
+
+    var showCardBorders: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_CARD_BORDERS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SHOW_CARD_BORDERS, value).apply()
+        }
+
+    val uiSurfaceStyle: UiSurfaceStyle
+        get() = UiSurfaceStyle(
+            shapeStyle = uiShapeStyle,
+            toolbarDensity = toolbarDensity,
+            showBorders = showCardBorders,
+        )
 
     var imageLoadingPolicy: String
         get() = when (prefs.getString(KEY_IMAGE_LOADING_POLICY, IMAGES_ALLOW_ALL)) {
@@ -652,6 +680,9 @@ class CorsacPreferences(context: Context) {
         const val KEY_READER_FONT_SIZE_PX = "reader_font_size_px"
         const val KEY_APP_THEME = "pref_app_theme"
         const val KEY_WEB_COLOR_SCHEME = "pref_web_color_scheme"
+        const val KEY_UI_SHAPE_STYLE = "pref_ui_shape_style"
+        const val KEY_TOOLBAR_DENSITY = "pref_toolbar_density"
+        const val KEY_SHOW_CARD_BORDERS = "pref_show_card_borders"
         const val KEY_HOMEPAGE_URL = "pref_homepage_url"
         const val KEY_RESTORE_TABS_ON_STARTUP = "pref_restore_tabs_on_startup"
         const val KEY_IDLE_TAB_SLEEP = "pref_idle_tab_sleep"

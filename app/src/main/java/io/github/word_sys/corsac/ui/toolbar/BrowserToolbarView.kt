@@ -6,8 +6,8 @@ import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.LayerDrawable
 import android.net.Uri
 import android.text.SpannableString
@@ -34,7 +34,12 @@ import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.util.IdnUrlGuard
 import java.util.Locale
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import io.github.word_sys.corsac.ui.settings.UiShapeStyle
+import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
+import kotlin.math.roundToInt
 
 class BrowserToolbarView @JvmOverloads constructor(
     context: Context,
@@ -88,15 +93,14 @@ class BrowserToolbarView @JvmOverloads constructor(
     private val chromeAccentColor = ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent)
     private val chromeOnAccentColor = ThemeController.resolveThemeColor(context, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent)
     private val chromeAccentTintList = ColorStateList.valueOf(chromeAccentColor)
-    private val containerBadgeBackground = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-    }
+    private var uiSurfaceStyle: UiSurfaceStyle = ThemeController.getUiSurfaceStyle(context)
 
     init {
         orientation = VERTICAL
         setBackgroundColor(ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg))
         elevation = 0f
         addView(progressBinding.root)
+        applyDensityHeights(uiSurfaceStyle)
 
         binding.urlDisplay.setOnClickListener { onUrlClicked?.invoke() }
         binding.urlDisplay.setOnLongClickListener {
@@ -392,12 +396,37 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
         val color = ContextCompat.getColor(context, container.colorResId)
         binding.toolbarContainerBadge.text = container.name.uppercase(Locale.ROOT)
-        containerBadgeBackground.setColor(color)
-        if (binding.toolbarContainerBadge.background !== containerBadgeBackground) {
-            binding.toolbarContainerBadge.background = containerBadgeBackground
-        }
+        binding.toolbarContainerBadge.background = CorsacDrawableFactory.surface(
+            context = context,
+            fillColor = color,
+            strokeColor = Color.TRANSPARENT,
+            shapeStyle = uiSurfaceStyle.shapeStyle,
+            slot = ShapeSlot.SMALL,
+            strokeWidthPx = 0,
+        )
         binding.toolbarContainerBadge.setTextColor(ContextCompat.getColor(context, R.color.chrome_tile_text))
         binding.toolbarContainerBadge.visibility = View.VISIBLE
+    }
+
+    fun applySurfaceStyle(style: UiSurfaceStyle) {
+        if (style == uiSurfaceStyle) return
+        uiSurfaceStyle = style
+        applyDensityHeights(style)
+        hasAppliedPrivateMode = false
+        hasRenderedContainer = false
+        setPrivateMode(isPrivateMode)
+    }
+
+    private fun applyDensityHeights(style: UiSurfaceStyle) {
+        val density = resources.displayMetrics.density
+        val toolbarHeightPx = (style.toolbarDensity.toolbarHeightDp * density).roundToInt()
+        val urlHeightPx = (style.toolbarDensity.urlBarHeightDp * density).roundToInt()
+        binding.toolbarRow.layoutParams = binding.toolbarRow.layoutParams?.apply {
+            height = toolbarHeightPx
+        }
+        binding.urlPill.layoutParams = binding.urlPill.layoutParams?.apply {
+            height = urlHeightPx
+        }
     }
 
     fun setPrivateMode(isPrivate: Boolean) {
@@ -449,11 +478,16 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
 
         setBackgroundColor(toolbarColor)
-        val hairlinePx = resources.getDimensionPixelSize(R.dimen.chrome_hairline)
-        (binding.urlPill.background?.mutate() as? GradientDrawable)?.apply {
-            setColor(urlSurfaceColor)
-            setStroke(hairlinePx, dividerColor)
-        }
+        val density = resources.displayMetrics.density
+        binding.urlPill.background = CorsacDrawableFactory.surface(
+            context = context,
+            fillColor = urlSurfaceColor,
+            strokeColor = dividerColor,
+            shapeStyle = uiSurfaceStyle.shapeStyle,
+            slot = ShapeSlot.PILL,
+            strokeWidthPx = uiSurfaceStyle.strokeWidthPx(density),
+        )
+        binding.urlPill.clipToOutline = uiSurfaceStyle.shapeStyle != UiShapeStyle.SHARP
         progressBinding.toolbarDivider.setBackgroundColor(dividerColor)
 
         binding.urlDisplay.setTextColor(primaryTint)
@@ -470,9 +504,12 @@ class BrowserToolbarView @JvmOverloads constructor(
 
         binding.tabCounterText.setTextColor(primaryTint)
         val strokeWidth = resources.getDimensionPixelSize(R.dimen.tab_counter_stroke)
-        (binding.tabCounterText.background?.mutate() as? GradientDrawable)?.setStroke(
-            strokeWidth,
-            primaryTint,
+        binding.tabCounterText.background = CorsacDrawableFactory.outlineStroke(
+            context = context,
+            strokeColor = primaryTint,
+            shapeStyle = uiSurfaceStyle.shapeStyle,
+            slot = ShapeSlot.SMALL,
+            strokeWidthPx = strokeWidth,
         )
 
         val progressColor = if (isPrivate) {

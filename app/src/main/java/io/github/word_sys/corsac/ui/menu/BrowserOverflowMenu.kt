@@ -9,14 +9,16 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.PopupWindow
-import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.PopupBrowserMenuBinding
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.extensions.ExtensionActionsAdapter
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import io.github.word_sys.corsac.ui.settings.UiShapeStyle
 
 class BrowserOverflowMenu(private val context: Context) {
 
@@ -192,7 +194,27 @@ class BrowserOverflowMenu(private val context: Context) {
         )
         val measuredHeight = binding.root.measuredHeight.coerceAtMost(maxHeightPx)
 
-        val popupBackground = ContextCompat.getDrawable(context, R.drawable.bg_sharp_popup)
+        val style = ThemeController.getUiSurfaceStyle(context)
+        val surfaceElevated = ThemeController.resolveThemeColor(
+            context,
+            R.attr.corsacChromeSurfaceElevated,
+            R.color.chrome_surface_elevated,
+        )
+        val dividerColor = ThemeController.resolveThemeColor(
+            context,
+            R.attr.corsacChromeDivider,
+            R.color.chrome_divider,
+        )
+        val popupBackground = CorsacDrawableFactory.surface(
+            context = context,
+            fillColor = surfaceElevated,
+            strokeColor = dividerColor,
+            shapeStyle = style.shapeStyle,
+            slot = ShapeSlot.MEDIUM,
+            strokeWidthPx = style.strokeWidthPx(density),
+        )
+        binding.root.background = popupBackground
+        binding.root.clipToOutline = style.shapeStyle != UiShapeStyle.SHARP
         val popup = PopupWindow(
             binding.root,
             widthPx,
