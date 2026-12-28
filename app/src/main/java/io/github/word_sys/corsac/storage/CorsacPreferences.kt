@@ -970,6 +970,10 @@ class CorsacPreferences(context: Context) {
                         ContainerStore.PREFS_NAME,
                         Context.MODE_PRIVATE,
                     ).contains(ContainerStore.KEY_CUSTOM_CONTAINERS)
+                    appContext.getSharedPreferences(
+                        ThemeStore.PREFS_NAME,
+                        Context.MODE_PRIVATE,
+                    ).contains(ThemeStore.KEY_CUSTOM_THEMES)
                 }.get()
             }
         }

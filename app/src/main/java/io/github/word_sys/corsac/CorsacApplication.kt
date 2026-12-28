@@ -26,6 +26,7 @@ import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.storage.SiteDataCleaner
 import io.github.word_sys.corsac.storage.SiteJavaScriptStore
 import io.github.word_sys.corsac.storage.SitePermissionRepository
+import io.github.word_sys.corsac.storage.ThemeStore
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
 import io.github.word_sys.corsac.tabs.PrivateTimeoutController
 import io.github.word_sys.corsac.tabs.SessionPool
@@ -42,6 +43,7 @@ import kotlinx.coroutines.launch
 class CorsacApplication : Application() {
     private val appIoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val containerStore: ContainerStore by lazy { ContainerStore(this) }
+    val themeStore: ThemeStore by lazy { ThemeStore(this) }
     val preferences: CorsacPreferences by lazy { CorsacPreferences(this) }
     val database: CorsacDatabase by lazy { CorsacDatabase.getInstance(this) }
     val bookmarkRepository: BookmarkRepository by lazy {
