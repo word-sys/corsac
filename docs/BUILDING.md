@@ -1,18 +1,18 @@
 # Building Corsac from Scratch (Linux)
 
-This guide reproduces both the custom API-23-patched Firefox ESR 153 GeckoView engine (`armeabi-v7a`) and the Corsac Android app from a clean checkout on Linux.
+This guide reproduces both the custom API-23-patched Firefox ESR 153 GeckoView engine (`armeabi-v7a` and `arm64-v8a`) and the Corsac Android app from a clean checkout on Linux.
 
 ## Pinned Build Configuration (`upstream.env`)
 
 | Key | Value |
 | :--- | :--- |
 | Upstream branch / tag | `esr153` / `FIREFOX_153_9_0esr_RELEASE` |
-| Target ABI / triple | `armeabi-v7a` / `arm-linux-androideabi` |
+| Target ABIs / triples | `armeabi-v7a` (`arm-linux-androideabi`), `arm64-v8a` (`aarch64-linux-android`) |
 | Android SDK levels | `minSdk = 23`, `targetSdk = 34`, `compileSdk = 35` |
 | Android NDK | `r29` |
-| Rust | `1.96.1` (`armv7-linux-androideabi`, `thumbv7neon-linux-androideabi`) |
+| Rust | `1.94.1` (LLVM 21 matching Mozilla Clang `21.1.8`; targets `armv7-linux-androideabi`, `thumbv7neon-linux-androideabi`, `aarch64-linux-android`) |
 | JDK | `17` |
-| Engine artifact | `app/libs/geckoview-corsac-armv7.aar` (local, gitignored) |
+| Engine artifacts | `app/libs/geckoview-corsac-armv7.aar`, `app/libs/geckoview-corsac-arm64.aar` (local, gitignored) |
 
 > **App-only contributors:** If you already placed a matching audited `geckoview-corsac-armv7.aar` inside `app/libs/`, you can verify your host with `./scripts/verify-host-env.sh --app-only` and jump straight to [Build & Test the Corsac Android App](#7-build--test-the-corsac-android-app).
 
@@ -55,7 +55,18 @@ Clone/fetch the exact commit pinned in `upstream.env` into `upstream/gecko` (git
 
 ## 3. Bootstrap Gecko Android Toolchains
 
-Install Android targets (`armv7-linux-androideabi`, `thumbv7neon-linux-androideabi`), bootstrap `mobile_android` dependencies, ensure `platforms;android-23` and `platforms;android-35` are present, and record detected NDK/Rust versions in `upstream.env`:
+Install the pinned Rust `1.94.1` toolchain (LLVM 21, matching Mozilla Clang `21.1.8` so C++ and Rust share LLVM 21 bitcode for cross-language LTO and PGO) without changing your global default:
+
+```bash
+rustup toolchain install 1.94.1 --profile minimal \
+  --target armv7-linux-androideabi \
+  --target thumbv7neon-linux-androideabi \
+  --target aarch64-linux-android
+```
+
+Engine build scripts automatically export `RUSTUP_TOOLCHAIN=1.94.1` from `upstream.env`.
+
+Then bootstrap `mobile_android` dependencies, ensure `platforms;android-23` and `platforms;android-35` are present, and record detected NDK/Rust versions in `upstream.env`:
 
 ```bash
 ./scripts/bootstrap-mach.sh

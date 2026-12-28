@@ -21,6 +21,9 @@ DEVICE_CONFIG="/data/local/tmp/${EXAMPLE_PKG}-geckoview-config.yaml"
 HTTP_PORT=8888
 
 export MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
+if [[ -n "${RUST_VERSION:-}" && "$RUST_VERSION" != "UNPINNED" ]]; then
+  export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-$RUST_VERSION}"
+fi
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$MOZBUILD_STATE_PATH/android-sdk-linux}"
 export ANDROID_NDK_ROOT="${ANDROID_NDK_ROOT:-$MOZBUILD_STATE_PATH/android-ndk-$ANDROID_NDK_VERSION}"
 ADB="${ADB:-$ANDROID_SDK_ROOT/platform-tools/adb}"

@@ -6,6 +6,13 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 GECKO_DIR="$REPO_ROOT/upstream/gecko"
 ENV_FILE="$REPO_ROOT/upstream.env"
 
+if [[ -f "$ENV_FILE" ]]; then
+  set -a
+  # shellcheck source=../upstream.env
+  source "$ENV_FILE"
+  set +a
+fi
+
 with_system_packages=0
 skip_mach=0
 
@@ -32,11 +39,27 @@ fi
 export MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
 
 if command -v rustup >/dev/null 2>&1; then
-  for rust_target in armv7-linux-androideabi thumbv7neon-linux-androideabi; do
-    if ! rustup target list --installed | grep -qx "$rust_target"; then
-      rustup target add "$rust_target"
+  rust_targets=(armv7-linux-androideabi thumbv7neon-linux-androideabi aarch64-linux-android)
+  if [[ -n "${RUST_VERSION:-}" && "$RUST_VERSION" != "UNPINNED" ]]; then
+    if ! rustup toolchain list | awk '{print $1}' | grep -qE "^${RUST_VERSION}(-|$)"; then
+      rustup toolchain install "$RUST_VERSION" --profile minimal \
+        --target armv7-linux-androideabi \
+        --target thumbv7neon-linux-androideabi \
+        --target aarch64-linux-android
     fi
-  done
+    export RUSTUP_TOOLCHAIN="$RUST_VERSION"
+    for rust_target in "${rust_targets[@]}"; do
+      if ! rustup target list --toolchain "$RUST_VERSION" --installed | grep -qx "$rust_target"; then
+        rustup target add --toolchain "$RUST_VERSION" "$rust_target"
+      fi
+    done
+  else
+    for rust_target in "${rust_targets[@]}"; do
+      if ! rustup target list --installed | grep -qx "$rust_target"; then
+        rustup target add "$rust_target"
+      fi
+    done
+  fi
 fi
 
 if [[ "$skip_mach" -eq 0 ]]; then

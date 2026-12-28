@@ -11,6 +11,10 @@ set +a
 GECKO_DIR="$REPO_ROOT/upstream/gecko"
 export MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
 
+if [[ -n "${RUST_VERSION:-}" && "$RUST_VERSION" != "UNPINNED" ]]; then
+  export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-$RUST_VERSION}"
+fi
+
 no_build=0
 no_pgo=0
 pgo_profile="${CORSAC_PGO_PROFILE:-}"
@@ -81,6 +85,18 @@ fi
 if [[ ! -f "$mozconfig_src" ]]; then
   echo "Missing $mozconfig_src." >&2
   exit 1
+fi
+
+if [[ -n "${RUSTUP_TOOLCHAIN:-}" ]]; then
+  if ! rust_actual="$(rustc --version 2>/dev/null | awk '{print $2}')"; then
+    echo "Rust toolchain '$RUSTUP_TOOLCHAIN' is unavailable. Install it with:" >&2
+    echo "  rustup toolchain install $RUST_VERSION --profile minimal --target armv7-linux-androideabi --target thumbv7neon-linux-androideabi --target aarch64-linux-android" >&2
+    exit 1
+  fi
+  if [[ "$RUSTUP_TOOLCHAIN" == "$RUST_VERSION" && "$rust_actual" != "$RUST_VERSION" ]]; then
+    echo "Expected rustc $RUST_VERSION under RUSTUP_TOOLCHAIN=$RUSTUP_TOOLCHAIN, got $rust_actual." >&2
+    exit 1
+  fi
 fi
 
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-$MOZBUILD_STATE_PATH/android-sdk-linux}"

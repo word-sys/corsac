@@ -10,6 +10,9 @@ set +a
 
 GECKO_DIR="$REPO_ROOT/upstream/gecko"
 export MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
+if [[ -n "${RUST_VERSION:-}" && "$RUST_VERSION" != "UNPINNED" ]]; then
+  export RUSTUP_TOOLCHAIN="${RUSTUP_TOOLCHAIN:-$RUST_VERSION}"
+fi
 
 if [[ ! -x "$GECKO_DIR/mach" ]]; then
   echo "Missing $GECKO_DIR/mach; run ./scripts/fetch-esr153.sh first." >&2
