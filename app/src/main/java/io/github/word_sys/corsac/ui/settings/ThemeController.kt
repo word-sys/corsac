@@ -10,6 +10,7 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.annotation.AttrRes
 import androidx.annotation.ColorRes
+import androidx.annotation.StringRes
 import androidx.annotation.StyleRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
@@ -39,12 +40,17 @@ enum class AppThemePalette(val prefValue: String) {
     DARK("dark"),
     AMOLED("amoled"),
     CLASSIC_GRAY("classic_gray"),
+    NORD("nord"),
+    CATPPUCCIN_MOCHA("catppuccin_mocha"),
+    SOLARIZED_DARK("solarized_dark"),
+    GRUVBOX_DARK("gruvbox_dark"),
+    SLATE_BLUE("slate_blue"),
     FOLLOW_SYSTEM("system"),
     ;
 
     fun toColorSchemeMode(): ColorSchemeMode = when (this) {
-        LIGHT, CLASSIC_GRAY -> ColorSchemeMode.LIGHT
-        DARK, AMOLED -> ColorSchemeMode.DARK
+        LIGHT, CLASSIC_GRAY, SLATE_BLUE -> ColorSchemeMode.LIGHT
+        DARK, AMOLED, NORD, CATPPUCCIN_MOCHA, SOLARIZED_DARK, GRUVBOX_DARK -> ColorSchemeMode.DARK
         FOLLOW_SYSTEM -> ColorSchemeMode.FOLLOW_SYSTEM
     }
 
@@ -126,10 +132,29 @@ object ThemeController {
     fun themeStyleRes(palette: AppThemePalette): Int = when (palette) {
         AppThemePalette.AMOLED -> R.style.Theme_Corsac_Amoled
         AppThemePalette.CLASSIC_GRAY -> R.style.Theme_Corsac_ClassicGray
+        AppThemePalette.NORD -> R.style.Theme_Corsac_Nord
+        AppThemePalette.CATPPUCCIN_MOCHA -> R.style.Theme_Corsac_CatppuccinMocha
+        AppThemePalette.SOLARIZED_DARK -> R.style.Theme_Corsac_SolarizedDark
+        AppThemePalette.GRUVBOX_DARK -> R.style.Theme_Corsac_GruvboxDark
+        AppThemePalette.SLATE_BLUE -> R.style.Theme_Corsac_SlateBlue
         AppThemePalette.LIGHT,
         AppThemePalette.DARK,
         AppThemePalette.FOLLOW_SYSTEM,
         -> R.style.Theme_Corsac
+    }
+
+    @StringRes
+    fun paletteLabelRes(palette: AppThemePalette): Int = when (palette) {
+        AppThemePalette.LIGHT -> R.string.theme_preset_light
+        AppThemePalette.DARK -> R.string.theme_preset_dark
+        AppThemePalette.AMOLED -> R.string.theme_preset_amoled
+        AppThemePalette.CLASSIC_GRAY -> R.string.theme_preset_classic_gray
+        AppThemePalette.NORD -> R.string.theme_preset_nord
+        AppThemePalette.CATPPUCCIN_MOCHA -> R.string.theme_preset_catppuccin_mocha
+        AppThemePalette.SOLARIZED_DARK -> R.string.theme_preset_solarized_dark
+        AppThemePalette.GRUVBOX_DARK -> R.string.theme_preset_gruvbox_dark
+        AppThemePalette.SLATE_BLUE -> R.string.theme_preset_slate_blue
+        AppThemePalette.FOLLOW_SYSTEM -> R.string.theme_preset_follow_system
     }
 
     @StyleRes
@@ -149,9 +174,14 @@ object ThemeController {
     ): Boolean = when (palette) {
         AppThemePalette.LIGHT,
         AppThemePalette.CLASSIC_GRAY,
+        AppThemePalette.SLATE_BLUE,
         -> true
         AppThemePalette.DARK,
         AppThemePalette.AMOLED,
+        AppThemePalette.NORD,
+        AppThemePalette.CATPPUCCIN_MOCHA,
+        AppThemePalette.SOLARIZED_DARK,
+        AppThemePalette.GRUVBOX_DARK,
         -> false
         AppThemePalette.FOLLOW_SYSTEM ->
             (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) !=

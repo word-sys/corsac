@@ -320,6 +320,16 @@
     <string name="pref_hide_toolbar_title">Hide toolbar on scroll</string>
     <string name="pref_hide_toolbar_summary">Automatically hide the address bar while scrolling webpages</string>
     <string name="pref_app_theme_title">App theme</string>
+    <string name="theme_preset_light">Ultra-Sharp Light</string>
+    <string name="theme_preset_dark">Ultra-Sharp Dark</string>
+    <string name="theme_preset_amoled">AMOLED Pure Black</string>
+    <string name="theme_preset_classic_gray">Classic Gray</string>
+    <string name="theme_preset_nord">Nord</string>
+    <string name="theme_preset_catppuccin_mocha">Catppuccin Mocha</string>
+    <string name="theme_preset_solarized_dark">Solarized Dark</string>
+    <string name="theme_preset_gruvbox_dark">Gruvbox Dark</string>
+    <string name="theme_preset_slate_blue">Slate Blue</string>
+    <string name="theme_preset_follow_system">Follow system</string>
     <string name="pref_web_color_scheme_title">Website color scheme</string>
     <string name="pref_pull_to_refresh_title">Pull to refresh</string>
     <string name="pref_pull_to_refresh_summary">Swipe down at the top of a page to reload</string>

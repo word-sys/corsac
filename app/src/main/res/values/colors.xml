@@ -68,4 +68,59 @@
     <color name="classic_gray_chrome_accent_dark">#9C4C10</color>
     <color name="classic_gray_chrome_on_accent">#FFFFFF</color>
     <color name="classic_gray_chrome_touch_highlight">#26111111</color>
+
+    <color name="nord_chrome_bg">#2E3440</color>
+    <color name="nord_chrome_surface">#3B4252</color>
+    <color name="nord_chrome_surface_elevated">#272C36</color>
+    <color name="nord_chrome_divider">#4C566A</color>
+    <color name="nord_chrome_text_primary">#ECEFF4</color>
+    <color name="nord_chrome_text_secondary">#C2CBD8</color>
+    <color name="nord_chrome_accent">#88C0D0</color>
+    <color name="nord_chrome_accent_dark">#5E81AC</color>
+    <color name="nord_chrome_on_accent">#2E3440</color>
+    <color name="nord_chrome_touch_highlight">#2EECEFF4</color>
+
+    <color name="catppuccin_chrome_bg">#1E1E2E</color>
+    <color name="catppuccin_chrome_surface">#313244</color>
+    <color name="catppuccin_chrome_surface_elevated">#181825</color>
+    <color name="catppuccin_chrome_divider">#45475A</color>
+    <color name="catppuccin_chrome_text_primary">#CDD6F4</color>
+    <color name="catppuccin_chrome_text_secondary">#BAC2DE</color>
+    <color name="catppuccin_chrome_accent">#CBA6F7</color>
+    <color name="catppuccin_chrome_accent_dark">#B4BEFE</color>
+    <color name="catppuccin_chrome_on_accent">#11111B</color>
+    <color name="catppuccin_chrome_touch_highlight">#2ECDD6F4</color>
+
+    <color name="solarized_chrome_bg">#002B36</color>
+    <color name="solarized_chrome_surface">#073642</color>
+    <color name="solarized_chrome_surface_elevated">#00222B</color>
+    <color name="solarized_chrome_divider">#284B54</color>
+    <color name="solarized_chrome_text_primary">#EEE8D5</color>
+    <color name="solarized_chrome_text_secondary">#A3B4B8</color>
+    <color name="solarized_chrome_accent">#2AA198</color>
+    <color name="solarized_chrome_accent_dark">#1F7A73</color>
+    <color name="solarized_chrome_on_accent">#001E26</color>
+    <color name="solarized_chrome_touch_highlight">#2EEEE8D5</color>
+
+    <color name="gruvbox_chrome_bg">#282828</color>
+    <color name="gruvbox_chrome_surface">#3C3836</color>
+    <color name="gruvbox_chrome_surface_elevated">#1D2021</color>
+    <color name="gruvbox_chrome_divider">#504945</color>
+    <color name="gruvbox_chrome_text_primary">#EBDBB2</color>
+    <color name="gruvbox_chrome_text_secondary">#C4B59A</color>
+    <color name="gruvbox_chrome_accent">#FE8019</color>
+    <color name="gruvbox_chrome_accent_dark">#D65D0E</color>
+    <color name="gruvbox_chrome_on_accent">#1D2021</color>
+    <color name="gruvbox_chrome_touch_highlight">#2EEBDBB2</color>
+
+    <color name="slate_blue_chrome_bg">#EEF2F7</color>
+    <color name="slate_blue_chrome_surface">#DFE6EF</color>
+    <color name="slate_blue_chrome_surface_elevated">#F8FAFD</color>
+    <color name="slate_blue_chrome_divider">#B8C5D6</color>
+    <color name="slate_blue_chrome_text_primary">#0F1B2D</color>
+    <color name="slate_blue_chrome_text_secondary">#3F5168</color>
+    <color name="slate_blue_chrome_accent">#1D5FA7</color>
+    <color name="slate_blue_chrome_accent_dark">#15477E</color>
+    <color name="slate_blue_chrome_on_accent">#FFFFFF</color>
+    <color name="slate_blue_chrome_touch_highlight">#240F1B2D</color>
 </resources>

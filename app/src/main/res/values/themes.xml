@@ -253,6 +253,76 @@
         <item name="android:windowLightStatusBar">true</item>
     </style>
 
+    <style name="Theme.Corsac.Nord" parent="Theme.Corsac">
+        <item name="corsacChromeBg">@color/nord_chrome_bg</item>
+        <item name="corsacChromeSurface">@color/nord_chrome_surface</item>
+        <item name="corsacChromeSurfaceElevated">@color/nord_chrome_surface_elevated</item>
+        <item name="corsacChromeDivider">@color/nord_chrome_divider</item>
+        <item name="corsacChromeTextPrimary">@color/nord_chrome_text_primary</item>
+        <item name="corsacChromeTextSecondary">@color/nord_chrome_text_secondary</item>
+        <item name="corsacChromeAccent">@color/nord_chrome_accent</item>
+        <item name="corsacChromeAccentDark">@color/nord_chrome_accent_dark</item>
+        <item name="corsacChromeOnAccent">@color/nord_chrome_on_accent</item>
+        <item name="corsacChromeTouchHighlight">@color/nord_chrome_touch_highlight</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Corsac.CatppuccinMocha" parent="Theme.Corsac">
+        <item name="corsacChromeBg">@color/catppuccin_chrome_bg</item>
+        <item name="corsacChromeSurface">@color/catppuccin_chrome_surface</item>
+        <item name="corsacChromeSurfaceElevated">@color/catppuccin_chrome_surface_elevated</item>
+        <item name="corsacChromeDivider">@color/catppuccin_chrome_divider</item>
+        <item name="corsacChromeTextPrimary">@color/catppuccin_chrome_text_primary</item>
+        <item name="corsacChromeTextSecondary">@color/catppuccin_chrome_text_secondary</item>
+        <item name="corsacChromeAccent">@color/catppuccin_chrome_accent</item>
+        <item name="corsacChromeAccentDark">@color/catppuccin_chrome_accent_dark</item>
+        <item name="corsacChromeOnAccent">@color/catppuccin_chrome_on_accent</item>
+        <item name="corsacChromeTouchHighlight">@color/catppuccin_chrome_touch_highlight</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Corsac.SolarizedDark" parent="Theme.Corsac">
+        <item name="corsacChromeBg">@color/solarized_chrome_bg</item>
+        <item name="corsacChromeSurface">@color/solarized_chrome_surface</item>
+        <item name="corsacChromeSurfaceElevated">@color/solarized_chrome_surface_elevated</item>
+        <item name="corsacChromeDivider">@color/solarized_chrome_divider</item>
+        <item name="corsacChromeTextPrimary">@color/solarized_chrome_text_primary</item>
+        <item name="corsacChromeTextSecondary">@color/solarized_chrome_text_secondary</item>
+        <item name="corsacChromeAccent">@color/solarized_chrome_accent</item>
+        <item name="corsacChromeAccentDark">@color/solarized_chrome_accent_dark</item>
+        <item name="corsacChromeOnAccent">@color/solarized_chrome_on_accent</item>
+        <item name="corsacChromeTouchHighlight">@color/solarized_chrome_touch_highlight</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Corsac.GruvboxDark" parent="Theme.Corsac">
+        <item name="corsacChromeBg">@color/gruvbox_chrome_bg</item>
+        <item name="corsacChromeSurface">@color/gruvbox_chrome_surface</item>
+        <item name="corsacChromeSurfaceElevated">@color/gruvbox_chrome_surface_elevated</item>
+        <item name="corsacChromeDivider">@color/gruvbox_chrome_divider</item>
+        <item name="corsacChromeTextPrimary">@color/gruvbox_chrome_text_primary</item>
+        <item name="corsacChromeTextSecondary">@color/gruvbox_chrome_text_secondary</item>
+        <item name="corsacChromeAccent">@color/gruvbox_chrome_accent</item>
+        <item name="corsacChromeAccentDark">@color/gruvbox_chrome_accent_dark</item>
+        <item name="corsacChromeOnAccent">@color/gruvbox_chrome_on_accent</item>
+        <item name="corsacChromeTouchHighlight">@color/gruvbox_chrome_touch_highlight</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <style name="Theme.Corsac.SlateBlue" parent="Theme.Corsac">
+        <item name="corsacChromeBg">@color/slate_blue_chrome_bg</item>
+        <item name="corsacChromeSurface">@color/slate_blue_chrome_surface</item>
+        <item name="corsacChromeSurfaceElevated">@color/slate_blue_chrome_surface_elevated</item>
+        <item name="corsacChromeDivider">@color/slate_blue_chrome_divider</item>
+        <item name="corsacChromeTextPrimary">@color/slate_blue_chrome_text_primary</item>
+        <item name="corsacChromeTextSecondary">@color/slate_blue_chrome_text_secondary</item>
+        <item name="corsacChromeAccent">@color/slate_blue_chrome_accent</item>
+        <item name="corsacChromeAccentDark">@color/slate_blue_chrome_accent_dark</item>
+        <item name="corsacChromeOnAccent">@color/slate_blue_chrome_on_accent</item>
+        <item name="corsacChromeTouchHighlight">@color/slate_blue_chrome_touch_highlight</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
     <style name="Theme.Corsac.Transparent" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@android:color/transparent</item>
         <item name="android:windowIsTranslucent">true</item>

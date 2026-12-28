@@ -2,13 +2,17 @@
 package io.github.word_sys.corsac.ui.settings
 
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.view.ContextThemeWrapper
+import androidx.core.graphics.ColorUtils
 import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -207,5 +211,91 @@ class ThemeControllerTest {
 
         ThemeController.applySavedAppTheme(context, Build.VERSION_CODES.M)
         assertEquals(AppCompatDelegate.MODE_NIGHT_YES, AppCompatDelegate.getDefaultNightMode())
+    }
+
+    @Test
+    fun allTenBuiltInPalettesResolveColorsAndPassWcagAaContrast() {
+        assertEquals(10, AppThemePalette.values().size)
+        val expectedPrefMap = mapOf(
+            "light" to AppThemePalette.LIGHT,
+            "dark" to AppThemePalette.DARK,
+            "amoled" to AppThemePalette.AMOLED,
+            "classic_gray" to AppThemePalette.CLASSIC_GRAY,
+            "nord" to AppThemePalette.NORD,
+            "catppuccin_mocha" to AppThemePalette.CATPPUCCIN_MOCHA,
+            "solarized_dark" to AppThemePalette.SOLARIZED_DARK,
+            "gruvbox_dark" to AppThemePalette.GRUVBOX_DARK,
+            "slate_blue" to AppThemePalette.SLATE_BLUE,
+            "system" to AppThemePalette.FOLLOW_SYSTEM,
+        )
+        for ((pref, palette) in expectedPrefMap) {
+            assertEquals(palette, AppThemePalette.fromPrefValue(pref))
+            assertEquals(palette, AppThemePalette.fromPrefValue(pref.uppercase()))
+            assertTrue(context.getString(ThemeController.paletteLabelRes(palette)).isNotBlank())
+        }
+
+        val entries = context.resources.getStringArray(R.array.pref_app_theme_entries)
+        val values = context.resources.getStringArray(R.array.pref_app_theme_values)
+        assertEquals(10, entries.size)
+        assertEquals(10, values.size)
+
+        val concrete = listOf(
+            AppThemePalette.LIGHT to false,
+            AppThemePalette.DARK to true,
+            AppThemePalette.AMOLED to true,
+            AppThemePalette.CLASSIC_GRAY to false,
+            AppThemePalette.NORD to true,
+            AppThemePalette.CATPPUCCIN_MOCHA to true,
+            AppThemePalette.SOLARIZED_DARK to true,
+            AppThemePalette.GRUVBOX_DARK to true,
+            AppThemePalette.SLATE_BLUE to false,
+        )
+
+        fun assertAa(label: String, fg: Int, bg: Int) {
+            val ratio = ColorUtils.calculateContrast(fg, bg)
+            assertTrue(
+                "$label contrast=${"%.2f".format(ratio)} < 4.5 (fg=#${Integer.toHexString(fg)}, bg=#${Integer.toHexString(bg)})",
+                ratio >= 4.5,
+            )
+        }
+
+        val newPresets = setOf(
+            AppThemePalette.NORD,
+            AppThemePalette.CATPPUCCIN_MOCHA,
+            AppThemePalette.SOLARIZED_DARK,
+            AppThemePalette.GRUVBOX_DARK,
+            AppThemePalette.SLATE_BLUE,
+        )
+
+        for ((palette, isNight) in concrete) {
+            assertEquals(!isNight, ThemeController.isLightPalette(context, palette))
+            val config = Configuration(context.resources.configuration).apply {
+                val nightFlag = if (isNight) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightFlag
+            }
+            val themed = ContextThemeWrapper(
+                context.createConfigurationContext(config),
+                ThemeController.themeStyleRes(palette),
+            )
+            val bg = ThemeController.resolveThemeColor(themed, R.attr.corsacChromeBg, R.color.chrome_bg)
+            val surface = ThemeController.resolveThemeColor(themed, R.attr.corsacChromeSurface, R.color.chrome_surface)
+            val elevated = ThemeController.resolveThemeColor(themed, R.attr.corsacChromeSurfaceElevated, R.color.chrome_surface_elevated)
+            val textPrimary = ThemeController.resolveThemeColor(themed, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
+            val textSecondary = ThemeController.resolveThemeColor(themed, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
+            val accent = ThemeController.resolveThemeColor(themed, R.attr.corsacChromeAccent, R.color.chrome_accent)
+            val onAccent = ThemeController.resolveThemeColor(themed, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent)
+
+            assertAa("$palette textPrimary on bg", textPrimary, bg)
+            assertAa("$palette textPrimary on surface", textPrimary, surface)
+            assertAa("$palette textPrimary on elevated", textPrimary, elevated)
+            assertAa("$palette textSecondary on bg", textSecondary, bg)
+            assertAa("$palette textSecondary on surface", textSecondary, surface)
+            if (palette in newPresets) {
+                assertAa("$palette accent on bg", accent, bg)
+                assertAa("$palette onAccent on accent", onAccent, accent)
+            } else {
+                assertNotEquals("$palette accent differs from bg", bg, accent)
+            }
+        }
     }
 }
