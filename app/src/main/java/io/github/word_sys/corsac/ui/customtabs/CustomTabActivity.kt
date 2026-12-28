@@ -17,6 +17,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.PopupWindow
 import android.widget.Toast
 import androidx.activity.OnBackPressedCallback
@@ -218,7 +219,7 @@ class CustomTabActivity : AppCompatActivity() {
             defaultInsecure = ContextCompat.getColor(this, R.color.chrome_security_insecure),
             contrastDark = ContextCompat.getColor(this, R.color.chrome_contrast_dark),
             contrastLight = ContextCompat.getColor(this, R.color.chrome_contrast_light),
-            isDefaultLightBg = !isNightModeActive(),
+            isDefaultLightBg = ThemeController.isLightPalette(this),
         )
         applyToolbarPalette()
         configureSwipeRefresh()
@@ -397,10 +398,19 @@ class CustomTabActivity : AppCompatActivity() {
         ImageViewCompat.setImageTintList(binding.btnMenu, primaryTint)
         ImageViewCompat.setImageTintList(binding.btnSecurity, primaryTint)
 
+        window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         @Suppress("DEPRECATION")
         window.statusBarColor = palette.background
-        WindowInsetsControllerCompat(window, window.decorView).isAppearanceLightStatusBars =
-            palette.isLightBackground
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = ThemeController.resolveThemeColor(
+            this,
+            R.attr.corsacChromeBg,
+            R.color.chrome_bg,
+        )
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = palette.isLightBackground
+            isAppearanceLightNavigationBars = ThemeController.isLightPalette(this@CustomTabActivity)
+        }
     }
 
     private fun configureSwipeRefresh() {
@@ -629,6 +639,7 @@ class CustomTabActivity : AppCompatActivity() {
         ).apply {
             isOutsideTouchable = true
             elevation = 0f
+            animationStyle = R.style.Animation_Corsac_PopupTop
             setBackgroundDrawable(popupBackground)
             setOnDismissListener { overflowPopup = null }
         }

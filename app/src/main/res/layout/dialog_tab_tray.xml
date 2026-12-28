@@ -31,7 +31,10 @@
                 android:layout_width="match_parent"
                 android:layout_height="0dp"
                 android:layout_weight="1"
+                android:ellipsize="end"
                 android:gravity="center"
+                android:paddingStart="@dimen/spacing_xs"
+                android:paddingEnd="@dimen/spacing_xs"
                 android:singleLine="true"
                 android:text="@string/tab_tray_normal"
                 android:textAllCaps="true"
@@ -77,6 +80,9 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:paddingStart="@dimen/spacing_xs"
+                    android:paddingEnd="@dimen/spacing_xs"
                     android:singleLine="true"
                     android:text="@string/tab_tray_private"
                     android:textAllCaps="true"
@@ -133,8 +139,9 @@
     <HorizontalScrollView
         android:id="@+id/tab_tray_container_scroll"
         android:layout_width="match_parent"
-        android:layout_height="36dp"
+        android:layout_height="wrap_content"
         android:background="?attr/corsacChromeSurface"
+        android:minHeight="40dp"
         android:scrollbars="none"
         android:visibility="visible">
 
@@ -145,7 +152,9 @@
             android:gravity="center_vertical"
             android:orientation="horizontal"
             android:paddingStart="6dp"
-            android:paddingEnd="6dp" />
+            android:paddingTop="@dimen/spacing_xs"
+            android:paddingEnd="6dp"
+            android:paddingBottom="@dimen/spacing_xs" />
     </HorizontalScrollView>
 
     <View

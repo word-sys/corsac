@@ -11,8 +11,8 @@
     <color name="chrome_accent_dark">#B35C14</color>
     <color name="chrome_on_accent">#FFFFFF</color>
     <color name="chrome_touch_highlight">#1F0C0C0D</color>
-    <color name="chrome_security_secure">#2E7D32</color>
-    <color name="chrome_security_insecure">#C62828</color>
+    <color name="chrome_security_secure">#1B6B24</color>
+    <color name="chrome_security_insecure">#B71C1C</color>
     <color name="chrome_tile_text">#FFFFFF</color>
     <color name="chrome_contrast_dark">#0C0C0D</color>
     <color name="chrome_contrast_light">#F9F9FA</color>

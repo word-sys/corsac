@@ -12,7 +12,7 @@
     <color name="chrome_on_accent">#0C0C0D</color>
     <color name="chrome_touch_highlight">#29F9F9FA</color>
     <color name="chrome_security_secure">#66BB6A</color>
-    <color name="chrome_security_insecure">#EF5350</color>
+    <color name="chrome_security_insecure">#FF7A78</color>
     <color name="chrome_tile_text">#FFFFFF</color>
     <color name="chrome_contrast_dark">#0C0C0D</color>
     <color name="chrome_contrast_light">#F9F9FA</color>

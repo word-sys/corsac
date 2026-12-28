@@ -48,6 +48,11 @@
 
     <style name="Widget.Corsac.SharpTextButton" parent="Widget.MaterialComponents.Button.TextButton">
         <item name="android:background">@drawable/bg_sharp_ripple</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minHeight">@dimen/touch_target_min</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:textColor">?attr/corsacChromeAccent</item>
         <item name="cornerRadius">0dp</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
@@ -55,6 +60,11 @@
 
     <style name="Widget.Corsac.SharpDialogButton" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
         <item name="android:background">@drawable/bg_sharp_ripple</item>
+        <item name="android:insetTop">0dp</item>
+        <item name="android:insetBottom">0dp</item>
+        <item name="android:minHeight">@dimen/touch_target_min</item>
+        <item name="android:paddingTop">0dp</item>
+        <item name="android:paddingBottom">0dp</item>
         <item name="android:textColor">?attr/corsacChromeAccent</item>
         <item name="cornerRadius">0dp</item>
         <item name="shapeAppearanceOverlay">@style/ShapeAppearance.Corsac.Sharp</item>
