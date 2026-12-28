@@ -222,7 +222,7 @@ if baseline_prof_bytes > 0:
     print(f"BASELINE_PROFILE=PRESENT ({baseline_prof_bytes} B)")
 else:
     print("BASELINE_PROFILE=ABSENT")
-    if "release" in os.path.basename(apk_path).lower():
+    if "debug" not in os.path.basename(apk_path).lower():
         errors.append("missing or empty assets/dexopt/baseline.prof in release APK")
 
 if errors:
