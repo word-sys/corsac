@@ -182,6 +182,18 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putString(KEY_ENGINE_PERFORMANCE_MODE, normalizeEnginePerformanceMode(value)).apply()
         }
 
+    var appThemeValue: String?
+        get() = prefs.getString(KEY_APP_THEME, null)?.takeIf { it.isNotBlank() }
+        set(value) {
+            prefs.edit().apply {
+                if (value.isNullOrBlank()) {
+                    remove(KEY_APP_THEME)
+                } else {
+                    putString(KEY_APP_THEME, value.trim())
+                }
+            }.apply()
+        }
+
     var uiShapeStyle: UiShapeStyle
         get() = UiShapeStyle.fromPrefValue(prefs.getString(KEY_UI_SHAPE_STYLE, null))
         set(value) {

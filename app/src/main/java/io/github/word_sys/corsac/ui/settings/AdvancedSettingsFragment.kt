@@ -303,6 +303,7 @@ class AdvancedSettingsFragment :
             searchEngineStore = SearchEngineStore(app),
             containerStore = app.containerStore,
             preferences = app.preferences,
+            themeStore = app.themeStore,
         )
     }
 
@@ -410,7 +411,9 @@ class AdvancedSettingsFragment :
     private fun performBackupImport(uri: Uri, passphrase: CharArray) {
         val app = CorsacApplication.from(requireContext())
         val repo = buildBackupRepository()
+        val beforeThemeSig = ThemeController.getActiveThemeSignature(app)
         viewLifecycleOwner.lifecycleScope.launch {
+            var themeChanged = false
             val message = try {
                 val bytes = withContext(Dispatchers.IO) {
                     app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -418,6 +421,8 @@ class AdvancedSettingsFragment :
                 }
                 val summary = repo.importEncrypted(bytes, passphrase)
                 app.runtimeManager.applyPrivacyPreferences(app.preferences)
+                ThemeController.applySavedAppTheme(app)
+                themeChanged = ThemeController.getActiveThemeSignature(app) != beforeThemeSig
                 getString(
                     R.string.backup_import_success,
                     summary.bookmarksImported,
@@ -434,6 +439,9 @@ class AdvancedSettingsFragment :
             }
             if (isAdded) {
                 Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
+                if (themeChanged) {
+                    activity?.recreate()
+                }
             }
         }
     }

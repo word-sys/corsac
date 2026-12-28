@@ -2,6 +2,10 @@
 package io.github.word_sys.corsac.storage
 
 import io.github.word_sys.corsac.BuildConfig
+import io.github.word_sys.corsac.ui.settings.AppThemePalette
+import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
+import io.github.word_sys.corsac.ui.settings.ToolbarDensity
+import io.github.word_sys.corsac.ui.settings.UiShapeStyle
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -14,6 +18,7 @@ class BackupRepository(
     private val searchEngineStore: SearchEngineStore,
     private val containerStore: ContainerStore,
     private val preferences: CorsacPreferences,
+    private val themeStore: ThemeStore? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     data class ImportSummary(
@@ -22,6 +27,7 @@ class BackupRepository(
         val containersImported: Int,
         val sitePermissionsImported: Int,
         val preferencesApplied: Int,
+        val customThemesImported: Int = 0,
     )
 
     suspend fun exportEncrypted(
@@ -36,6 +42,7 @@ class BackupRepository(
             put(KEY_BOOKMARKS, JSONObject(BookmarkHtmlCodec.exportJson(bookmarkRepository.listAll())))
             put(KEY_SEARCH_ENGINES, encodeSearchEngines())
             put(KEY_CONTAINERS, encodeCustomContainers())
+            put(KEY_CUSTOM_THEMES, encodeCustomThemes())
             put(KEY_SITE_PERMISSIONS, encodeSitePermissions())
             put(KEY_PREFERENCES, encodePreferences())
         }
@@ -63,6 +70,7 @@ class BackupRepository(
 
         val enginesCount = root.optJSONObject(KEY_SEARCH_ENGINES)?.let { decodeSearchEngines(it) } ?: 0
         val containersCount = root.optJSONArray(KEY_CONTAINERS)?.let { decodeCustomContainers(it) } ?: 0
+        val themesCount = root.optJSONArray(KEY_CUSTOM_THEMES)?.let { decodeCustomThemes(it) } ?: 0
         val permsCount = root.optJSONArray(KEY_SITE_PERMISSIONS)?.let { decodeSitePermissions(it) } ?: 0
         val prefsCount = root.optJSONObject(KEY_PREFERENCES)?.let { decodePreferences(it) } ?: 0
 
@@ -72,6 +80,7 @@ class BackupRepository(
             containersImported = containersCount,
             sitePermissionsImported = permsCount,
             preferencesApplied = prefsCount,
+            customThemesImported = themesCount,
         )
     }
 
@@ -162,6 +171,31 @@ class BackupRepository(
         return added
     }
 
+    private fun encodeCustomThemes(): JSONArray {
+        val arr = JSONArray()
+        themeStore?.getAll().orEmpty().forEach { spec ->
+            arr.put(spec.toJsonObject())
+        }
+        return arr
+    }
+
+    private fun decodeCustomThemes(arr: JSONArray): Int {
+        val store = themeStore ?: return 0
+        var added = 0
+        val existingIds = store.getAll().map { it.id }.toMutableSet()
+        for (i in 0 until arr.length()) {
+            val item = arr.optJSONObject(i) ?: continue
+            val parsed = CustomThemeSpec.fromJsonObject(item) ?: continue
+            if (parsed.id in existingIds) continue
+            val saved = store.save(parsed, autoFixOnAccent = false)
+            if (saved != null) {
+                existingIds.add(saved.id)
+                added += 1
+            }
+        }
+        return added
+    }
+
     private suspend fun encodeSitePermissions(): JSONArray {
         val arr = JSONArray()
         sitePermissionRepository.listAll().forEach { entity ->
@@ -234,6 +268,10 @@ class BackupRepository(
         put("imageLoadingPolicy", preferences.imageLoadingPolicy)
         put("defaultJavascriptEnabled", preferences.defaultJavascriptEnabled)
         put("hardenedJsNoJitEnabled", preferences.hardenedJsNoJitEnabled)
+        preferences.appThemeValue?.let { put("appTheme", it) }
+        put("uiShapeStyle", preferences.uiShapeStyle.prefValue)
+        put("toolbarDensity", preferences.toolbarDensity.prefValue)
+        put("showCardBorders", preferences.showCardBorders)
     }
 
     private fun decodePreferences(obj: JSONObject): Int {
@@ -288,6 +326,53 @@ class BackupRepository(
         if (obj.has("imageLoadingPolicy")) { preferences.imageLoadingPolicy = obj.optString("imageLoadingPolicy"); applied++ }
         if (obj.has("defaultJavascriptEnabled")) { preferences.defaultJavascriptEnabled = obj.optBoolean("defaultJavascriptEnabled"); applied++ }
         if (obj.has("hardenedJsNoJitEnabled")) { preferences.hardenedJsNoJitEnabled = obj.optBoolean("hardenedJsNoJitEnabled"); applied++ }
+        val rawAppTheme = when {
+            obj.has("appTheme") -> obj.optString("appTheme", "")
+            obj.has("app_theme") -> obj.optString("app_theme", "")
+            else -> null
+        }
+        if (!rawAppTheme.isNullOrBlank()) {
+            val trimmed = rawAppTheme.trim()
+            val builtIn = AppThemePalette.fromPrefValue(trimmed)
+            if (builtIn != null) {
+                preferences.appThemeValue = builtIn.prefValue
+                applied++
+            } else if (trimmed.startsWith(CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX)) {
+                val customId = trimmed.removePrefix(CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX)
+                if (CustomThemeSpec.isValidId(customId) && themeStore?.findById(customId) != null) {
+                    preferences.appThemeValue = trimmed
+                    applied++
+                }
+            }
+        }
+        val rawShapeStyle = when {
+            obj.has("uiShapeStyle") -> obj.optString("uiShapeStyle", "")
+            obj.has("ui_shape_style") -> obj.optString("ui_shape_style", "")
+            else -> null
+        }
+        if (!rawShapeStyle.isNullOrBlank()) {
+            preferences.uiShapeStyle = UiShapeStyle.fromPrefValue(rawShapeStyle)
+            applied++
+        }
+        val rawToolbarDensity = when {
+            obj.has("toolbarDensity") -> obj.optString("toolbarDensity", "")
+            obj.has("toolbar_density") -> obj.optString("toolbar_density", "")
+            else -> null
+        }
+        if (!rawToolbarDensity.isNullOrBlank()) {
+            preferences.toolbarDensity = ToolbarDensity.fromPrefValue(rawToolbarDensity)
+            applied++
+        }
+        when {
+            obj.has("showCardBorders") -> {
+                preferences.showCardBorders = obj.optBoolean("showCardBorders")
+                applied++
+            }
+            obj.has("show_card_borders") -> {
+                preferences.showCardBorders = obj.optBoolean("show_card_borders")
+                applied++
+            }
+        }
         return applied
     }
 
@@ -301,6 +386,7 @@ class BackupRepository(
         private const val KEY_BOOKMARKS = "bookmarks"
         private const val KEY_SEARCH_ENGINES = "searchEngines"
         private const val KEY_CONTAINERS = "containers"
+        private const val KEY_CUSTOM_THEMES = "customThemes"
         private const val KEY_SITE_PERMISSIONS = "sitePermissions"
         private const val KEY_PREFERENCES = "preferences"
     }
