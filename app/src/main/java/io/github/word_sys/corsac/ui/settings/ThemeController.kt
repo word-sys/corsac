@@ -21,6 +21,7 @@ import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.storage.ThemeStore
 import org.mozilla.geckoview.GeckoRuntimeSettings
 
 enum class ColorSchemeMode(val prefValue: String) {
@@ -249,6 +250,137 @@ object ThemeController {
         ColorSchemeMode.FOLLOW_SYSTEM -> GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM
     }
 
+    fun getActiveCustomThemeId(context: Context): String? {
+        val raw = defaultPrefs(context).getString(KEY_APP_THEME, null) ?: return null
+        if (!raw.startsWith(CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX)) return null
+        return raw.removePrefix(CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX)
+            .takeIf { CustomThemeSpec.isValidId(it) }
+    }
+
+    fun getActiveCustomTheme(context: Context): CustomThemeSpec? {
+        val customId = getActiveCustomThemeId(context) ?: return null
+        return ThemeStore(context).findById(customId)
+    }
+
+    fun setActiveCustomTheme(
+        context: Context,
+        spec: CustomThemeSpec,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): Boolean {
+        defaultPrefs(context).edit()
+            .putString(KEY_APP_THEME, "${CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX}${spec.id}")
+            .putString(KEY_UI_SHAPE_STYLE, spec.shapeStyle.prefValue)
+            .putString(KEY_TOOLBAR_DENSITY, spec.toolbarDensity.prefValue)
+            .putBoolean(KEY_SHOW_CARD_BORDERS, spec.showBorders)
+            .apply()
+        val nightMode = if (spec.isDark) {
+            AppCompatDelegate.MODE_NIGHT_YES
+        } else {
+            AppCompatDelegate.MODE_NIGHT_NO
+        }
+        if (AppCompatDelegate.getDefaultNightMode() != nightMode) {
+            AppCompatDelegate.setDefaultNightMode(nightMode)
+            return true
+        }
+        return false
+    }
+
+    fun getActiveThemeSignature(
+        context: Context,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): String {
+        val t = activeTokens(context, sdkInt)
+        return buildString {
+            append(if (t.isCustom) "c:${t.customThemeId}" else "b:${getAppThemePalette(context, sdkInt).prefValue}")
+            append('|').append(t.isDark)
+            append('|').append(t.bg)
+            append('|').append(t.surface)
+            append('|').append(t.surfaceElevated)
+            append('|').append(t.divider)
+            append('|').append(t.textPrimary)
+            append('|').append(t.textSecondary)
+            append('|').append(t.accent)
+            append('|').append(t.onAccent)
+            append('|').append(t.touchHighlight)
+            append('|').append(t.privateAccent)
+            append('|').append(t.shapeStyle.prefValue)
+            append('|').append(t.toolbarDensity.prefValue)
+            append('|').append(t.showBorders)
+        }
+    }
+
+    fun activeTokens(
+        context: Context,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): ResolvedThemeTokens {
+        val surfaceStyle = getUiSurfaceStyle(context)
+        val custom = getActiveCustomTheme(context)
+        if (custom != null) {
+            return ResolvedThemeTokens(
+                isCustom = true,
+                customThemeId = custom.id,
+                isDark = custom.isDark,
+                bg = custom.bg,
+                surface = custom.surface,
+                surfaceElevated = custom.surfaceElevated,
+                divider = custom.divider,
+                textPrimary = custom.textPrimary,
+                textSecondary = custom.textSecondary,
+                accent = custom.accent,
+                onAccent = custom.onAccent,
+                touchHighlight = custom.touchHighlight,
+                privateAccent = custom.privateAccent,
+                surfaceStyle = surfaceStyle,
+            )
+        }
+        val palette = getAppThemePalette(context, sdkInt)
+        val isDark = !isLightPalette(context, palette)
+        val config = Configuration(context.resources.configuration).apply {
+            val nightFlag = if (isDark) {
+                Configuration.UI_MODE_NIGHT_YES
+            } else {
+                Configuration.UI_MODE_NIGHT_NO
+            }
+            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightFlag
+        }
+        val themed = ContextThemeWrapper(
+            context.createConfigurationContext(config),
+            themeStyleRes(palette),
+        )
+        return ResolvedThemeTokens(
+            isCustom = false,
+            customThemeId = null,
+            isDark = isDark,
+            bg = resolveThemeColor(themed, R.attr.corsacChromeBg, R.color.chrome_bg),
+            surface = resolveThemeColor(themed, R.attr.corsacChromeSurface, R.color.chrome_surface),
+            surfaceElevated = resolveThemeColor(
+                themed,
+                R.attr.corsacChromeSurfaceElevated,
+                R.color.chrome_surface_elevated,
+            ),
+            divider = resolveThemeColor(themed, R.attr.corsacChromeDivider, R.color.chrome_divider),
+            textPrimary = resolveThemeColor(
+                themed,
+                R.attr.corsacChromeTextPrimary,
+                R.color.chrome_text_primary,
+            ),
+            textSecondary = resolveThemeColor(
+                themed,
+                R.attr.corsacChromeTextSecondary,
+                R.color.chrome_text_secondary,
+            ),
+            accent = resolveThemeColor(themed, R.attr.corsacChromeAccent, R.color.chrome_accent),
+            onAccent = resolveThemeColor(themed, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent),
+            touchHighlight = resolveThemeColor(
+                themed,
+                R.attr.corsacChromeTouchHighlight,
+                R.color.chrome_touch_highlight,
+            ),
+            privateAccent = null,
+            surfaceStyle = surfaceStyle,
+        )
+    }
+
     fun getAppThemePalette(
         context: Context,
         sdkInt: Int = Build.VERSION.SDK_INT,
@@ -256,6 +388,14 @@ object ThemeController {
         val prefs = defaultPrefs(context)
         val raw = prefs.getString(KEY_APP_THEME, null)
             ?: readLegacyThemeValue(context)
+        if (raw != null && raw.startsWith(CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX)) {
+            val custom = getActiveCustomTheme(context)
+            return if (custom != null) {
+                if (custom.isDark) AppThemePalette.DARK else AppThemePalette.LIGHT
+            } else {
+                defaultAppPalette(sdkInt)
+            }
+        }
         return AppThemePalette.fromPrefValue(raw) ?: defaultAppPalette(sdkInt)
     }
 

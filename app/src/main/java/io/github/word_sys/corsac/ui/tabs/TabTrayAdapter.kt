@@ -18,6 +18,7 @@ import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.util.UrlClassifier
 import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
 import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.settings.UiShapeStyle
@@ -34,6 +35,14 @@ class TabTrayAdapter(
     private var activeTabId: String? = null
     private var showingPrivate: Boolean = false
     private var uiSurfaceStyle: UiSurfaceStyle? = null
+    private var themeTokens: ResolvedThemeTokens? = null
+
+    fun setThemeTokens(next: ResolvedThemeTokens) {
+        if (themeTokens == next && uiSurfaceStyle == next.surfaceStyle) return
+        themeTokens = next
+        uiSurfaceStyle = next.surfaceStyle
+        notifyItemRangeChanged(0, itemCount)
+    }
 
     fun setSurfaceStyle(style: UiSurfaceStyle) {
         if (uiSurfaceStyle == style) return
@@ -83,14 +92,15 @@ class TabTrayAdapter(
             val density = ctx.resources.displayMetrics.density
             val isActive = tab.id == activeTabId
 
-            val headerBg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_surface) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurfaceElevated, R.color.chrome_surface_elevated)
-            val previewBg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_bg) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurface, R.color.chrome_surface)
-            val dividerColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
-            val accentColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_accent) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
-            val primaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
-            val secondaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
+            val tokens = themeTokens ?: ThemeController.activeTokens(ctx)
+            val headerBg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_surface) else tokens.surfaceElevated
+            val previewBg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_bg) else tokens.surface
+            val dividerColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else tokens.divider
+            val accentColor = if (showingPrivate) tokens.privateAccent ?: ContextCompat.getColor(ctx, R.color.private_accent) else tokens.accent
+            val primaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else tokens.textPrimary
+            val secondaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else tokens.textSecondary
 
-            val style = uiSurfaceStyle ?: ThemeController.getUiSurfaceStyle(ctx)
+            val style = uiSurfaceStyle ?: tokens.surfaceStyle
             val activeStrokePx = (2f * density).toInt().coerceAtLeast(1)
             val borderStrokePx = if (isActive) activeStrokePx else style.strokeWidthPx(density)
             binding.tabCardRoot.background = CorsacDrawableFactory.surface(

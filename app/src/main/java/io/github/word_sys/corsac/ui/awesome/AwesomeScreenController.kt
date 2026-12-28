@@ -39,6 +39,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class AwesomeScreenController(
@@ -79,6 +82,7 @@ class AwesomeScreenController(
     private var queryJob: Job? = null
     private var panelLoadJob: Job? = null
     private var _isShowing = false
+    private var activeTokens: ResolvedThemeTokens = ThemeController.activeTokens(context)
 
     val isShowing: Boolean
         get() = _isShowing
@@ -93,11 +97,7 @@ class AwesomeScreenController(
         binding.awesomeRecycler.layoutManager = LinearLayoutManager(context)
         binding.awesomeRecycler.setHasFixedSize(true)
         binding.awesomeRecycler.setItemViewCacheSize(12)
-        val secondaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
-        ImageViewCompat.setImageTintList(
-            binding.awesomeBtnClear,
-            ColorStateList.valueOf(secondaryTint),
-        )
+        applyTokens(activeTokens)
 
         binding.awesomeUrlInput.setOnFocusChangeListener { _, hasFocus ->
             binding.awesomeUrlBox.isActivated = hasFocus
@@ -175,6 +175,7 @@ class AwesomeScreenController(
             currentUrl
         }
         _isShowing = true
+        applyTokens(ThemeController.activeTokens(context))
         val edge = if (toolbarPositionProvider() == ToolbarPosition.BOTTOM) {
             CorsacMotion.EdgeDirection.BOTTOM
         } else {
@@ -326,9 +327,49 @@ class AwesomeScreenController(
         }
     }
 
+    fun applyTokens(tokens: ResolvedThemeTokens = ThemeController.activeTokens(context)) {
+        activeTokens = tokens
+        val density = context.resources.displayMetrics.density
+        val strokePx = tokens.strokeWidthPx(density)
+        binding.awesomeRoot.setBackgroundColor(tokens.bg)
+        (binding.awesomeUrlBox.parent as? View)?.setBackgroundColor(tokens.bg)
+        binding.awesomePasteContainer.setBackgroundColor(tokens.bg)
+        binding.awesomePanelTabs.setBackgroundColor(tokens.bg)
+        binding.awesomePanelDivider.setBackgroundColor(tokens.divider)
+        binding.awesomeUrlBox.background = CorsacDrawableFactory.surface(
+            context = context,
+            fillColor = tokens.surface,
+            strokeColor = tokens.divider,
+            shapeStyle = tokens.shapeStyle,
+            slot = ShapeSlot.PILL,
+            strokeWidthPx = strokePx,
+        )
+        binding.awesomePasteGoChip.background = CorsacDrawableFactory.surface(
+            context = context,
+            fillColor = tokens.surface,
+            strokeColor = tokens.divider,
+            shapeStyle = tokens.shapeStyle,
+            slot = ShapeSlot.PILL,
+            strokeWidthPx = strokePx,
+        )
+        binding.awesomePasteGoChip.setTextColor(tokens.accent)
+        binding.awesomeUrlInput.setTextColor(tokens.textPrimary)
+        binding.awesomeUrlInput.setHintTextColor(tokens.textSecondary)
+        binding.awesomeBtnCancel.setTextColor(tokens.accent)
+        binding.awesomePanelEmpty.setTextColor(tokens.textSecondary)
+        ImageViewCompat.setImageTintList(
+            binding.awesomeBtnClear,
+            ColorStateList.valueOf(tokens.textSecondary),
+        )
+        binding.awesomeTabTopSitesIndicator.setBackgroundColor(tokens.accent)
+        binding.awesomeTabBookmarksIndicator.setBackgroundColor(tokens.accent)
+        binding.awesomeTabHistoryIndicator.setBackgroundColor(tokens.accent)
+        applyPanelTabUi()
+    }
+
     private fun applyPanelTabUi() {
-        val accent = ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent)
-        val secondary = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
+        val accent = activeTokens.accent
+        val secondary = activeTokens.textSecondary
 
         val isTopSites = selectedTab == HomePanelTab.TOP_SITES
         val isBookmarks = selectedTab == HomePanelTab.BOOKMARKS

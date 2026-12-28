@@ -47,6 +47,7 @@ import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.ui.BrowserActivity
 import io.github.word_sys.corsac.ui.WebContextMenuDialog
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.util.IdnUrlGuard
@@ -75,6 +76,7 @@ class CustomTabActivity : AppCompatActivity() {
     private var isActivityStarted = false
     private var isActivityResumed = false
     private var appliedThemePalette: AppThemePalette = AppThemePalette.LIGHT
+    private var appliedThemeSignature: String = ""
     private var wasLoading = false
     private var currentScrollY = 0
     private var trackingProtectionEnabled = true
@@ -187,6 +189,7 @@ class CustomTabActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         appliedThemePalette = ThemeController.applySavedActivityTheme(this)
+        appliedThemeSignature = ThemeController.getActiveThemeSignature(this)
         super.onCreate(savedInstanceState)
         val parsed = parseCustomTabIntent(intent, isNightModeActive())
         if (parsed == null) {
@@ -197,29 +200,19 @@ class CustomTabActivity : AppCompatActivity() {
         binding = ActivityCustomTabBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
+        val tokens = ThemeController.activeTokens(this)
+        binding.customTabRoot.setBackgroundColor(tokens.bg)
         palette = resolveToolbarPalette(
             requestedColor = config.requestedToolbarColor,
-            defaultBg = ThemeController.resolveThemeColor(this, R.attr.corsacChromeBg, R.color.chrome_bg),
-            defaultPrimary = ThemeController.resolveThemeColor(
-                this,
-                R.attr.corsacChromeTextPrimary,
-                R.color.chrome_text_primary,
-            ),
-            defaultSecondary = ThemeController.resolveThemeColor(
-                this,
-                R.attr.corsacChromeTextSecondary,
-                R.color.chrome_text_secondary,
-            ),
-            defaultDivider = ThemeController.resolveThemeColor(
-                this,
-                R.attr.corsacChromeDivider,
-                R.color.chrome_divider,
-            ),
+            defaultBg = tokens.bg,
+            defaultPrimary = tokens.textPrimary,
+            defaultSecondary = tokens.textSecondary,
+            defaultDivider = tokens.divider,
             defaultSecure = ContextCompat.getColor(this, R.color.chrome_security_secure),
             defaultInsecure = ContextCompat.getColor(this, R.color.chrome_security_insecure),
             contrastDark = ContextCompat.getColor(this, R.color.chrome_contrast_dark),
             contrastLight = ContextCompat.getColor(this, R.color.chrome_contrast_light),
-            isDefaultLightBg = ThemeController.isLightPalette(this),
+            isDefaultLightBg = !tokens.isDark,
         )
         applyToolbarPalette()
         configureSwipeRefresh()
@@ -333,7 +326,9 @@ class CustomTabActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (ThemeController.getAppThemePalette(this) != appliedThemePalette) {
+        if (ThemeController.getAppThemePalette(this) != appliedThemePalette ||
+            ThemeController.getActiveThemeSignature(this) != appliedThemeSignature
+        ) {
             recreate()
             return
         }
@@ -398,18 +393,15 @@ class CustomTabActivity : AppCompatActivity() {
         ImageViewCompat.setImageTintList(binding.btnMenu, primaryTint)
         ImageViewCompat.setImageTintList(binding.btnSecurity, primaryTint)
 
+        val tokens = ThemeController.activeTokens(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
         @Suppress("DEPRECATION")
         window.statusBarColor = palette.background
         @Suppress("DEPRECATION")
-        window.navigationBarColor = ThemeController.resolveThemeColor(
-            this,
-            R.attr.corsacChromeBg,
-            R.color.chrome_bg,
-        )
+        window.navigationBarColor = tokens.bg
         WindowInsetsControllerCompat(window, window.decorView).apply {
             isAppearanceLightStatusBars = palette.isLightBackground
-            isAppearanceLightNavigationBars = ThemeController.isLightPalette(this@CustomTabActivity)
+            isAppearanceLightNavigationBars = !tokens.isDark
         }
     }
 
@@ -630,7 +622,6 @@ class CustomTabActivity : AppCompatActivity() {
         )
         val measuredHeight = menuBinding.root.measuredHeight.coerceAtMost(maxHeightPx)
 
-        val popupBackground = ContextCompat.getDrawable(this, R.drawable.bg_sharp_popup)
         val popup = PopupWindow(
             menuBinding.root,
             widthPx,
@@ -640,9 +631,14 @@ class CustomTabActivity : AppCompatActivity() {
             isOutsideTouchable = true
             elevation = 0f
             animationStyle = R.style.Animation_Corsac_PopupTop
-            setBackgroundDrawable(popupBackground)
             setOnDismissListener { overflowPopup = null }
         }
+        ThemeApplier.applyPopupSurface(
+            this,
+            menuBinding.root,
+            popup,
+            ThemeController.activeTokens(this),
+        )
 
         val location = IntArray(2)
         binding.btnMenu.getLocationOnScreen(location)

@@ -35,6 +35,7 @@ import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.util.IdnUrlGuard
 import java.util.Locale
 import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
 import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.settings.UiShapeStyle
@@ -83,21 +84,24 @@ class BrowserToolbarView @JvmOverloads constructor(
         private set
     private var progressAnimator: ObjectAnimator? = null
     private val progressInterpolator = DecelerateInterpolator()
-    private var primaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
-    private var secondaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
+    private var tokens: ResolvedThemeTokens = ThemeController.activeTokens(context)
+    private var primaryTint = tokens.textPrimary
+    private var secondaryTint = tokens.textSecondary
     private var primaryTintList = ColorStateList.valueOf(primaryTint)
     private var secondaryTintList = ColorStateList.valueOf(secondaryTint)
     private val secureTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.chrome_security_secure))
     private val insecureTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.chrome_security_insecure))
-    private val privateAccentTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.private_accent))
-    private val chromeAccentColor = ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent)
-    private val chromeOnAccentColor = ThemeController.resolveThemeColor(context, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent)
-    private val chromeAccentTintList = ColorStateList.valueOf(chromeAccentColor)
-    private var uiSurfaceStyle: UiSurfaceStyle = ThemeController.getUiSurfaceStyle(context)
+    private var privateAccentTintList = ColorStateList.valueOf(
+        tokens.privateAccent ?: ContextCompat.getColor(context, R.color.private_accent),
+    )
+    private var chromeAccentColor = tokens.accent
+    private var chromeOnAccentColor = tokens.onAccent
+    private var chromeAccentTintList = ColorStateList.valueOf(chromeAccentColor)
+    private var uiSurfaceStyle: UiSurfaceStyle = tokens.surfaceStyle
 
     init {
         orientation = VERTICAL
-        setBackgroundColor(ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg))
+        setBackgroundColor(tokens.bg)
         elevation = 0f
         addView(progressBinding.root)
         applyDensityHeights(uiSurfaceStyle)
@@ -408,13 +412,24 @@ class BrowserToolbarView @JvmOverloads constructor(
         binding.toolbarContainerBadge.visibility = View.VISIBLE
     }
 
-    fun applySurfaceStyle(style: UiSurfaceStyle) {
-        if (style == uiSurfaceStyle) return
-        uiSurfaceStyle = style
-        applyDensityHeights(style)
+    fun applyTokens(next: ResolvedThemeTokens) {
+        tokens = next
+        uiSurfaceStyle = next.surfaceStyle
+        chromeAccentColor = next.accent
+        chromeOnAccentColor = next.onAccent
+        chromeAccentTintList = ColorStateList.valueOf(chromeAccentColor)
+        privateAccentTintList = ColorStateList.valueOf(
+            next.privateAccent ?: ContextCompat.getColor(context, R.color.private_accent),
+        )
+        applyDensityHeights(uiSurfaceStyle)
         hasAppliedPrivateMode = false
         hasRenderedContainer = false
         setPrivateMode(isPrivateMode)
+    }
+
+    fun applySurfaceStyle(style: UiSurfaceStyle) {
+        if (style == uiSurfaceStyle) return
+        applyTokens(tokens.copy(surfaceStyle = style))
     }
 
     private fun applyDensityHeights(style: UiSurfaceStyle) {
@@ -446,35 +461,27 @@ class BrowserToolbarView @JvmOverloads constructor(
         val toolbarColor = if (isPrivate) {
             ContextCompat.getColor(context, R.color.private_chrome_bg)
         } else {
-            ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg)
+            tokens.bg
         }
         val urlSurfaceColor = if (isPrivate) {
             ContextCompat.getColor(context, R.color.private_chrome_surface)
         } else {
-            ThemeController.resolveThemeColor(context, R.attr.corsacChromeSurface, R.color.chrome_surface)
+            tokens.surface
         }
         val dividerColor = if (isPrivate) {
             ContextCompat.getColor(context, R.color.private_chrome_divider)
         } else {
-            ThemeController.resolveThemeColor(context, R.attr.corsacChromeDivider, R.color.chrome_divider)
+            tokens.divider
         }
         primaryTint = if (isPrivate) {
             ContextCompat.getColor(context, R.color.private_chrome_text)
         } else {
-            ThemeController.resolveThemeColor(
-                context,
-                R.attr.corsacChromeTextPrimary,
-                R.color.chrome_text_primary,
-            )
+            tokens.textPrimary
         }
         secondaryTint = if (isPrivate) {
-            ContextCompat.getColor(context, R.color.private_accent)
+            tokens.privateAccent ?: ContextCompat.getColor(context, R.color.private_accent)
         } else {
-            ThemeController.resolveThemeColor(
-                context,
-                R.attr.corsacChromeTextSecondary,
-                R.color.chrome_text_secondary,
-            )
+            tokens.textSecondary
         }
 
         setBackgroundColor(toolbarColor)
@@ -513,9 +520,9 @@ class BrowserToolbarView @JvmOverloads constructor(
         )
 
         val progressColor = if (isPrivate) {
-            ContextCompat.getColor(context, R.color.private_accent)
+            tokens.privateAccent ?: ContextCompat.getColor(context, R.color.private_accent)
         } else {
-            ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent)
+            tokens.accent
         }
         val progressLayer =
             (progressBinding.toolbarProgress.progressDrawable?.mutate() as? LayerDrawable)

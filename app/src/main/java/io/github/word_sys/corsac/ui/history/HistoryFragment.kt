@@ -26,6 +26,7 @@ import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import java.util.Calendar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class HistoryFragment : DialogFragment() {
@@ -77,7 +78,9 @@ class HistoryFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
-        ThemeController.applyDialogSystemBars(dialog, dialog?.context ?: requireContext())
+        val tokens = ThemeController.activeTokens(dialog?.context ?: requireContext())
+        _binding?.let { ThemeApplier.applyFullScreenDialogChrome(dialog, it.historyRoot, tokens) }
+            ?: ThemeApplier.applySystemBars(dialog?.window, tokens)
     }
 
     override fun onCreateView(
@@ -92,11 +95,23 @@ class HistoryFragment : DialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+        val tokens = ThemeController.activeTokens(view.context)
+        ThemeApplier.applyFullScreenDialogChrome(dialog, binding.historyRoot, tokens)
+        ThemeApplier.applyHeaderBar(
+            binding.historyTitle.parent as? View,
+            binding.historyTitle,
+            null,
+            tokens,
+            binding.historyBtnClose,
         )
-        ImageViewCompat.setImageTintList(binding.historyBtnClose, primaryTint)
-        ImageViewCompat.setImageTintList(binding.historySearchClear, primaryTint)
+        binding.historyBtnClear.setTextColor(tokens.accent)
+        ThemeApplier.applySearchBar(
+            binding.historySearchInput.parent as? View,
+            binding.historySearchInput,
+            binding.historySearchClear,
+            tokens,
+        )
+        binding.historyEmpty.setTextColor(tokens.textSecondary)
 
         val listAdapter = HistoryAdapter(
             onEntryClick = { entity ->

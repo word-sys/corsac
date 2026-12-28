@@ -25,18 +25,21 @@ class SettingsActivity :
     PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
     private lateinit var binding: ActivitySettingsBinding
     private var appliedThemePalette: AppThemePalette = AppThemePalette.LIGHT
+    private var appliedThemeSignature: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         appliedThemePalette = ThemeController.applySavedActivityTheme(this)
+        appliedThemeSignature = ThemeController.getActiveThemeSignature(this)
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        ThemeController.applySystemBars(
-            window,
-            ThemeController.resolveThemeColor(this, R.attr.corsacChromeBg, R.color.chrome_bg),
-            ThemeController.isLightPalette(this),
-        )
+        val tokens = ThemeController.activeTokens(this)
+        ThemeApplier.applySystemBars(window, tokens)
+        binding.settingsRoot.setBackgroundColor(tokens.bg)
+        binding.settingsToolbar.setBackgroundColor(tokens.bg)
+        binding.settingsToolbar.setTitleTextColor(tokens.textPrimary)
+        binding.settingsToolbar.navigationIcon?.setTint(tokens.textPrimary)
 
         binding.settingsToolbar.setNavigationOnClickListener { handleBackNavigation() }
         onBackPressedDispatcher.addCallback(this) { handleBackNavigation() }
@@ -52,7 +55,9 @@ class SettingsActivity :
 
     override fun onResume() {
         super.onResume()
-        if (ThemeController.getAppThemePalette(this) != appliedThemePalette) {
+        if (ThemeController.getAppThemePalette(this) != appliedThemePalette ||
+            ThemeController.getActiveThemeSignature(this) != appliedThemeSignature
+        ) {
             recreate()
         }
     }
@@ -143,18 +148,9 @@ class SettingsActivity :
 
         fun applySharpPreferenceStyle(fragment: PreferenceFragmentCompat) {
             val context = fragment.requireContext()
-            fragment.view?.setBackgroundColor(
-                ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg),
-            )
-            fragment.setDivider(
-                ColorDrawable(
-                    ThemeController.resolveThemeColor(
-                        context,
-                        R.attr.corsacChromeDivider,
-                        R.color.chrome_divider,
-                    ),
-                ),
-            )
+            val tokens = ThemeController.activeTokens(context)
+            fragment.view?.setBackgroundColor(tokens.bg)
+            fragment.setDivider(ColorDrawable(tokens.divider))
             fragment.setDividerHeight(
                 context.resources.getDimensionPixelSize(R.dimen.chrome_hairline),
             )

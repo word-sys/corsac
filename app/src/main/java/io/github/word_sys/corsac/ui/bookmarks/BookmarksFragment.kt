@@ -37,6 +37,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class BookmarksFragment : DialogFragment() {
@@ -134,7 +135,9 @@ class BookmarksFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
-        ThemeController.applyDialogSystemBars(dialog, dialog?.context ?: requireContext())
+        val tokens = ThemeController.activeTokens(dialog?.context ?: requireContext())
+        _binding?.let { ThemeApplier.applyFullScreenDialogChrome(dialog, it.bookmarksRoot, tokens) }
+            ?: ThemeApplier.applySystemBars(dialog?.window, tokens)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -154,13 +157,25 @@ class BookmarksFragment : DialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+        val tokens = ThemeController.activeTokens(view.context)
+        ThemeApplier.applyFullScreenDialogChrome(dialog, binding.bookmarksRoot, tokens)
+        ThemeApplier.applyHeaderBar(
+            binding.bookmarksTitle.parent as? View,
+            binding.bookmarksTitle,
+            null,
+            tokens,
+            binding.bookmarksBtnClose,
+            binding.bookmarksBtnNewFolder,
+            binding.bookmarksBtnMenu,
         )
-        ImageViewCompat.setImageTintList(binding.bookmarksBtnClose, primaryTint)
-        ImageViewCompat.setImageTintList(binding.bookmarksBtnNewFolder, primaryTint)
-        ImageViewCompat.setImageTintList(binding.bookmarksBtnMenu, primaryTint)
-        ImageViewCompat.setImageTintList(binding.bookmarksSearchClear, primaryTint)
+        ThemeApplier.applySearchBar(
+            binding.bookmarksSearchInput.parent as? View,
+            binding.bookmarksSearchInput,
+            binding.bookmarksSearchClear,
+            tokens,
+        )
+        binding.bookmarksBreadcrumbsScroll.setBackgroundColor(tokens.surface)
+        binding.bookmarksEmpty.setTextColor(tokens.textSecondary)
 
         val listAdapter = BookmarksAdapter(
             onItemClick = ::handleItemClick,
@@ -383,6 +398,7 @@ class BookmarksFragment : DialogFragment() {
             exportJsonLauncher.launch("corsac-bookmarks.json")
         }
 
+        val tokens = ThemeController.activeTokens(ctx)
         val popup = PopupWindow(
             container,
             widthPx,
@@ -392,9 +408,9 @@ class BookmarksFragment : DialogFragment() {
             isOutsideTouchable = true
             elevation = 0f
             animationStyle = R.style.Animation_Corsac_PopupTop
-            setBackgroundDrawable(ContextCompat.getDrawable(ctx, R.drawable.bg_sharp_popup))
             setOnDismissListener { menuPopup = null }
         }
+        ThemeApplier.applyPopupSurface(ctx, container, popup, tokens)
         val location = IntArray(2)
         anchor.getLocationOnScreen(location)
         val marginPx = (8 * density).toInt()

@@ -14,6 +14,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewHomePageBinding
 import io.github.word_sys.corsac.storage.TopSite
 import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
 import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
@@ -39,16 +40,22 @@ class HomeView @JvmOverloads constructor(
     var callbacks: Callbacks? = null
 
     private var lastRenderedPrivateMode: Boolean? = null
-    private var uiSurfaceStyle: UiSurfaceStyle = ThemeController.getUiSurfaceStyle(context)
+    private var tokens: ResolvedThemeTokens = ThemeController.activeTokens(context)
+    private var uiSurfaceStyle: UiSurfaceStyle = tokens.surfaceStyle
 
-    fun applySurfaceStyle(style: UiSurfaceStyle) {
-        if (style == uiSurfaceStyle) return
-        uiSurfaceStyle = style
+    fun applyTokens(next: ResolvedThemeTokens) {
+        tokens = next
+        uiSurfaceStyle = next.surfaceStyle
         val prevPrivate = lastRenderedPrivateMode
         lastRenderedPrivateMode = null
         if (prevPrivate != null) {
             render(prevPrivate, topSitesAdapter.currentList)
         }
+    }
+
+    fun applySurfaceStyle(style: UiSurfaceStyle) {
+        if (style == uiSurfaceStyle) return
+        applyTokens(tokens.copy(surfaceStyle = style))
     }
 
     private val topSitesAdapter = TopSitesAdapter(
@@ -78,12 +85,12 @@ class HomeView @JvmOverloads constructor(
     fun render(isPrivate: Boolean, topSites: List<TopSite>) {
         if (lastRenderedPrivateMode != isPrivate) {
             lastRenderedPrivateMode = isPrivate
-            val bgColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_bg) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg)
-            val surfaceColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_surface) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeSurface, R.color.chrome_surface)
-            val dividerColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeDivider, R.color.chrome_divider)
-            val textPrimary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
-            val textSecondary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
-            val touchHighlight = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTouchHighlight, R.color.chrome_touch_highlight)
+            val bgColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_bg) else tokens.bg
+            val surfaceColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_surface) else tokens.surface
+            val dividerColor = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_divider) else tokens.divider
+            val textPrimary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else tokens.textPrimary
+            val textSecondary = if (isPrivate) ContextCompat.getColor(context, R.color.private_chrome_text) else tokens.textSecondary
+            val touchHighlight = tokens.touchHighlight
             val strokeWidthPx = uiSurfaceStyle.strokeWidthPx(resources.displayMetrics.density)
 
             setBackgroundColor(bgColor)

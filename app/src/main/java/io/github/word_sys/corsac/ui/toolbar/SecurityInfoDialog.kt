@@ -30,6 +30,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.GeckoSession.ProgressDelegate.SecurityInformation
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 object SecurityInfoDialog {
@@ -156,29 +159,21 @@ object SecurityInfoDialog {
         binding.securityStatusText.setText(statusRes)
         binding.securityStatusText.setTextColor(statusColor)
 
+        val tokens = ThemeController.activeTokens(activity)
+        binding.root.setBackgroundColor(tokens.surfaceElevated)
+        binding.securityHost.setTextColor(tokens.textPrimary)
+        binding.securityClearSiteData.setTextColor(tokens.accent)
+        binding.securityHttpsOnlyReenable.setTextColor(tokens.accent)
+
         val proxyBadge = if (!isLocal) {
             CorsacPreferences(activity).proxyConfig.displayBadge()
         } else {
             null
         }
         if (proxyBadge != null) {
-            val density = activity.resources.displayMetrics.density
-            val surface = ThemeController.resolveThemeColor(
-                activity,
-                R.attr.corsacChromeSurface,
-                R.color.chrome_surface,
-            )
-            val divider = ThemeController.resolveThemeColor(
-                activity,
-                R.attr.corsacChromeDivider,
-                R.color.chrome_divider,
-            )
             binding.securityProxyBadge.text = activity.getString(R.string.security_proxy_active, proxyBadge)
-            binding.securityProxyBadge.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(surface)
-                setStroke((1f * density).toInt().coerceAtLeast(1), divider)
-            }
+            binding.securityProxyBadge.setTextColor(tokens.textPrimary)
+            ThemeApplier.applyCardSurface(binding.securityProxyBadge, tokens, elevated = false, slot = ShapeSlot.SMALL)
             binding.securityProxyBadge.visibility = View.VISIBLE
         } else {
             binding.securityProxyBadge.visibility = View.GONE
@@ -186,22 +181,20 @@ object SecurityInfoDialog {
 
         if (idnInspection?.isSuspicious == true) {
             val density = activity.resources.displayMetrics.density
-            val surface = ThemeController.resolveThemeColor(
-                activity,
-                R.attr.corsacChromeSurface,
-                R.color.chrome_surface,
-            )
             val warningColor = ContextCompat.getColor(activity, R.color.chrome_security_insecure)
             binding.securityIdnWarningBody.text = activity.getString(
                 R.string.security_idn_warning_body,
                 idnInspection.unicodeHost,
                 idnInspection.asciiHost,
             )
-            binding.securityIdnWarning.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(surface)
-                setStroke((1f * density).toInt().coerceAtLeast(1), warningColor)
-            }
+            binding.securityIdnWarning.background = CorsacDrawableFactory.surface(
+                context = activity,
+                fillColor = tokens.surface,
+                strokeColor = warningColor,
+                shapeStyle = tokens.shapeStyle,
+                slot = ShapeSlot.MEDIUM,
+                strokeWidthPx = tokens.strokeWidthPx(density).coerceAtLeast(1),
+            )
             binding.securityIdnWarning.visibility = View.VISIBLE
         } else {
             binding.securityIdnWarning.visibility = View.GONE
@@ -252,6 +245,7 @@ object SecurityInfoDialog {
             .setView(binding.root)
             .setPositiveButton(R.string.action_close, null)
             .create()
+        ThemeApplier.applyDialogChrome(dialog, activity, tokens)
 
         binding.securityClearSiteData.setOnClickListener {
             dialog.dismiss()

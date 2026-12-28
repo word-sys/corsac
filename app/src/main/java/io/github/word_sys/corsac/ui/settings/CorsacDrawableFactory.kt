@@ -9,6 +9,7 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.util.LruCache
+import com.google.android.material.button.MaterialButton
 import io.github.word_sys.corsac.R
 
 object CorsacDrawableFactory {
@@ -163,5 +164,14 @@ object CorsacDrawableFactory {
             addState(intArrayOf(android.R.attr.state_checked), checked)
             addState(intArrayOf(), unchecked)
         }
+    }
+
+    fun applyButtonCorners(
+        button: MaterialButton,
+        shapeStyle: UiShapeStyle,
+        slot: ShapeSlot = ShapeSlot.SMALL,
+    ) {
+        val density = button.resources.displayMetrics.density
+        button.cornerRadius = (shapeStyle.radiusDp(slot) * density).toInt().coerceAtLeast(0)
     }
 }

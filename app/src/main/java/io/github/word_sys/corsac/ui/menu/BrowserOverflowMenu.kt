@@ -15,10 +15,8 @@ import io.github.word_sys.corsac.databinding.PopupBrowserMenuBinding
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.extensions.ExtensionActionsAdapter
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
-import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
-import io.github.word_sys.corsac.ui.settings.ShapeSlot
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
-import io.github.word_sys.corsac.ui.settings.UiShapeStyle
 
 class BrowserOverflowMenu(private val context: Context) {
 
@@ -80,15 +78,28 @@ class BrowserOverflowMenu(private val context: Context) {
 
         val binding = PopupBrowserMenuBinding.inflate(LayoutInflater.from(context))
         val density = context.resources.displayMetrics.density
-        val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
-        )
-        val disabledTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary),
-        )
-        val accentTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent),
-        )
+        val tokens = ThemeController.activeTokens(context)
+        val primaryTint = ColorStateList.valueOf(tokens.textPrimary)
+        val disabledTint = ColorStateList.valueOf(tokens.textSecondary)
+        val accentTint = ColorStateList.valueOf(tokens.accent)
+        (binding.menuBtnForward.parent as? View)?.setBackgroundColor(tokens.bg)
+        listOf(
+            binding.menuNewTab,
+            binding.menuNewPrivateTab,
+            binding.menuNewContainerTab,
+            binding.menuBookmarks,
+            binding.menuHistory,
+            binding.menuDownloads,
+            binding.menuExtensions,
+            binding.menuFindInPage,
+            binding.menuReaderMode,
+            binding.menuReaderAppearance,
+            binding.menuAddToHome,
+            binding.menuSavePdf,
+            binding.menuOpenExternalApp,
+            binding.menuSettings,
+            binding.menuQuit,
+        ).forEach { it.setTextColor(tokens.textPrimary) }
 
         binding.menuBtnForward.isEnabled = state.canGoForward
         binding.menuBtnForward.alpha = if (state.canGoForward) 1f else 0.4f
@@ -194,27 +205,6 @@ class BrowserOverflowMenu(private val context: Context) {
         )
         val measuredHeight = binding.root.measuredHeight.coerceAtMost(maxHeightPx)
 
-        val style = ThemeController.getUiSurfaceStyle(context)
-        val surfaceElevated = ThemeController.resolveThemeColor(
-            context,
-            R.attr.corsacChromeSurfaceElevated,
-            R.color.chrome_surface_elevated,
-        )
-        val dividerColor = ThemeController.resolveThemeColor(
-            context,
-            R.attr.corsacChromeDivider,
-            R.color.chrome_divider,
-        )
-        val popupBackground = CorsacDrawableFactory.surface(
-            context = context,
-            fillColor = surfaceElevated,
-            strokeColor = dividerColor,
-            shapeStyle = style.shapeStyle,
-            slot = ShapeSlot.MEDIUM,
-            strokeWidthPx = style.strokeWidthPx(density),
-        )
-        binding.root.background = popupBackground
-        binding.root.clipToOutline = style.shapeStyle != UiShapeStyle.SHARP
         val popup = PopupWindow(
             binding.root,
             widthPx,
@@ -228,9 +218,9 @@ class BrowserOverflowMenu(private val context: Context) {
             } else {
                 R.style.Animation_Corsac_PopupBottom
             }
-            setBackgroundDrawable(popupBackground)
             setOnDismissListener { popupWindow = null }
         }
+        ThemeApplier.applyPopupSurface(context, binding.root, popup, tokens)
 
         val location = IntArray(2)
         anchor.getLocationOnScreen(location)

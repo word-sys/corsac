@@ -27,6 +27,7 @@ import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.WebExtension
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class ExtensionsFragment : DialogFragment() {
@@ -93,7 +94,10 @@ class ExtensionsFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
-        ThemeController.applyDialogSystemBars(dialog, dialog?.context ?: requireContext())
+        val ctx = dialog?.context ?: requireContext()
+        val tokens = ThemeController.activeTokens(ctx)
+        _binding?.let { ThemeApplier.applyFullScreenDialogChrome(dialog, it.extensionsRoot, tokens) }
+            ?: ThemeApplier.applySystemBars(dialog?.window, tokens)
     }
 
     override fun onCreateView(
@@ -108,10 +112,19 @@ class ExtensionsFragment : DialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+        val tokens = ThemeController.activeTokens(view.context)
+        ThemeApplier.applyFullScreenDialogChrome(dialog, binding.extensionsRoot, tokens)
+        ThemeApplier.applyHeaderBar(
+            binding.extensionsTitle.parent as? View,
+            binding.extensionsTitle,
+            null,
+            tokens,
+            binding.extensionsBtnClose,
         )
-        ImageViewCompat.setImageTintList(binding.extensionsBtnClose, primaryTint)
+        binding.extensionsEmpty.setTextColor(tokens.textSecondary)
+        (binding.extensionsBtnInstallLocal.parent as? View)?.setBackgroundColor(tokens.surface)
+        ThemeApplier.applyButtonStyle(binding.extensionsBtnInstallLocal, tokens, primary = false)
+        ThemeApplier.applyButtonStyle(binding.extensionsBtnBrowseAmo, tokens, primary = true)
 
         val iconSizePx = (40f * resources.displayMetrics.density).roundToInt().coerceAtLeast(32)
         val listAdapter = ExtensionsAdapter(

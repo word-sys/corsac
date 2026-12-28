@@ -57,3 +57,26 @@ data class UiSurfaceStyle(
     fun strokeWidthPx(density: Float): Int =
         if (showBorders) (1f * density).toInt().coerceAtLeast(1) else 0
 }
+
+data class ResolvedThemeTokens(
+    val isCustom: Boolean,
+    val customThemeId: String?,
+    val isDark: Boolean,
+    val bg: Int,
+    val surface: Int,
+    val surfaceElevated: Int,
+    val divider: Int,
+    val textPrimary: Int,
+    val textSecondary: Int,
+    val accent: Int,
+    val onAccent: Int,
+    val touchHighlight: Int,
+    val privateAccent: Int? = null,
+    val surfaceStyle: UiSurfaceStyle = UiSurfaceStyle(),
+) {
+    val shapeStyle: UiShapeStyle get() = surfaceStyle.shapeStyle
+    val toolbarDensity: ToolbarDensity get() = surfaceStyle.toolbarDensity
+    val showBorders: Boolean get() = surfaceStyle.showBorders
+
+    fun strokeWidthPx(density: Float): Int = surfaceStyle.strokeWidthPx(density)
+}

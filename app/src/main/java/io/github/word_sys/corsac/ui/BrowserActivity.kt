@@ -75,6 +75,7 @@ import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
@@ -121,6 +122,7 @@ class BrowserActivity :
     private var activeSession: CorsacSession? = null
     private var activeTabId: String? = null
     private var appliedThemePalette: AppThemePalette = AppThemePalette.LIGHT
+    private var appliedThemeSignature: String = ""
     private var isHomeVisible: Boolean = false
     private var wasActiveSessionLoading: Boolean = false
     private var undoSnackbar: Snackbar? = null
@@ -466,9 +468,14 @@ class BrowserActivity :
 
     override fun onCreate(savedInstanceState: Bundle?) {
         appliedThemePalette = ThemeController.applySavedActivityTheme(this)
+        appliedThemeSignature = ThemeController.getActiveThemeSignature(this)
         super.onCreate(savedInstanceState)
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        val tokens = ThemeController.activeTokens(this)
+        binding.browserRoot.setBackgroundColor(tokens.bg)
+        binding.browserToolbar.applyTokens(tokens)
+        binding.homeView.applyTokens(tokens)
 
         permissionDelegate = SessionPermissionDelegate(this)
         fullscreenManager = FullscreenManager(this) { binding.browserToolbar }
@@ -736,7 +743,9 @@ class BrowserActivity :
 
     override fun onResume() {
         super.onResume()
-        if (ThemeController.getAppThemePalette(this) != appliedThemePalette) {
+        if (ThemeController.getAppThemePalette(this) != appliedThemePalette ||
+            ThemeController.getActiveThemeSignature(this) != appliedThemeSignature
+        ) {
             recreate()
             return
         }
@@ -1245,15 +1254,15 @@ class BrowserActivity :
     private fun applySystemBarPrivacyTint(isPrivate: Boolean) {
         if (lastAppliedSystemBarPrivate != isPrivate) {
             lastAppliedSystemBarPrivate = isPrivate
-            val barColor = if (isPrivate) {
-                ContextCompat.getColor(this, R.color.private_chrome_bg)
-            } else {
-                ThemeController.resolveThemeColor(this, R.attr.corsacChromeBg, R.color.chrome_bg)
-            }
-            ThemeController.applySystemBars(
+            val tokens = ThemeController.activeTokens(this)
+            ThemeApplier.applySystemBars(
                 window,
-                barColor,
-                lightBars = !isPrivate && ThemeController.isLightPalette(this),
+                tokens,
+                forceDarkBarColor = if (isPrivate) {
+                    ContextCompat.getColor(this, R.color.private_chrome_bg)
+                } else {
+                    null
+                },
             )
         }
         val protectPrivate = CorsacApplication.from(this).preferences.privateFlagSecureEnabled

@@ -30,6 +30,7 @@ import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.util.WindowSecurityHelper
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import java.util.Locale
 
@@ -270,12 +271,13 @@ class TabTrayFragment : DialogFragment() {
 
     private fun applyTheme() {
         val ctx = dialog?.context ?: requireContext()
-        val bg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_bg) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeBg, R.color.chrome_bg)
-        val divider = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
-        val textPrimary = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
-        val textSecondary = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
-        val normalAccent = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
-        val privateAccent = ContextCompat.getColor(ctx, R.color.private_accent)
+        val tokens = ThemeController.activeTokens(ctx)
+        val bg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_bg) else tokens.bg
+        val divider = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else tokens.divider
+        val textPrimary = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else tokens.textPrimary
+        val textSecondary = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else tokens.textSecondary
+        val normalAccent = tokens.accent
+        val privateAccent = tokens.privateAccent ?: ContextCompat.getColor(ctx, R.color.private_accent)
 
         binding.tabTrayRoot.setBackgroundColor(bg)
         binding.tabTrayHeader.setBackgroundColor(bg)
@@ -304,9 +306,10 @@ class TabTrayFragment : DialogFragment() {
         ImageViewCompat.setImageTintList(binding.tabTrayMenu, iconTint)
         ImageViewCompat.setImageTintList(binding.tabTrayClose, iconTint)
 
-        ThemeController.applyDialogSystemBars(
+        ThemeApplier.applyFullScreenDialogChrome(
             dialog,
-            ctx,
+            binding.tabTrayRoot,
+            tokens,
             forceDarkBarColor = if (showingPrivate) bg else null,
         )
         val protectPrivate = CorsacPreferences(ctx).privateFlagSecureEnabled
@@ -318,11 +321,10 @@ class TabTrayFragment : DialogFragment() {
         val showContainerBar = !showingPrivate
         binding.tabTrayContainerScroll.visibility = if (showContainerBar) View.VISIBLE else View.GONE
         binding.tabTrayContainerDivider.visibility = if (showContainerBar) View.VISIBLE else View.GONE
-        binding.tabTrayContainerScroll.setBackgroundColor(
-            ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurface, R.color.chrome_surface),
-        )
+        binding.tabTrayContainerScroll.setBackgroundColor(tokens.surface)
         binding.tabTrayContainerDivider.setBackgroundColor(divider)
 
+        adapter?.setThemeTokens(tokens)
         adapter?.setPrivacyMode(showingPrivate)
     }
 

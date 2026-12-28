@@ -34,6 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class DownloadsFragment : DialogFragment() {
@@ -84,7 +85,9 @@ class DownloadsFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
-        ThemeController.applyDialogSystemBars(dialog, dialog?.context ?: requireContext())
+        val tokens = ThemeController.activeTokens(dialog?.context ?: requireContext())
+        _binding?.let { ThemeApplier.applyFullScreenDialogChrome(dialog, it.downloadsRoot, tokens) }
+            ?: ThemeApplier.applySystemBars(dialog?.window, tokens)
     }
 
     override fun onCreateView(
@@ -99,10 +102,17 @@ class DownloadsFragment : DialogFragment() {
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
 
-        val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+        val tokens = ThemeController.activeTokens(view.context)
+        ThemeApplier.applyFullScreenDialogChrome(dialog, binding.downloadsRoot, tokens)
+        ThemeApplier.applyHeaderBar(
+            binding.downloadsTitle.parent as? View,
+            binding.downloadsTitle,
+            null,
+            tokens,
+            binding.downloadsBtnClose,
         )
-        ImageViewCompat.setImageTintList(binding.downloadsBtnClose, primaryTint)
+        binding.downloadsBtnClearCompleted.setTextColor(tokens.accent)
+        binding.downloadsEmpty.setTextColor(tokens.textSecondary)
 
         val listAdapter = DownloadsAdapter(
             onItemClick = ::handleItemClick,

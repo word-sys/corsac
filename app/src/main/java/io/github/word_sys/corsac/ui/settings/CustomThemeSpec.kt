@@ -208,8 +208,8 @@ data class CustomThemeSpec(
                 null
             }
 
-            val shapeStyle = UiShapeStyle.fromPrefValue(obj.optString("shapeStyle", null))
-            val toolbarDensity = ToolbarDensity.fromPrefValue(obj.optString("toolbarDensity", null))
+            val shapeStyle = UiShapeStyle.fromPrefValue(obj.optString("shapeStyle", ""))
+            val toolbarDensity = ToolbarDensity.fromPrefValue(obj.optString("toolbarDensity", ""))
             val showBorders = if (obj.has("showBorders")) obj.optBoolean("showBorders", true) else true
 
             return CustomThemeSpec(

@@ -216,28 +216,15 @@ object EngineDiagnosticsDialog {
 
         val density = activity.resources.displayMetrics.density
         val hairlinePx = (1f * density).toInt().coerceAtLeast(1)
-        val surfaceColor = ThemeController.resolveThemeColor(
-            activity,
-            R.attr.corsacChromeSurface,
-            R.color.chrome_surface,
-        )
-        val dividerColor = ThemeController.resolveThemeColor(
-            activity,
-            R.attr.corsacChromeDivider,
-            R.color.chrome_divider,
-        )
-        val primaryText = ThemeController.resolveThemeColor(
-            activity,
-            R.attr.corsacChromeTextPrimary,
-            R.color.chrome_text_primary,
-        )
-        val secondaryText = ThemeController.resolveThemeColor(
-            activity,
-            R.attr.corsacChromeTextSecondary,
-            R.color.chrome_text_secondary,
-        )
+        val tokens = ThemeController.activeTokens(activity)
+        val dividerColor = tokens.divider
+        val primaryText = tokens.textPrimary
+        val secondaryText = tokens.textSecondary
         val secureColor = ContextCompat.getColor(activity, R.color.chrome_security_secure)
 
+        binding.root.setBackgroundColor(tokens.surfaceElevated)
+        binding.engineDiagnosticsTitle.setTextColor(primaryText)
+        binding.engineDiagnosticsStamp.setTextColor(primaryText)
         binding.engineDiagnosticsStamp.text = activity.getString(
             R.string.engine_diagnostics_stamp,
             snapshot.modeLabel,
@@ -247,11 +234,12 @@ object EngineDiagnosticsDialog {
             BuildConfig.VERSION_NAME,
             BuildConfig.TARGET_ABI,
         )
-        binding.engineDiagnosticsStamp.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(surfaceColor)
-            setStroke(hairlinePx, dividerColor)
-        }
+        ThemeApplier.applyCardSurface(
+            binding.engineDiagnosticsStamp,
+            tokens,
+            elevated = false,
+            slot = ShapeSlot.SMALL,
+        )
 
         val container = binding.engineDiagnosticsRows
         val rowPadV = (8 * density).toInt()
@@ -294,10 +282,13 @@ object EngineDiagnosticsDialog {
             container.addView(rowLayout)
         }
 
-        return AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setView(binding.root)
             .setPositiveButton(R.string.action_close, null)
-            .show()
+            .create()
+        ThemeApplier.applyDialogChrome(dialog, activity, tokens)
+        dialog.show()
+        return dialog
     }
 
     private fun onOff(enabled: Boolean): String = if (enabled) "On" else "Off"
