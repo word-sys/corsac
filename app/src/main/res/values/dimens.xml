@@ -14,4 +14,6 @@
     <dimen name="spacing_sm">8dp</dimen>
     <dimen name="spacing_md">12dp</dimen>
     <dimen name="spacing_lg">16dp</dimen>
+    <dimen name="extension_icon_size">40dp</dimen>
+    <dimen name="extension_row_action_height">40dp</dimen>
 </resources>

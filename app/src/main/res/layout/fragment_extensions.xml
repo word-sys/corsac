@@ -81,24 +81,24 @@
         android:orientation="horizontal"
         android:padding="@dimen/spacing_sm">
 
-        <TextView
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/extensions_btn_install_local"
+            style="@style/Widget.Corsac.SharpSecondaryButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:background="@drawable/bg_sharp_chip"
-            android:clickable="true"
             android:ellipsize="end"
-            android:focusable="true"
-            android:foreground="@drawable/bg_sharp_ripple"
             android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
             android:minHeight="@dimen/touch_target_min"
-            android:paddingStart="8dp"
-            android:paddingEnd="8dp"
+            android:paddingStart="@dimen/spacing_sm"
+            android:paddingTop="0dp"
+            android:paddingEnd="@dimen/spacing_sm"
+            android:paddingBottom="0dp"
             android:singleLine="true"
             android:text="@string/ext_install_from_storage"
             android:textAllCaps="true"
-            android:textColor="?attr/corsacChromeTextPrimary"
             android:textSize="12sp"
             android:textStyle="bold" />
 
@@ -106,14 +106,21 @@
             android:layout_width="8dp"
             android:layout_height="1dp" />
 
-        <Button
+        <com.google.android.material.button.MaterialButton
             android:id="@+id/extensions_btn_browse_amo"
             style="@style/Widget.Corsac.SharpButton"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:ellipsize="end"
+            android:gravity="center"
+            android:insetTop="0dp"
+            android:insetBottom="0dp"
             android:minHeight="@dimen/touch_target_min"
+            android:paddingStart="@dimen/spacing_sm"
+            android:paddingTop="0dp"
+            android:paddingEnd="@dimen/spacing_sm"
+            android:paddingBottom="0dp"
             android:singleLine="true"
             android:text="@string/ext_browse_addons"
             android:textAllCaps="true"

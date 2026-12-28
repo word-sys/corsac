@@ -157,7 +157,7 @@ class ExtensionsAdapter(
                 return
             }
 
-            if (image == null || !pendingIcons.add(image)) return
+            if (!pendingIcons.add(image)) return
             try {
                 image.getBitmap(iconSizePx).accept(
                     { bitmap ->
