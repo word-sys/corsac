@@ -16,12 +16,18 @@ import androidx.recyclerview.widget.RecyclerView
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ItemDownloadBinding
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
-import java.util.Locale
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import java.util.Locale
 
 class DownloadsAdapter(
     private val onItemClick: (DownloadEntity) -> Unit,
     private val onItemOptionsClick: (DownloadEntity) -> Unit,
+    private val onPauseClick: ((DownloadEntity) -> Unit)? = null,
+    private val onResumeClick: ((DownloadEntity) -> Unit)? = null,
+    private val onCancelClick: ((DownloadEntity) -> Unit)? = null,
+    private val speedProvider: (Long) -> Long = { 0L },
 ) : ListAdapter<DownloadEntity, DownloadsAdapter.ViewHolder>(DiffCallback) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -43,51 +49,66 @@ class DownloadsAdapter(
 
         fun bind(entity: DownloadEntity) {
             val ctx = binding.root.context
+            val tokens = ThemeController.activeTokens(ctx)
+            val density = ctx.resources.displayMetrics.density
+            val hairlinePx = ctx.resources.getDimensionPixelSize(R.dimen.chrome_hairline).coerceAtLeast(1)
+            val strokePx = if (tokens.showBorders) hairlinePx else 0
+
             binding.downloadItemFilename.text = entity.filename
+            binding.downloadItemFilename.setTextColor(tokens.textPrimary)
+            binding.downloadItemMeta.setTextColor(tokens.textSecondary)
 
             val iconRes = resolveMimeIcon(entity.mimeType, entity.filename)
             binding.downloadItemIcon.setImageResource(iconRes)
+            binding.downloadItemIcon.background = CorsacDrawableFactory.surface(
+                context = ctx,
+                fillColor = tokens.surface,
+                strokeColor = tokens.divider,
+                shapeStyle = tokens.shapeStyle,
+                slot = ShapeSlot.SMALL,
+                strokeWidthPx = strokePx,
+            )
             ImageViewCompat.setImageTintList(
                 binding.downloadItemIcon,
-                ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)),
+                ColorStateList.valueOf(tokens.textPrimary),
             )
             ImageViewCompat.setImageTintList(
                 binding.downloadBtnMore,
-                ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)),
+                ColorStateList.valueOf(tokens.textSecondary),
             )
 
             val (statusRes, statusColor) = when (entity.status) {
                 DownloadEntity.STATUS_COMPLETED ->
                     R.string.downloads_status_completed to ContextCompat.getColor(ctx, R.color.chrome_security_secure)
                 DownloadEntity.STATUS_RUNNING ->
-                    R.string.downloads_status_running to ThemeController.resolveThemeColor(
-                        ctx,
-                        R.attr.corsacChromeAccent,
-                        R.color.chrome_accent,
-                    )
+                    R.string.downloads_status_running to tokens.accent
+                DownloadEntity.STATUS_PAUSED ->
+                    R.string.downloads_status_paused to tokens.accent
                 DownloadEntity.STATUS_PENDING ->
-                    R.string.downloads_status_pending to ThemeController.resolveThemeColor(
-                        ctx,
-                        R.attr.corsacChromeAccent,
-                        R.color.chrome_accent,
-                    )
+                    R.string.downloads_status_pending to tokens.accent
                 DownloadEntity.STATUS_FAILED ->
                     R.string.downloads_status_failed to ContextCompat.getColor(ctx, R.color.chrome_security_insecure)
                 else ->
-                    R.string.downloads_status_cancelled to ThemeController.resolveThemeColor(
-                        ctx,
-                        R.attr.corsacChromeTextSecondary,
-                        R.color.chrome_text_secondary,
-                    )
+                    R.string.downloads_status_cancelled to tokens.textSecondary
             }
             binding.downloadItemStatus.setText(statusRes)
             binding.downloadItemStatus.setTextColor(statusColor)
+            binding.downloadItemStatus.background = CorsacDrawableFactory.surface(
+                context = ctx,
+                fillColor = tokens.surfaceElevated,
+                strokeColor = tokens.divider,
+                shapeStyle = tokens.shapeStyle,
+                slot = ShapeSlot.SMALL,
+                strokeWidthPx = hairlinePx,
+            )
 
             binding.downloadItemMeta.text = formatMetadata(ctx, entity)
 
-            val isActive = entity.status == DownloadEntity.STATUS_PENDING ||
+            val isRunningOrPending = entity.status == DownloadEntity.STATUS_PENDING ||
                 entity.status == DownloadEntity.STATUS_RUNNING
-            if (isActive) {
+            val isPaused = entity.status == DownloadEntity.STATUS_PAUSED
+            val showProgress = isRunningOrPending || isPaused
+            if (showProgress) {
                 binding.downloadItemProgress.visibility = View.VISIBLE
                 if (entity.totalBytes > 0L) {
                     binding.downloadItemProgress.isIndeterminate = false
@@ -96,10 +117,50 @@ class DownloadsAdapter(
                         .coerceIn(0, 100)
                     binding.downloadItemProgress.progress = percent
                 } else {
-                    binding.downloadItemProgress.isIndeterminate = true
+                    binding.downloadItemProgress.isIndeterminate = !isPaused
                 }
             } else {
                 binding.downloadItemProgress.visibility = View.GONE
+            }
+
+            if (showProgress) {
+                binding.downloadActiveControls.visibility = View.VISIBLE
+                val canPauseResume = entity.systemDownloadId <= 0L
+                val buttonBg = {
+                    CorsacDrawableFactory.interactiveSurface(
+                        context = ctx,
+                        fillColor = tokens.surfaceElevated,
+                        strokeColor = tokens.divider,
+                        rippleColor = tokens.touchHighlight,
+                        shapeStyle = tokens.shapeStyle,
+                        slot = ShapeSlot.SMALL,
+                        strokeWidthPx = hairlinePx,
+                    )
+                }
+                if (canPauseResume) {
+                    binding.downloadBtnPauseResume.visibility = View.VISIBLE
+                    binding.downloadBtnControlsSpacer.visibility = View.VISIBLE
+                    binding.downloadBtnPauseResume.background = buttonBg()
+                    binding.downloadBtnPauseResume.setTextColor(tokens.textPrimary)
+                    if (isPaused) {
+                        binding.downloadBtnPauseResume.setText(R.string.downloads_action_resume)
+                        binding.downloadBtnPauseResume.setOnClickListener { onResumeClick?.invoke(entity) }
+                    } else {
+                        binding.downloadBtnPauseResume.setText(R.string.downloads_action_pause)
+                        binding.downloadBtnPauseResume.setOnClickListener { onPauseClick?.invoke(entity) }
+                    }
+                } else {
+                    binding.downloadBtnPauseResume.visibility = View.GONE
+                    binding.downloadBtnControlsSpacer.visibility = View.GONE
+                    binding.downloadBtnPauseResume.setOnClickListener(null)
+                }
+                binding.downloadBtnCancel.background = buttonBg()
+                binding.downloadBtnCancel.setTextColor(tokens.textPrimary)
+                binding.downloadBtnCancel.setOnClickListener { onCancelClick?.invoke(entity) }
+            } else {
+                binding.downloadActiveControls.visibility = View.GONE
+                binding.downloadBtnPauseResume.setOnClickListener(null)
+                binding.downloadBtnCancel.setOnClickListener(null)
             }
 
             binding.root.setOnClickListener { onItemClick(entity) }
@@ -126,23 +187,33 @@ class DownloadsAdapter(
     private fun formatMetadata(context: Context, entity: DownloadEntity): String {
         val isActive = entity.status == DownloadEntity.STATUS_PENDING ||
             entity.status == DownloadEntity.STATUS_RUNNING
+        val isPaused = entity.status == DownloadEntity.STATUS_PAUSED
         val sizeText = when {
-            isActive && entity.downloadedBytes > 0L && entity.totalBytes > 0L -> {
+            (isActive || isPaused) && entity.downloadedBytes > 0L && entity.totalBytes > 0L -> {
                 val dl = Formatter.formatShortFileSize(context, entity.downloadedBytes)
                 val total = Formatter.formatShortFileSize(context, entity.totalBytes)
-                "$dl / $total"
+                val pct = ((entity.downloadedBytes * 100L) / entity.totalBytes).toInt().coerceIn(0, 100)
+                "$pct% · $dl / $total"
             }
             entity.totalBytes > 0L -> Formatter.formatShortFileSize(context, entity.totalBytes)
             entity.downloadedBytes > 0L -> Formatter.formatShortFileSize(context, entity.downloadedBytes)
             else -> ""
         }
-        val host = runCatching { Uri.parse(entity.url).host }.getOrNull()?.takeIf { it.isNotBlank() }
-        return when {
-            sizeText.isNotEmpty() && host != null -> "$sizeText · $host"
-            sizeText.isNotEmpty() -> sizeText
-            host != null -> host
-            else -> entity.url
+        val speedBps = if (isActive) speedProvider(entity.id) else 0L
+        val speedText = if (speedBps > 0L) {
+            context.getString(
+                R.string.download_notification_speed,
+                Formatter.formatShortFileSize(context, speedBps),
+            )
+        } else {
+            null
         }
+        val host = runCatching { Uri.parse(entity.url).host }.getOrNull()?.takeIf { it.isNotBlank() }
+        return listOfNotNull(
+            sizeText.takeIf { it.isNotEmpty() },
+            speedText,
+            host,
+        ).joinToString(" · ").ifEmpty { entity.url }
     }
 
     private object DiffCallback : DiffUtil.ItemCallback<DownloadEntity>() {

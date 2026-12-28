@@ -42,6 +42,37 @@ interface DownloadDao {
         downloadedBytes: Long,
     ): Int
 
+    @Query(
+        "UPDATE downloads SET downloadedBytes = :downloadedBytes, totalBytes = :totalBytes, " +
+            "status = :status WHERE id = :id",
+    )
+    suspend fun updateProgress(
+        id: Long,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        status: String,
+    ): Int
+
+    @Query(
+        "UPDATE downloads SET status = :status, contentUri = :contentUri, " +
+            "downloadedBytes = :downloadedBytes, totalBytes = :totalBytes, filename = :filename " +
+            "WHERE id = :id",
+    )
+    suspend fun updateFinalState(
+        id: Long,
+        status: String,
+        contentUri: String?,
+        downloadedBytes: Long,
+        totalBytes: Long,
+        filename: String,
+    ): Int
+
+    @Query("UPDATE downloads SET status = :status WHERE id = :id")
+    suspend fun updateStatus(
+        id: Long,
+        status: String,
+    ): Int
+
     @Query("DELETE FROM downloads WHERE id = :id")
     suspend fun deleteById(id: Long): Int
 

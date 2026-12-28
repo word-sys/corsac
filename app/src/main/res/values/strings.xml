@@ -229,6 +229,9 @@
     <string name="action_view_downloads">View Downloads</string>
     <string name="download_no_app_to_open">No app found to open this file</string>
     <string name="download_notification_channel_name">Downloads</string>
+    <string name="download_notification_progress_channel_name">Active downloads</string>
+    <string name="download_notification_paused_title">Download paused</string>
+    <string name="download_notification_speed">%1$s/s</string>
     <string name="download_notification_completed_title">Download complete</string>
     <string name="download_notification_failed_title">Download failed</string>
     <string name="downloads_title">Downloads</string>
@@ -237,9 +240,13 @@
     <string name="downloads_cleared_completed">Completed downloads cleared</string>
     <string name="downloads_status_pending">Pending</string>
     <string name="downloads_status_running">Downloading</string>
+    <string name="downloads_status_paused">Paused</string>
     <string name="downloads_status_completed">Completed</string>
     <string name="downloads_status_failed">Failed</string>
     <string name="downloads_status_cancelled">Cancelled</string>
+    <string name="downloads_action_pause">Pause</string>
+    <string name="downloads_action_resume">Resume</string>
+    <string name="downloads_action_cancel">Cancel</string>
     <string name="downloads_action_open">Open</string>
     <string name="downloads_action_open_in_corsac">Open in Corsac</string>
     <string name="downloads_action_open_external">Open in external app</string>

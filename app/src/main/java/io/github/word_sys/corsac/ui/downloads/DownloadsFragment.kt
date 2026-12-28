@@ -32,6 +32,8 @@ import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import io.github.word_sys.corsac.ui.settings.ThemeApplier
@@ -49,8 +51,10 @@ class DownloadsFragment : DialogFragment() {
 
     private var callbacks: Callbacks? = null
     private lateinit var downloadDao: DownloadDao
+    private lateinit var corsacDownloadManager: CorsacDownloadManager
     private var adapter: DownloadsAdapter? = null
     private var observeJob: Job? = null
+    private var pollJob: Job? = null
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -59,7 +63,9 @@ class DownloadsFragment : DialogFragment() {
             context is Callbacks -> context
             else -> null
         }
-        downloadDao = CorsacApplication.from(context).database.downloadDao()
+        val app = CorsacApplication.from(context)
+        downloadDao = app.database.downloadDao()
+        corsacDownloadManager = app.downloadManager
     }
 
     override fun onDetach() {
@@ -117,6 +123,20 @@ class DownloadsFragment : DialogFragment() {
         val listAdapter = DownloadsAdapter(
             onItemClick = ::handleItemClick,
             onItemOptionsClick = ::showItemActionsDialog,
+            onPauseClick = { entity ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    corsacDownloadManager.pauseDownload(entity.id)
+                }
+            },
+            onResumeClick = { entity ->
+                corsacDownloadManager.launchResumeDownload(entity.id)
+            },
+            onCancelClick = { entity ->
+                viewLifecycleOwner.lifecycleScope.launch {
+                    corsacDownloadManager.cancelDownload(entity.id)
+                }
+            },
+            speedProvider = { rowId -> corsacDownloadManager.getTransferSpeedBps(rowId) },
         )
         adapter = listAdapter
         binding.downloadsRecycler.layoutManager = LinearLayoutManager(requireContext())
@@ -134,6 +154,16 @@ class DownloadsFragment : DialogFragment() {
                 val hasCompleted = entries.any { it.status == DownloadEntity.STATUS_COMPLETED }
                 binding.downloadsBtnClearCompleted.isEnabled = hasCompleted
                 binding.downloadsBtnClearCompleted.alpha = if (hasCompleted) 1f else 0.4f
+                val hasActiveSystem = entries.any {
+                    it.systemDownloadId > 0L &&
+                        (it.status == DownloadEntity.STATUS_PENDING ||
+                            it.status == DownloadEntity.STATUS_RUNNING)
+                }
+                if (hasActiveSystem) {
+                    startSystemDownloadPolling()
+                } else {
+                    stopSystemDownloadPolling()
+                }
             }
         }
 
@@ -141,6 +171,7 @@ class DownloadsFragment : DialogFragment() {
     }
 
     override fun onDestroyView() {
+        stopSystemDownloadPolling()
         observeJob?.cancel()
         observeJob = null
         binding.downloadsRecycler.itemAnimator?.endAnimations()
@@ -174,6 +205,24 @@ class DownloadsFragment : DialogFragment() {
                 actions.add(getString(R.string.downloads_action_open) to { openDownloadExternal(entity) })
             }
             actions.add(getString(R.string.downloads_action_share) to { shareDownload(entity) })
+        }
+        if (entity.status == DownloadEntity.STATUS_RUNNING && entity.systemDownloadId <= 0L) {
+            actions.add(getString(R.string.downloads_action_pause) to {
+                viewLifecycleOwner.lifecycleScope.launch { corsacDownloadManager.pauseDownload(entity.id) }
+            })
+        }
+        if (entity.status == DownloadEntity.STATUS_PAUSED && entity.systemDownloadId <= 0L) {
+            actions.add(getString(R.string.downloads_action_resume) to {
+                corsacDownloadManager.launchResumeDownload(entity.id)
+            })
+        }
+        if (entity.status == DownloadEntity.STATUS_PENDING ||
+            entity.status == DownloadEntity.STATUS_RUNNING ||
+            entity.status == DownloadEntity.STATUS_PAUSED
+        ) {
+            actions.add(getString(R.string.downloads_action_cancel) to {
+                viewLifecycleOwner.lifecycleScope.launch { corsacDownloadManager.cancelDownload(entity.id) }
+            })
         }
         if (entity.status == DownloadEntity.STATUS_FAILED ||
             entity.status == DownloadEntity.STATUS_CANCELLED
@@ -327,11 +376,10 @@ class DownloadsFragment : DialogFragment() {
                     }
                 }
             } else if (entity.status == DownloadEntity.STATUS_PENDING ||
-                entity.status == DownloadEntity.STATUS_RUNNING
+                entity.status == DownloadEntity.STATUS_RUNNING ||
+                entity.status == DownloadEntity.STATUS_PAUSED
             ) {
-                if (entity.systemDownloadId > 0L) {
-                    runCatching { dm?.remove(entity.systemDownloadId) }
-                }
+                corsacDownloadManager.cancelDownload(entity.id)
             }
             downloadDao.deleteById(entity.id)
         }
@@ -349,6 +397,21 @@ class DownloadsFragment : DialogFragment() {
                 Toast.LENGTH_SHORT,
             ).show()
         }
+    }
+
+    private fun startSystemDownloadPolling() {
+        if (pollJob?.isActive == true) return
+        pollJob = viewLifecycleOwner.lifecycleScope.launch {
+            while (isActive) {
+                delay(POLL_INTERVAL_MS)
+                reconcileActiveSystemDownloads()
+            }
+        }
+    }
+
+    private fun stopSystemDownloadPolling() {
+        pollJob?.cancel()
+        pollJob = null
     }
 
     private fun reconcileActiveSystemDownloads() {
@@ -445,6 +508,7 @@ class DownloadsFragment : DialogFragment() {
 
     companion object {
         const val TAG = "downloads_fragment"
+        private const val POLL_INTERVAL_MS = 1000L
 
         fun newInstance(): DownloadsFragment = DownloadsFragment()
     }

@@ -129,14 +129,12 @@ class BrowserActivity :
     private var wasActiveSessionLoading: Boolean = false
     private var undoSnackbar: Snackbar? = null
     private lateinit var permissionDelegate: SessionPermissionDelegate
-    private val downloadManager: CorsacDownloadManager by lazy {
-        CorsacDownloadManager(this, CorsacApplication.from(this).database).apply {
-            onXpiResponse = { response ->
-                runCatching { response.body?.close() }
-                installExtensionFromUrl(response.uri)
-                true
-            }
-        }
+    private val downloadManager: CorsacDownloadManager
+        get() = CorsacApplication.from(this).downloadManager
+    private val xpiResponseHandler: (WebResponse) -> Boolean = { response ->
+        runCatching { response.body?.close() }
+        installExtensionFromUrl(response.uri)
+        true
     }
     private lateinit var fullscreenManager: FullscreenManager
     private lateinit var toolbarPositionController: ToolbarPositionController
@@ -432,6 +430,7 @@ class BrowserActivity :
             }
             val isXpi = CorsacDownloadManager.isXpiResponse(response.uri, contentType, contentDisposition)
             val startDownload = {
+                requestNotificationPermissionIfNeeded()
                 runWithStoragePermission(
                     onCancel = { runCatching { response.body?.close() } },
                 ) {
@@ -498,6 +497,7 @@ class BrowserActivity :
             positionController = toolbarPositionController,
         )
         val app = CorsacApplication.from(this)
+        downloadManager.onXpiResponse = xpiResponseHandler
         binding.browserToolbar.post {
             if (!isDestroyed) {
                 dynamicToolbarController.onToolbarPositionChanged()
@@ -951,6 +951,9 @@ class BrowserActivity :
 
     override fun onDestroy() {
         val app = CorsacApplication.from(this)
+        if (downloadManager.onXpiResponse === xpiResponseHandler) {
+            downloadManager.onXpiResponse = null
+        }
         app.preferences.unregisterListener(preferenceChangeListener)
         val extManager = app.extensionManager
         extManager.detachPromptActivity(this)
@@ -1936,6 +1939,7 @@ class BrowserActivity :
     override fun onRetryDownload(url: String) {
         val filename = FilenameSanitizer.resolveFilename(url, null, null)
         confirmDangerousDownloadIfNeeded(filename = filename, mimeType = null) {
+            requestNotificationPermissionIfNeeded()
             runWithStoragePermission {
                 val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
                 val userAgent = activeSession?.session?.settings?.userAgentOverride
@@ -2005,6 +2009,7 @@ class BrowserActivity :
     private fun onDownloadImageRequested(url: String) {
         val filename = FilenameSanitizer.resolveFilename(url, null, null)
         confirmDangerousDownloadIfNeeded(filename = filename, mimeType = null) {
+            requestNotificationPermissionIfNeeded()
             runWithStoragePermission {
                 val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
                 val userAgent = activeSession?.session?.settings?.userAgentOverride
@@ -2141,6 +2146,9 @@ class BrowserActivity :
                 applySharpSnackbarStyle(snackbar, isPrivate)
                 toolbarPositionController.anchorSnackbar(snackbar).show()
             }
+            is CorsacDownloadManager.DownloadOutcome.Paused,
+            is CorsacDownloadManager.DownloadOutcome.Cancelled,
+            -> Unit
             is CorsacDownloadManager.DownloadOutcome.Failed -> {
                 showSnackbar(getString(R.string.download_failed, outcome.filename))
             }
@@ -2756,6 +2764,12 @@ class BrowserActivity :
                 if (!isDestroyed) openExtensions()
             }
         }
+        if (intent.getBooleanExtra(EXTRA_OPEN_DOWNLOADS, false)) {
+            intent.removeExtra(EXTRA_OPEN_DOWNLOADS)
+            binding.browserRoot.post {
+                if (!isDestroyed) openDownloads()
+            }
+        }
         val internalUrl = intent.getStringExtra(EXTRA_OPEN_INTERNAL_URL)
         if (!internalUrl.isNullOrBlank() &&
             internalUrl.startsWith("about:", ignoreCase = true) &&
@@ -2797,6 +2811,7 @@ class BrowserActivity :
         private const val EXTRA_THEME_MODE = "corsac.theme_mode"
         const val EXTRA_OPEN_INTERNAL_URL = "corsac.open_internal_url"
         const val EXTRA_OPEN_EXTENSIONS = "corsac.open_extensions"
+        const val EXTRA_OPEN_DOWNLOADS = "io.github.word_sys.corsac.OPEN_DOWNLOADS"
         const val EXTRA_OPEN_IN_ACTIVE_TAB = "corsac.open_in_active_tab"
         private val SUPPORTED_SCHEMES = setOf("http", "https", "file", "content")
         private val SUPPORTED_LOCAL_MIME_TYPES = IncomingFileHandler.SUPPORTED_MIME_TYPES

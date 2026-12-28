@@ -1,22 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.downloads
 
-import android.Manifest
 import android.app.DownloadManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
-import android.os.Build
-import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
 import java.io.File
@@ -106,14 +96,19 @@ class DownloadTracker : BroadcastReceiver() {
             downloadedBytes = downloadedBytes,
         )
 
-        if (status == DownloadEntity.STATUS_COMPLETED || status == DownloadEntity.STATUS_FAILED) {
-            postCompletionNotification(
+        if (status == DownloadEntity.STATUS_COMPLETED) {
+            DownloadNotificationController.showCompleted(
                 context = context,
-                entryId = entry.id,
+                rowId = entry.id,
                 filename = entry.filename,
-                status = status,
                 contentUri = contentUri,
                 mimeType = mediaType,
+            )
+        } else if (status == DownloadEntity.STATUS_FAILED) {
+            DownloadNotificationController.showFailed(
+                context = context,
+                rowId = entry.id,
+                filename = entry.filename,
             )
         }
     }
@@ -137,75 +132,7 @@ class DownloadTracker : BroadcastReceiver() {
         }
     }
 
-    private fun postCompletionNotification(
-        context: Context,
-        entryId: Long,
-        filename: String,
-        status: String,
-        contentUri: String?,
-        mimeType: String?,
-    ) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            return
-        }
-        ensureChannel(context)
-
-        val notificationId = NOTIFICATION_ID_BASE + (entryId % NOTIFICATION_ID_SPAN).toInt()
-        val isCompleted = status == DownloadEntity.STATUS_COMPLETED
-        val titleRes = if (isCompleted) {
-            R.string.download_notification_completed_title
-        } else {
-            R.string.download_notification_failed_title
-        }
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome)
-            .setColor(ContextCompat.getColor(context, R.color.chrome_accent))
-            .setContentTitle(context.getString(titleRes))
-            .setContentText(filename)
-            .setAutoCancel(true)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setCategory(NotificationCompat.CATEGORY_STATUS)
-
-        if (isCompleted && !contentUri.isNullOrBlank()) {
-            val viewIntent = Intent(Intent.ACTION_VIEW).apply {
-                setDataAndType(Uri.parse(contentUri), mimeType ?: "*/*")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                notificationId,
-                viewIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-            )
-            builder.setContentIntent(pendingIntent)
-        }
-
-        try {
-            NotificationManagerCompat.from(context).notify(notificationId, builder.build())
-        } catch (_: SecurityException) {
-        }
-    }
-
-    private fun ensureChannel(context: Context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            ?: return
-        val channel = NotificationChannel(
-            CHANNEL_ID,
-            context.getString(R.string.download_notification_channel_name),
-            NotificationManager.IMPORTANCE_DEFAULT,
-        )
-        manager.createNotificationChannel(channel)
-    }
-
     companion object {
         const val CHANNEL_ID = "corsac_downloads"
-        private const val NOTIFICATION_ID_BASE = 2000
-        private const val NOTIFICATION_ID_SPAN = 10000L
     }
 }

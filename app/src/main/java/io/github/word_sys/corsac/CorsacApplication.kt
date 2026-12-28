@@ -10,6 +10,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.StrictMode
 import androidx.lifecycle.ProcessLifecycleOwner
+import io.github.word_sys.corsac.downloads.CorsacDownloadManager
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.word_sys.corsac.extensions.CorsacExtensionTabDelegate
@@ -46,6 +47,7 @@ class CorsacApplication : Application() {
     val themeStore: ThemeStore by lazy { ThemeStore(this) }
     val preferences: CorsacPreferences by lazy { CorsacPreferences(this) }
     val database: CorsacDatabase by lazy { CorsacDatabase.getInstance(this) }
+    val downloadManager: CorsacDownloadManager by lazy { CorsacDownloadManager(this, database) }
     val bookmarkRepository: BookmarkRepository by lazy {
         BookmarkRepository(database.bookmarkDao())
     }
