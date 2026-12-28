@@ -61,7 +61,7 @@ class HistoryFragment : DialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, R.style.Theme_Corsac)
+        setStyle(STYLE_NO_TITLE, ThemeController.dialogThemeStyleRes(requireContext()))
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -77,6 +77,7 @@ class HistoryFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        ThemeController.applyDialogSystemBars(dialog, dialog?.context ?: requireContext())
     }
 
     override fun onCreateView(
@@ -92,7 +93,7 @@ class HistoryFragment : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.historyBtnClose, primaryTint)
         ImageViewCompat.setImageTintList(binding.historySearchClear, primaryTint)
@@ -216,7 +217,7 @@ class HistoryFragment : DialogFragment() {
             getString(R.string.context_open_private_tab),
             getString(R.string.bookmarks_delete),
         )
-        AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+        AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(entity.title.ifBlank { entity.url })
             .setItems(actions) { _, index ->
                 when (index) {
@@ -244,7 +245,7 @@ class HistoryFragment : DialogFragment() {
             getString(R.string.history_clear_last_7_days),
             getString(R.string.history_clear_all_time),
         )
-        AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+        AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(R.string.history_clear_dialog_title)
             .setItems(options) { _, which ->
                 val now = System.currentTimeMillis()

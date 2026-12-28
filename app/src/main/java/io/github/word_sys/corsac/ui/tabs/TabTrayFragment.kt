@@ -95,7 +95,7 @@ class TabTrayFragment : DialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, R.style.Theme_Corsac)
+        setStyle(STYLE_NO_TITLE, ThemeController.dialogThemeStyleRes(requireContext()))
         showingPrivate = savedInstanceState?.getBoolean(KEY_SHOWING_PRIVATE)
             ?: arguments?.getBoolean(ARG_INITIAL_PRIVATE, false)
             ?: false
@@ -232,7 +232,7 @@ class TabTrayFragment : DialogFragment() {
     fun showUndoSnackbar(closedCount: Int, isPrivate: Boolean) {
         val root = _binding?.tabTrayRoot ?: return
         undoSnackbar?.dismiss()
-        val ctx = requireContext()
+        val ctx = dialog?.context ?: requireContext()
         val message = if (closedCount == 1) {
             getString(R.string.tab_closed_single)
         } else {
@@ -269,7 +269,7 @@ class TabTrayFragment : DialogFragment() {
     }
 
     private fun applyTheme() {
-        val ctx = requireContext()
+        val ctx = dialog?.context ?: requireContext()
         val bg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_bg) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeBg, R.color.chrome_bg)
         val divider = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
         val textPrimary = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
@@ -304,9 +304,12 @@ class TabTrayFragment : DialogFragment() {
         ImageViewCompat.setImageTintList(binding.tabTrayMenu, iconTint)
         ImageViewCompat.setImageTintList(binding.tabTrayClose, iconTint)
 
-        dialog?.window?.statusBarColor = bg
-        dialog?.window?.navigationBarColor = bg
-        val protectPrivate = CorsacPreferences(requireContext()).privateFlagSecureEnabled
+        ThemeController.applyDialogSystemBars(
+            dialog,
+            ctx,
+            forceDarkBarColor = if (showingPrivate) bg else null,
+        )
+        val protectPrivate = CorsacPreferences(ctx).privateFlagSecureEnabled
         WindowSecurityHelper.applySecureFlag(
             dialog?.window,
             WindowSecurityHelper.shouldApplySecureFlag(showingPrivate, protectPrivate),
@@ -331,7 +334,7 @@ class TabTrayFragment : DialogFragment() {
 
     private fun renderContainerChips(containers: List<TabContainer>) {
         if (showingPrivate) return
-        val ctx = requireContext()
+        val ctx = dialog?.context ?: requireContext()
         val bar = binding.tabTrayContainerBar
         bar.removeAllViews()
         val density = ctx.resources.displayMetrics.density
@@ -417,7 +420,7 @@ class TabTrayFragment : DialogFragment() {
     }
 
     private fun showContainerActionsDialog(container: TabContainer) {
-        val ctx = requireContext()
+        val ctx = dialog?.context ?: requireContext()
         val actions = arrayOf(
             ctx.getString(R.string.container_action_new_tab, container.name),
             ctx.getString(R.string.container_action_clear_data, container.name),
@@ -471,7 +474,7 @@ class TabTrayFragment : DialogFragment() {
 
     private fun showTrayMenu(anchor: View) {
         menuPopup?.dismiss()
-        val ctx = requireContext()
+        val ctx = dialog?.context ?: requireContext()
         val density = ctx.resources.displayMetrics.density
         val padH = (16 * density).toInt()
         val padV = (12 * density).toInt()
@@ -555,7 +558,7 @@ class TabTrayFragment : DialogFragment() {
 
     private fun confirmCloseAll() {
         val activeFilter = if (showingPrivate) null else selectedContainerId
-        AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+        AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
             .setMessage(R.string.tab_tray_close_all)
             .setPositiveButton(R.string.tab_tray_close_all) { _, _ ->
                 if (activeFilter != null) {

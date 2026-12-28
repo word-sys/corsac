@@ -25,7 +25,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.CorsacApplication
@@ -1243,7 +1242,6 @@ class BrowserActivity :
         tabManager.sleepIdleTabs(CorsacApplication.from(this).preferences.idleTabSleepTimeoutMs)
     }
 
-    @Suppress("DEPRECATION")
     private fun applySystemBarPrivacyTint(isPrivate: Boolean) {
         if (lastAppliedSystemBarPrivate != isPrivate) {
             lastAppliedSystemBarPrivate = isPrivate
@@ -1252,12 +1250,11 @@ class BrowserActivity :
             } else {
                 ThemeController.resolveThemeColor(this, R.attr.corsacChromeBg, R.color.chrome_bg)
             }
-            window.statusBarColor = barColor
-            window.navigationBarColor = barColor
-            val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-                Configuration.UI_MODE_NIGHT_YES
-            WindowInsetsControllerCompat(window, binding.browserRoot).isAppearanceLightStatusBars =
-                !isPrivate && !isNight
+            ThemeController.applySystemBars(
+                window,
+                barColor,
+                lightBars = !isPrivate && ThemeController.isLightPalette(this),
+            )
         }
         val protectPrivate = CorsacApplication.from(this).preferences.privateFlagSecureEnabled
         val shouldSecure = WindowSecurityHelper.shouldApplySecureFlag(isPrivate, protectPrivate)

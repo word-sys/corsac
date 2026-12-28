@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.ui.settings
 
 import android.app.Dialog
 import android.os.Bundle
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.CompoundButton
 import androidx.appcompat.app.AlertDialog
@@ -23,8 +24,9 @@ import kotlinx.coroutines.withContext
 class ClearDataDialogFragment : DialogFragment() {
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        val binding = DialogClearDataBinding.inflate(layoutInflater)
-        val dialog = AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+        val themedContext = ThemeController.wrapWithActiveTheme(requireContext())
+        val binding = DialogClearDataBinding.inflate(LayoutInflater.from(themedContext))
+        val dialog = AlertDialog.Builder(themedContext, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(R.string.clear_data_dialog_title)
             .setView(binding.root)
             .setPositiveButton(R.string.clear_data_action_clear, null)

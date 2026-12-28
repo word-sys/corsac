@@ -68,7 +68,7 @@ class DownloadsFragment : DialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, R.style.Theme_Corsac)
+        setStyle(STYLE_NO_TITLE, ThemeController.dialogThemeStyleRes(requireContext()))
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -84,6 +84,7 @@ class DownloadsFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        ThemeController.applyDialogSystemBars(dialog, dialog?.context ?: requireContext())
     }
 
     override fun onCreateView(
@@ -99,7 +100,7 @@ class DownloadsFragment : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.downloadsBtnClose, primaryTint)
 
@@ -171,7 +172,7 @@ class DownloadsFragment : DialogFragment() {
         }
         actions.add(getString(R.string.downloads_action_delete) to { showDeleteDialog(entity) })
 
-        AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+        AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(entity.filename)
             .setItems(actions.map { it.first }.toTypedArray()) { _, index ->
                 actions[index].second.invoke()
@@ -202,7 +203,7 @@ class DownloadsFragment : DialogFragment() {
 
     private fun openDownloadExternal(entity: DownloadEntity) {
         if (CorsacDownloadManager.isDangerousDownload(entity.filename, entity.mimeType)) {
-            AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+            AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
                 .setTitle(R.string.download_open_dangerous_title)
                 .setMessage(getString(R.string.download_open_dangerous_message, entity.filename))
                 .setPositiveButton(R.string.download_open_dangerous_confirm) { _, _ ->
@@ -276,7 +277,7 @@ class DownloadsFragment : DialogFragment() {
                 getString(R.string.downloads_delete_entry_only),
                 getString(R.string.downloads_delete_file_and_entry),
             )
-            AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+            AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
                 .setTitle(R.string.downloads_delete_title)
                 .setItems(options) { _, which ->
                     deleteEntry(entity, deleteFile = which == 1)
@@ -284,7 +285,7 @@ class DownloadsFragment : DialogFragment() {
                 .setNegativeButton(R.string.action_cancel, null)
                 .show()
         } else {
-            AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+            AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
                 .setTitle(R.string.downloads_delete_title)
                 .setMessage(entity.filename)
                 .setPositiveButton(R.string.downloads_action_delete) { _, _ ->

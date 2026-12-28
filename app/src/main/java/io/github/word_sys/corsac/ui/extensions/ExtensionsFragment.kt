@@ -77,7 +77,7 @@ class ExtensionsFragment : DialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, R.style.Theme_Corsac)
+        setStyle(STYLE_NO_TITLE, ThemeController.dialogThemeStyleRes(requireContext()))
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -93,6 +93,7 @@ class ExtensionsFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        ThemeController.applyDialogSystemBars(dialog, dialog?.context ?: requireContext())
     }
 
     override fun onCreateView(
@@ -108,7 +109,7 @@ class ExtensionsFragment : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.extensionsBtnClose, primaryTint)
 
@@ -137,8 +138,10 @@ class ExtensionsFragment : DialogFragment() {
         }
 
         extensionManager.addListener(extensionsListener, notifyImmediately = true)
-        extensionManager.ensureInitialized()
-        extensionManager.refresh()
+        if (!skipRuntimeSyncForTesting) {
+            extensionManager.ensureInitialized()
+            extensionManager.refresh()
+        }
     }
 
     override fun onDestroyView() {
@@ -278,7 +281,7 @@ class ExtensionsFragment : DialogFragment() {
 
     private fun showUninstallDialog(extension: WebExtension) {
         val name = extension.metaData.name?.takeIf { it.isNotBlank() } ?: extension.id
-        AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+        AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(R.string.ext_uninstall_title)
             .setMessage(getString(R.string.ext_uninstall_message, name))
             .setPositiveButton(R.string.ext_action_uninstall) { _, _ ->
@@ -316,6 +319,8 @@ class ExtensionsFragment : DialogFragment() {
             "application/octet-stream",
             "application/zip",
         )
+
+        internal var skipRuntimeSyncForTesting: Boolean = false
 
         fun newInstance(): ExtensionsFragment = ExtensionsFragment()
     }

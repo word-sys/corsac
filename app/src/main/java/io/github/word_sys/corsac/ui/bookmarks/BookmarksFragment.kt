@@ -99,7 +99,7 @@ class BookmarksFragment : DialogFragment() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setStyle(STYLE_NO_TITLE, R.style.Theme_Corsac)
+        setStyle(STYLE_NO_TITLE, ThemeController.dialogThemeStyleRes(requireContext()))
         currentFolderId = savedInstanceState?.getLong(KEY_FOLDER_ID)
             ?: BookmarkEntity.ROOT_FOLDER_ID
     }
@@ -134,6 +134,7 @@ class BookmarksFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        ThemeController.applyDialogSystemBars(dialog, dialog?.context ?: requireContext())
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -154,7 +155,7 @@ class BookmarksFragment : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
 
         val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.bookmarksBtnClose, primaryTint)
         ImageViewCompat.setImageTintList(binding.bookmarksBtnNewFolder, primaryTint)
@@ -266,7 +267,7 @@ class BookmarksFragment : DialogFragment() {
     }
 
     private fun renderBreadcrumbs(path: List<BookmarkEntity>) {
-        val ctx = requireContext()
+        val ctx = dialog?.context ?: requireContext()
         val density = ctx.resources.displayMetrics.density
         val padH = (8 * density).toInt()
         val container = binding.bookmarksBreadcrumbsContainer
@@ -318,7 +319,7 @@ class BookmarksFragment : DialogFragment() {
 
     private fun showOverflowMenu(anchor: View) {
         menuPopup?.dismiss()
-        val ctx = requireContext()
+        val ctx = dialog?.context ?: requireContext()
         val density = ctx.resources.displayMetrics.density
         val widthPx = (196 * density).toInt()
         val rowHeightPx = (44 * density).toInt()
@@ -405,7 +406,7 @@ class BookmarksFragment : DialogFragment() {
     }
 
     private fun showItemActionsDialog(item: BookmarkEntity) {
-        val ctx = requireContext()
+        val ctx = dialog?.context ?: requireContext()
         val actions = mutableListOf<Pair<String, () -> Unit>>()
         if (!item.isFolder) {
             val url = item.url.orEmpty()
@@ -432,8 +433,8 @@ class BookmarksFragment : DialogFragment() {
     }
 
     private fun showCreateFolderDialog() {
-        val ctx = requireContext()
-        val form = DialogEditBookmarkBinding.inflate(layoutInflater)
+        val ctx = dialog?.context ?: requireContext()
+        val form = DialogEditBookmarkBinding.inflate(LayoutInflater.from(ctx))
         form.editBookmarkUrlGroup.visibility = View.GONE
         form.editBookmarkFolderGroup.visibility = View.GONE
         AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
@@ -456,7 +457,7 @@ class BookmarksFragment : DialogFragment() {
             val folders = repository.listAllFolders()
             if (!isAdded) return@launch
             showEditBookmarkDialog(
-                context = requireContext(),
+                context = dialog?.context ?: requireContext(),
                 item = item,
                 folders = folders,
                 onSave = { title, url, parentId ->
@@ -479,7 +480,7 @@ class BookmarksFragment : DialogFragment() {
             val folders = repository.listAllFolders().filter { it.id != item.id }
             if (!isAdded || folders.isEmpty()) return@launch
             val labels = folders.map { it.title }.toTypedArray()
-            AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+            AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
                 .setTitle(R.string.bookmarks_move)
                 .setItems(labels) { _, index ->
                     val target = folders[index]
@@ -501,7 +502,7 @@ class BookmarksFragment : DialogFragment() {
             }
             return
         }
-        AlertDialog.Builder(requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+        AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(R.string.bookmarks_delete_confirm_title)
             .setMessage(getString(R.string.bookmarks_delete_confirm_message, item.title))
             .setPositiveButton(R.string.bookmarks_delete) { _, _ ->

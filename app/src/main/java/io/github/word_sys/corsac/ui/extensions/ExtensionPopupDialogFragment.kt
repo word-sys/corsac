@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import android.view.WindowManager
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
@@ -81,10 +82,12 @@ class ExtensionPopupDialogFragment : DialogFragment() {
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        return super.onCreateDialog(savedInstanceState).apply {
+        val themedContext = ThemeController.wrapWithActiveTheme(requireContext())
+        return Dialog(themedContext, theme).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
             window?.apply {
                 setGravity(Gravity.BOTTOM)
-                setBackgroundDrawable(ContextCompat.getDrawable(requireContext(), R.drawable.bg_sharp_dialog))
+                setBackgroundDrawable(ContextCompat.getDrawable(context, R.drawable.bg_sharp_dialog))
                 setElevation(0f)
                 setDimAmount(0.45f)
                 setWindowAnimations(R.style.Animation_Corsac_Sheet)
@@ -115,7 +118,7 @@ class ExtensionPopupDialogFragment : DialogFragment() {
         binding.popupExtensionTitle.text = defaultTitle
 
         val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.popupBtnExpand, primaryTint)
         ImageViewCompat.setImageTintList(binding.popupBtnClose, primaryTint)
@@ -237,6 +240,11 @@ class ExtensionPopupDialogFragment : DialogFragment() {
             (resources.displayMetrics.heightPixels * DEFAULT_HEIGHT_RATIO).toInt()
         }
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, height)
+        ThemeController.applySheetNavigationBar(
+            dialog,
+            dialog?.context ?: requireContext(),
+            includeStatusBar = isExpanded,
+        )
     }
 
     companion object {

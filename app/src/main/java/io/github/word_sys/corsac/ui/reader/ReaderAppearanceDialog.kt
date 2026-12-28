@@ -10,6 +10,7 @@ import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Window
 import androidx.annotation.ColorRes
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
@@ -53,10 +54,12 @@ class ReaderAppearanceDialog : DialogFragment() {
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
-        return super.onCreateDialog(savedInstanceState).apply {
+        val themedContext = ThemeController.wrapWithActiveTheme(requireContext())
+        return Dialog(themedContext, theme).apply {
+            requestWindowFeature(Window.FEATURE_NO_TITLE)
             window?.apply {
                 setGravity(Gravity.BOTTOM)
-                setBackgroundDrawable(ContextCompat.getDrawable(requireContext(), R.drawable.bg_sharp_dialog))
+                setBackgroundDrawable(ContextCompat.getDrawable(context, R.drawable.bg_sharp_dialog))
                 setElevation(0f)
                 setDimAmount(0.35f)
                 setWindowAnimations(R.style.Animation_Corsac_Sheet)
@@ -69,6 +72,11 @@ class ReaderAppearanceDialog : DialogFragment() {
         dialog?.window?.setLayout(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
+        )
+        ThemeController.applySheetNavigationBar(
+            dialog,
+            dialog?.context ?: requireContext(),
+            includeStatusBar = false,
         )
     }
 
@@ -85,7 +93,7 @@ class ReaderAppearanceDialog : DialogFragment() {
         super.onViewCreated(view, savedInstanceState)
         val prefs = CorsacApplication.from(requireContext()).preferences
         val primaryTint = ColorStateList.valueOf(
-            ThemeController.resolveThemeColor(requireContext(), R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
+            ThemeController.resolveThemeColor(view.context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary),
         )
         ImageViewCompat.setImageTintList(binding.btnReaderAppearanceClose, primaryTint)
         binding.btnReaderAppearanceClose.setOnClickListener { dismissAllowingStateLoss() }
@@ -144,7 +152,7 @@ class ReaderAppearanceDialog : DialogFragment() {
         styleBox(binding.btnThemeDark, R.color.reader_swatch_dark_bg, appearance.theme == ReaderTheme.DARK)
 
         val surfaceColor = ThemeController.resolveThemeColor(
-            requireContext(),
+            dialog?.context ?: requireContext(),
             R.attr.corsacChromeSurface,
             R.color.chrome_surface,
         )
@@ -164,11 +172,11 @@ class ReaderAppearanceDialog : DialogFragment() {
     }
 
     private fun styleBox(view: View, @ColorRes fillRes: Int, selected: Boolean) {
-        styleBoxColor(view, ContextCompat.getColor(requireContext(), fillRes), selected)
+        styleBoxColor(view, ContextCompat.getColor(dialog?.context ?: requireContext(), fillRes), selected)
     }
 
     private fun styleBoxColor(view: View, fillColor: Int, selected: Boolean) {
-        val ctx = requireContext()
+        val ctx = dialog?.context ?: requireContext()
         val strokeColor = if (selected) {
             ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
         } else {

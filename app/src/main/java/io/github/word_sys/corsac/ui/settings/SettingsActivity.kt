@@ -4,14 +4,11 @@ package io.github.word_sys.corsac.ui.settings
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
-import android.content.res.Configuration
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.fragment.app.Fragment
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
@@ -35,12 +32,11 @@ class SettingsActivity :
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        val isLight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) !=
-            Configuration.UI_MODE_NIGHT_YES
-        WindowInsetsControllerCompat(window, window.decorView).apply {
-            isAppearanceLightStatusBars = isLight
-            isAppearanceLightNavigationBars = isLight
-        }
+        ThemeController.applySystemBars(
+            window,
+            ThemeController.resolveThemeColor(this, R.attr.corsacChromeBg, R.color.chrome_bg),
+            ThemeController.isLightPalette(this),
+        )
 
         binding.settingsToolbar.setNavigationOnClickListener { handleBackNavigation() }
         onBackPressedDispatcher.addCallback(this) { handleBackNavigation() }

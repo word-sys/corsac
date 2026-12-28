@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui.settings
 
+import android.app.Dialog
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.util.TypedValue
+import android.view.Window
+import android.view.WindowManager
 import androidx.annotation.AttrRes
 import androidx.annotation.ColorRes
 import androidx.annotation.StyleRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
+import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
@@ -104,6 +110,87 @@ object ThemeController {
         AppThemePalette.DARK,
         AppThemePalette.FOLLOW_SYSTEM,
         -> R.style.Theme_Corsac
+    }
+
+    @StyleRes
+    fun dialogThemeStyleRes(
+        context: Context,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): Int = themeStyleRes(getAppThemePalette(context, sdkInt))
+
+    fun wrapWithActiveTheme(
+        context: Context,
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): Context = ContextThemeWrapper(context, dialogThemeStyleRes(context, sdkInt))
+
+    fun isLightPalette(
+        context: Context,
+        palette: AppThemePalette = getAppThemePalette(context),
+    ): Boolean = when (palette) {
+        AppThemePalette.LIGHT,
+        AppThemePalette.CLASSIC_GRAY,
+        -> true
+        AppThemePalette.DARK,
+        AppThemePalette.AMOLED,
+        -> false
+        AppThemePalette.FOLLOW_SYSTEM ->
+            (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) !=
+                Configuration.UI_MODE_NIGHT_YES
+    }
+
+    fun applySystemBars(
+        window: Window?,
+        barColor: Int,
+        lightBars: Boolean,
+    ) {
+        val win = window ?: return
+        win.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        @Suppress("DEPRECATION")
+        win.statusBarColor = barColor
+        @Suppress("DEPRECATION")
+        win.navigationBarColor = barColor
+        WindowInsetsControllerCompat(win, win.decorView).apply {
+            isAppearanceLightStatusBars = lightBars
+            isAppearanceLightNavigationBars = lightBars
+        }
+    }
+
+    fun applyDialogSystemBars(
+        dialog: Dialog?,
+        context: Context,
+        forceDarkBarColor: Int? = null,
+    ) {
+        val barColor = forceDarkBarColor
+            ?: resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg)
+        val lightBars = if (forceDarkBarColor != null) false else isLightPalette(context)
+        applySystemBars(dialog?.window, barColor, lightBars)
+    }
+
+    fun applySheetNavigationBar(
+        dialog: Dialog?,
+        context: Context,
+        includeStatusBar: Boolean = false,
+    ) {
+        val win = dialog?.window ?: return
+        val navColor = resolveThemeColor(
+            context,
+            R.attr.corsacChromeSurfaceElevated,
+            R.color.chrome_surface_elevated,
+        )
+        val lightBars = isLightPalette(context)
+        win.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
+        @Suppress("DEPRECATION")
+        win.navigationBarColor = navColor
+        if (includeStatusBar) {
+            @Suppress("DEPRECATION")
+            win.statusBarColor = resolveThemeColor(context, R.attr.corsacChromeBg, R.color.chrome_bg)
+        }
+        WindowInsetsControllerCompat(win, win.decorView).apply {
+            isAppearanceLightNavigationBars = lightBars
+            if (includeStatusBar) {
+                isAppearanceLightStatusBars = lightBars
+            }
+        }
     }
 
     fun toGeckoColorScheme(mode: ColorSchemeMode): Int = when (mode) {
