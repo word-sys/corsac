@@ -54,4 +54,28 @@ class BrowserToolbarDiffCacheTest {
         toolbar.render(baseState.copy(url = idnUrl, isSecure = false, isPrivate = true, progress = 70))
         assertEquals(4, toolbar.urlFormatCount)
     }
+
+    @Test
+    fun repeatedSamePrivacyModeAndTabCountDoNotInvalidateCaches() {
+        val toolbar = createToolbar()
+        val state = TabState(
+            tabId = "tab-1",
+            url = "https://example.com/",
+            isLoading = false,
+            isSecure = true,
+            isPrivate = false,
+            progress = 100,
+        )
+
+        toolbar.render(state)
+        assertEquals(1, toolbar.urlFormatCount)
+
+        toolbar.setPrivateMode(false)
+        toolbar.render(state)
+        assertEquals(1, toolbar.urlFormatCount)
+
+        toolbar.setTabCount(3)
+        toolbar.setTabCount(3)
+        assertEquals("3", toolbar.binding.tabCounterText.text.toString())
+    }
 }

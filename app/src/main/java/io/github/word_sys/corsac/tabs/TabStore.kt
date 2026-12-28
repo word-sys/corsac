@@ -125,7 +125,9 @@ class TabStore {
         val nextSnapshot = synchronized(lock) {
             val index = tabs.indexOfFirst { it.id == id }
             if (index < 0) return null
-            val next = transform(tabs[index])
+            val current = tabs[index]
+            val next = transform(current)
+            if (next == current) return current
             tabs[index] = next
             updated = next
             Snapshot(tabs = tabs.toList(), activeTabId = activeTabId)

@@ -110,6 +110,7 @@ class TabManager(
     private var privateContextUsed = false
     @Volatile
     private var deferDisposableCleanup = false
+    private var lastNotifiedPrivateCount: Int = -1
     private val usedDisposableContainerIds: MutableSet<String> =
         Collections.synchronizedSet(mutableSetOf())
 
@@ -501,6 +502,7 @@ class TabManager(
         }
         val privateTabs = tabStore.privateTabs()
         if (privateTabs.isEmpty()) {
+            lastNotifiedPrivateCount = 0
             onPrivateTabCountChanged(0)
             onPrivateTabCountListener?.invoke(0)
             clearPrivateContextIfSafe()
@@ -512,6 +514,7 @@ class TabManager(
         }
         tabStore.removeAll(isPrivate = true)
         clearPrivateContextIfSafe()
+        lastNotifiedPrivateCount = 0
         onPrivateTabCountChanged(0)
         onPrivateTabCountListener?.invoke(0)
         persistAsync()
@@ -520,8 +523,11 @@ class TabManager(
 
     private fun syncPrivateBrowsingState(snapshot: TabStore.Snapshot) {
         val privateCount = snapshot.tabs.count { it.isPrivate }
-        onPrivateTabCountChanged(privateCount)
-        onPrivateTabCountListener?.invoke(privateCount)
+        if (privateCount != lastNotifiedPrivateCount) {
+            lastNotifiedPrivateCount = privateCount
+            onPrivateTabCountChanged(privateCount)
+            onPrivateTabCountListener?.invoke(privateCount)
+        }
         if (privateCount == 0) {
             clearPrivateContextIfSafe()
         }

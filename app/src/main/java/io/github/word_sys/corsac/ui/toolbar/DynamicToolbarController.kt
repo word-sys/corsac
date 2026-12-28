@@ -36,6 +36,11 @@ class DynamicToolbarController(
     private var hiddenOffsetPx: Float = 0f
     private var lastScrollY: Int = 0
     private var animator: ValueAnimator? = null
+    private val settleInterpolator = DecelerateInterpolator()
+    private var lastAppliedToolbarTranslationY: Float = Float.NaN
+    private var lastAppliedContentTranslationY: Float = Float.NaN
+    private var lastAppliedVerticalClipping: Int = Int.MIN_VALUE
+    private var lastAppliedMaxHeight: Int = Int.MIN_VALUE
 
     fun setFullscreen(fullscreen: Boolean) {
         if (isFullscreen == fullscreen) return
@@ -85,17 +90,20 @@ class DynamicToolbarController(
         lastScrollY = scrollY
 
         if (scrollY <= 0) {
-            expand(animate = true)
+            if (hiddenOffsetPx > 0f || animator != null) {
+                expand(animate = true)
+            }
             return
         }
         val maxHeight = positionController.toolbarHeightPx().toFloat()
         if (maxHeight <= 0f) return
 
         if (deltaY > 0) {
-            if (scrollY < maxHeight / 2f) return
+            if (scrollY < maxHeight / 2f || hiddenOffsetPx >= maxHeight) return
             animator?.cancel()
             applyOffset(hiddenOffsetPx + deltaY)
         } else if (deltaY < 0) {
+            if (hiddenOffsetPx <= 0f) return
             if (deltaY <= -SNAP_REVEAL_DELTA_PX) {
                 expand(animate = true)
             } else {
@@ -121,10 +129,23 @@ class DynamicToolbarController(
         )
         positionController.setContentOffsetEnabled(layout.contentOffsetEnabled)
         // Call setDynamicToolbarMaxHeight before setVerticalClipping because GeckoView resets clipping to 0 on max-height updates.
-        geckoView.setDynamicToolbarMaxHeight(layout.dynamicToolbarMaxHeight)
-        toolbar.translationY = layout.toolbarTranslationY
-        contentContainer.translationY = layout.contentTranslationY
-        geckoView.setVerticalClipping(layout.verticalClipping)
+        if (layout.dynamicToolbarMaxHeight != lastAppliedMaxHeight) {
+            geckoView.setDynamicToolbarMaxHeight(layout.dynamicToolbarMaxHeight)
+            lastAppliedMaxHeight = layout.dynamicToolbarMaxHeight
+            lastAppliedVerticalClipping = Int.MIN_VALUE
+        }
+        if (layout.toolbarTranslationY != lastAppliedToolbarTranslationY) {
+            toolbar.translationY = layout.toolbarTranslationY
+            lastAppliedToolbarTranslationY = layout.toolbarTranslationY
+        }
+        if (layout.contentTranslationY != lastAppliedContentTranslationY) {
+            contentContainer.translationY = layout.contentTranslationY
+            lastAppliedContentTranslationY = layout.contentTranslationY
+        }
+        if (layout.verticalClipping != lastAppliedVerticalClipping) {
+            geckoView.setVerticalClipping(layout.verticalClipping)
+            lastAppliedVerticalClipping = layout.verticalClipping
+        }
         hiddenOffsetPx = layout.clampedHiddenOffsetPx
     }
 
@@ -137,25 +158,43 @@ class DynamicToolbarController(
         }
         animator = ValueAnimator.ofFloat(hiddenOffsetPx, clamped).apply {
             duration = ANIMATION_DURATION_MS
-            interpolator = DecelerateInterpolator()
+            interpolator = settleInterpolator
             addUpdateListener { applyOffset(it.animatedValue as Float) }
             start()
         }
     }
 
     private fun applyOffset(offsetPx: Float) {
-        val layout = computeLayout(
-            position = positionController.position,
-            toolbarHeightPx = positionController.toolbarHeightPx(),
-            requestedHiddenOffsetPx = offsetPx,
-            isEnabled = isEnabled,
-            isFullscreen = isFullscreen,
-            isLockedVisible = isLockedVisible,
-        )
-        hiddenOffsetPx = layout.clampedHiddenOffsetPx
-        toolbar.translationY = layout.toolbarTranslationY
-        contentContainer.translationY = layout.contentTranslationY
-        geckoView.setVerticalClipping(layout.verticalClipping)
+        val safeMax = positionController.toolbarHeightPx().coerceAtLeast(0)
+        val hidden: Float
+        val clipping: Int
+        val toolbarTranslationY: Float
+        val contentTranslationY: Float
+        if (isFullscreen || !isEnabled) {
+            hidden = 0f
+            clipping = 0
+            toolbarTranslationY = 0f
+            contentTranslationY = 0f
+        } else {
+            val sanitized = if (offsetPx.isNaN()) 0f else offsetPx
+            hidden = if (isLockedVisible) 0f else sanitized.coerceIn(0f, safeMax.toFloat())
+            clipping = (-hidden).roundToInt().coerceIn(-safeMax, 0)
+            toolbarTranslationY = if (positionController.position == ToolbarPosition.TOP) -hidden else hidden
+            contentTranslationY = if (positionController.position == ToolbarPosition.TOP) safeMax - hidden else 0f
+        }
+        hiddenOffsetPx = hidden
+        if (toolbarTranslationY != lastAppliedToolbarTranslationY) {
+            toolbar.translationY = toolbarTranslationY
+            lastAppliedToolbarTranslationY = toolbarTranslationY
+        }
+        if (contentTranslationY != lastAppliedContentTranslationY) {
+            contentContainer.translationY = contentTranslationY
+            lastAppliedContentTranslationY = contentTranslationY
+        }
+        if (clipping != lastAppliedVerticalClipping) {
+            geckoView.setVerticalClipping(clipping)
+            lastAppliedVerticalClipping = clipping
+        }
     }
 
     companion object {

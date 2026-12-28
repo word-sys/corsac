@@ -195,12 +195,16 @@ object ThemeController {
         setAppThemePalette(context, AppThemePalette.fromColorSchemeMode(mode), sdkInt)
     }
 
+    private val typedValuePool = object : ThreadLocal<TypedValue>() {
+        override fun initialValue(): TypedValue = TypedValue()
+    }
+
     fun resolveThemeColor(
         context: Context,
         @AttrRes attrRes: Int,
         @ColorRes fallbackColorRes: Int,
     ): Int {
-        val tv = TypedValue()
+        val tv = typedValuePool.get() ?: TypedValue()
         if (context.theme.resolveAttribute(attrRes, tv, true)) {
             if (tv.resourceId != 0) {
                 return ContextCompat.getColor(context, tv.resourceId)

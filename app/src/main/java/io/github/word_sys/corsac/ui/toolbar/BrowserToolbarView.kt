@@ -60,8 +60,10 @@ class BrowserToolbarView @JvmOverloads constructor(
     var onMenuClicked: (() -> Unit)? = null
 
     private var isPrivateMode = false
+    private var hasAppliedPrivateMode = false
     private var isProgressAtTop = false
     private var wasLoading = false
+    private var lastProgressTarget = -1
     private var hasPinnedExtensionBitmap = false
     private var lastIsLoading: Boolean? = null
     private var lastShowReader: Boolean? = null
@@ -75,6 +77,7 @@ class BrowserToolbarView @JvmOverloads constructor(
     internal var urlFormatCount: Int = 0
         private set
     private var progressAnimator: ObjectAnimator? = null
+    private val progressInterpolator = DecelerateInterpolator()
     private var primaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
     private var secondaryTint = ThemeController.resolveThemeColor(context, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)
     private var primaryTintList = ColorStateList.valueOf(primaryTint)
@@ -82,9 +85,9 @@ class BrowserToolbarView @JvmOverloads constructor(
     private val secureTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.chrome_security_secure))
     private val insecureTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.chrome_security_insecure))
     private val privateAccentTintList = ColorStateList.valueOf(ContextCompat.getColor(context, R.color.private_accent))
-    private val chromeAccentTintList = ColorStateList.valueOf(
-        ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent),
-    )
+    private val chromeAccentColor = ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent)
+    private val chromeOnAccentColor = ThemeController.resolveThemeColor(context, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent)
+    private val chromeAccentTintList = ColorStateList.valueOf(chromeAccentColor)
     private val containerBadgeBackground = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
     }
@@ -240,6 +243,9 @@ class BrowserToolbarView @JvmOverloads constructor(
         val target = clamped * PROGRESS_SCALE
 
         if (isLoading) {
+            if (wasLoading && clamped > 0 && target == lastProgressTarget) {
+                return
+            }
             progressBar.animate().cancel()
             if (!wasLoading || clamped == 0) {
                 progressAnimator?.cancel()
@@ -256,11 +262,13 @@ class BrowserToolbarView @JvmOverloads constructor(
                     target,
                 ).apply {
                     duration = PROGRESS_ANIM_DURATION_MS
-                    interpolator = DecelerateInterpolator()
+                    interpolator = progressInterpolator
                     start()
                 }
             }
+            lastProgressTarget = target
         } else if (wasLoading) {
+            lastProgressTarget = -1
             progressAnimator?.cancel()
             if (clamped >= 100 && progressBar.progress < MAX_PROGRESS) {
                 progressAnimator = ObjectAnimator.ofInt(
@@ -270,7 +278,7 @@ class BrowserToolbarView @JvmOverloads constructor(
                     MAX_PROGRESS,
                 ).apply {
                     duration = PROGRESS_FINISH_DURATION_MS
-                    interpolator = DecelerateInterpolator()
+                    interpolator = progressInterpolator
                     addListener(
                         object : AnimatorListenerAdapter() {
                             private var canceled = false
@@ -291,6 +299,8 @@ class BrowserToolbarView @JvmOverloads constructor(
             } else {
                 fadeOutProgress()
             }
+        } else {
+            lastProgressTarget = -1
         }
         wasLoading = isLoading
     }
@@ -319,8 +329,9 @@ class BrowserToolbarView @JvmOverloads constructor(
 
     fun setTabCount(count: Int) {
         val clamped = count.coerceAtLeast(1)
+        if (lastTabCount == clamped) return
         binding.tabCounterText.text = if (clamped > 99) "∞" else clamped.toString()
-        if (lastTabCount != null && lastTabCount != clamped) {
+        if (lastTabCount != null) {
             CorsacMotion.nudgeSwap(binding.tabCounterText, travelDp = 4f, durationMs = CorsacMotion.FAST_MS)
         }
         lastTabCount = clamped
@@ -356,10 +367,10 @@ class BrowserToolbarView @JvmOverloads constructor(
             binding.pinnedExtensionBadge.visibility = View.VISIBLE
             binding.pinnedExtensionBadge.text = badge.take(4)
             binding.pinnedExtensionBadge.setBackgroundColor(
-                action.badgeBackgroundColor ?: ThemeController.resolveThemeColor(context, R.attr.corsacChromeAccent, R.color.chrome_accent),
+                action.badgeBackgroundColor ?: chromeAccentColor,
             )
             binding.pinnedExtensionBadge.setTextColor(
-                action.badgeTextColor ?: ThemeController.resolveThemeColor(context, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent),
+                action.badgeTextColor ?: chromeOnAccentColor,
             )
         } else {
             binding.pinnedExtensionBadge.visibility = View.GONE
@@ -390,6 +401,8 @@ class BrowserToolbarView @JvmOverloads constructor(
     }
 
     fun setPrivateMode(isPrivate: Boolean) {
+        if (hasAppliedPrivateMode && isPrivateMode == isPrivate) return
+        hasAppliedPrivateMode = true
         isPrivateMode = isPrivate
         lastRenderedUrl = null
         lastRenderedSecure = null

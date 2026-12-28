@@ -173,6 +173,8 @@ class BrowserActivity :
     private var pendingPrivateUnlockCancel: (() -> Unit)? = null
     private var isDeviceCredentialPromptActive = false
     private var privateContentConcealed = false
+    private var lastAppliedSystemBarPrivate: Boolean? = null
+    private var lastAppliedFlagSecure: Boolean? = null
 
     private val deviceCredentialLauncher = registerForActivityResult(
         ActivityResultContracts.StartActivityForResult(),
@@ -1243,22 +1245,26 @@ class BrowserActivity :
 
     @Suppress("DEPRECATION")
     private fun applySystemBarPrivacyTint(isPrivate: Boolean) {
-        val barColor = if (isPrivate) {
-            ContextCompat.getColor(this, R.color.private_chrome_bg)
-        } else {
-            ThemeController.resolveThemeColor(this, R.attr.corsacChromeBg, R.color.chrome_bg)
+        if (lastAppliedSystemBarPrivate != isPrivate) {
+            lastAppliedSystemBarPrivate = isPrivate
+            val barColor = if (isPrivate) {
+                ContextCompat.getColor(this, R.color.private_chrome_bg)
+            } else {
+                ThemeController.resolveThemeColor(this, R.attr.corsacChromeBg, R.color.chrome_bg)
+            }
+            window.statusBarColor = barColor
+            window.navigationBarColor = barColor
+            val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            WindowInsetsControllerCompat(window, binding.browserRoot).isAppearanceLightStatusBars =
+                !isPrivate && !isNight
         }
-        window.statusBarColor = barColor
-        window.navigationBarColor = barColor
-        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
-        WindowInsetsControllerCompat(window, binding.browserRoot).isAppearanceLightStatusBars =
-            !isPrivate && !isNight
         val protectPrivate = CorsacApplication.from(this).preferences.privateFlagSecureEnabled
-        WindowSecurityHelper.applySecureFlag(
-            window,
-            WindowSecurityHelper.shouldApplySecureFlag(isPrivate, protectPrivate),
-        )
+        val shouldSecure = WindowSecurityHelper.shouldApplySecureFlag(isPrivate, protectPrivate)
+        if (lastAppliedFlagSecure != shouldSecure) {
+            lastAppliedFlagSecure = shouldSecure
+            WindowSecurityHelper.applySecureFlag(window, shouldSecure)
+        }
     }
 
     private fun detachActiveSession() {

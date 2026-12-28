@@ -314,4 +314,18 @@ class TabStoreTest {
         assertEquals(listOf(true, false), s1.activeChanges)
         assertEquals(listOf(true, false), s2.activeChanges)
     }
+
+    @Test
+    fun updateWithIdentityTransformSkipsListenerNotification() {
+        val store = TabStore()
+        store.add(TabModel(id = "t1", url = "https://one.example/", title = "One"), select = true)
+        var notifications = 0
+        store.addListener(TabStore.Listener { notifications++ })
+
+        store.update("t1") { it }
+        assertEquals(0, notifications)
+
+        store.update("t1") { it.copy(title = "Updated") }
+        assertEquals(1, notifications)
+    }
 }
