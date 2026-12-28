@@ -61,7 +61,7 @@ object CorsacDrawableFactory {
         }
         if (cachedState != null) {
             cacheHits++
-            return cachedState.newDrawable(context.resources).mutate() as GradientDrawable
+            return cachedState.newDrawable().mutate() as GradientDrawable
         }
         val created = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
@@ -71,12 +71,11 @@ object CorsacDrawableFactory {
                 setStroke(normalizedStroke, normalizedStrokeColor)
             }
         }
-        created.constantState?.let { state ->
-            synchronized(surfaceCache) {
-                surfaceCache.put(key, state)
-            }
+        val state = created.constantState ?: return created
+        synchronized(surfaceCache) {
+            surfaceCache.put(key, state)
         }
-        return created
+        return state.newDrawable().mutate() as GradientDrawable
     }
 
     fun outlineStroke(

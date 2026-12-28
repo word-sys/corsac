@@ -21,6 +21,7 @@ WARMUP_WAIT_S=5
 SERIAL=""
 JSON_OUT=""
 DRY_RUN=0
+CLEAN_PRIMARY=0
 
 usage() {
   cat >&2 <<'EOF'
@@ -30,6 +31,7 @@ Options:
   --iterations <N>        Override Speedometer 3.1 iterationCount (default: 10)
   --package <pkg>         Primary package name (default: io.github.word_sys.corsac)
   --activity <comp>       Primary launch component (default: io.github.word_sys.corsac/.ui.BrowserActivity)
+  --clean-primary         Run pm clear on the primary package before warmup for strict 0-tab start
   --compare-firefox       Also benchmark org.mozilla.firefox and print comparison table
   --compare-package <pkg> Also benchmark an alternate browser package
   --baseline <score>      Numeric baseline score (e.g. 8.19) to compare Corsac median against
@@ -117,6 +119,10 @@ while [[ "$#" -gt 0 ]]; do
       DRY_RUN=1
       shift
       ;;
+    --clean-primary)
+      CLEAN_PRIMARY=1
+      shift
+      ;;
     -h|--help)
       usage
       ;;
@@ -181,6 +187,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "COOLDOWN_S=$COOLDOWN_S"
   echo "WARMUP_WAIT_S=$WARMUP_WAIT_S"
   echo "ADB_SERIAL=${SERIAL:-auto}"
+  echo "CLEAN_PRIMARY=$CLEAN_PRIMARY"
   echo "JSON_OUT=${JSON_OUT:-none}"
   echo "INJECTION_MARKER=$(grep -c '</body>' "$SP3_DIR/index.html" || true)"
   echo "bench-speedometer: DRY-RUN PASS"
@@ -221,7 +228,8 @@ python3 - \
   "$COMPARE_PACKAGE" \
   "$COMPARE_LABEL" \
   "$BASELINE" \
-  "$JSON_OUT" <<'PYEOF'
+  "$JSON_OUT" \
+  "$CLEAN_PRIMARY" <<'PYEOF'
 import functools
 import http.server
 import json
@@ -250,7 +258,8 @@ import time
     compare_label,
     baseline_s,
     json_out,
-) = sys.argv[1:16]
+    clean_primary_s,
+) = sys.argv[1:17]
 
 port = int(port_s)
 runs = int(runs_s)
@@ -258,6 +267,7 @@ timeout = int(timeout_s)
 cooldown = int(cooldown_s)
 warmup_wait = int(warmup_wait_s)
 baseline = float(baseline_s) if baseline_s else None
+clean_primary = clean_primary_s == "1"
 
 adb_prefix = [adb_bin] + (["-s", serial] if serial else [])
 
@@ -377,6 +387,68 @@ server = ReuseServer(("127.0.0.1", port), functools.partial(Sp3Handler, director
 server_thread = threading.Thread(target=server.serve_forever, daemon=True)
 server_thread.start()
 
+def close_firefox_bench_tabs(pkg):
+    """Close any leftover Speedometer/localhost tabs in Firefox without wiping user data."""
+    import re
+    import xml.etree.ElementTree as ET
+
+    def dump_nodes():
+        res = adb("shell", "uiautomator dump /sdcard/sp3-ui.xml >/dev/null && cat /sdcard/sp3-ui.xml && rm -f /sdcard/sp3-ui.xml", check=False)
+        xml_text = res.stdout.strip()
+        if not xml_text or "<hierarchy" not in xml_text:
+            return []
+        try:
+            root = ET.fromstring(xml_text[xml_text.index("<hierarchy"):])
+            return list(root.iter("node"))
+        except ET.ParseError:
+            return []
+
+    def center_of(bounds):
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds or "")
+        if not m:
+            return None
+        x1, y1, x2, y2 = map(int, m.groups())
+        return (x1 + x2) // 2, (y1 + y2) // 2
+
+    def tab_count_from(nodes):
+        for n in nodes:
+            desc = n.attrib.get("content-desc", "")
+            m = re.search(r"Non-private Tabs Open:\s*(\d+)", desc)
+            if m:
+                return int(m.group(1)), n.attrib.get("bounds", "")
+        return None, ""
+
+    nodes = dump_nodes()
+    count, counter_bounds = tab_count_from(nodes)
+    if count is None or count == 0:
+        return
+    pt = center_of(counter_bounds)
+    if not pt:
+        return
+    adb("shell", "input", "tap", str(pt[0]), str(pt[1]), check=False)
+    time.sleep(1.0)
+    for _ in range(10):
+        nodes = dump_nodes()
+        target = None
+        for n in nodes:
+            desc = n.attrib.get("content-desc", "")
+            if desc.startswith("Close tab ") and (
+                "Speedometer" in desc or "127.0.0.1" in desc
+            ):
+                target = center_of(n.attrib.get("bounds", ""))
+                if target:
+                    break
+        if not target:
+            break
+        adb("shell", "input", "tap", str(target[0]), str(target[1]), check=False)
+        time.sleep(0.5)
+    # Verify remaining count before leaving tab tray
+    nodes = dump_nodes()
+    rem, _ = tab_count_from(nodes)
+    if rem is not None:
+        print(f"[Cleanup] {pkg} non-private tabs remaining: {rem}", flush=True)
+
+
 def cleanup():
     server.shutdown()
     server.server_close()
@@ -433,6 +505,8 @@ try:
     run_counter = 0
     for label, pkg, component in targets:
         print(f"\n=== Benchmarking {label} ({pkg}) ===")
+        if clean_primary and pkg == primary_pkg:
+            adb("shell", "pm", "clear", pkg, check=False)
         if warmup_wait > 0:
             adb("shell", "am", "force-stop", pkg, check=False)
             adb("shell", "run-as", pkg, "rm", "-rf", "files/sessions", check=False)
@@ -447,6 +521,12 @@ try:
             print(f"[{label}] Cooldown wait ({cooldown}s)...", flush=True)
             time.sleep(cooldown)
 
+        if pkg == "org.mozilla.firefox":
+            # Before starting Firefox runs, close any stale Speedometer tabs.
+            adb("shell", "am", "start", "-n", f"{pkg}/.App", check=False)
+            time.sleep(2.5)
+            close_firefox_bench_tabs(pkg)
+            adb("shell", "am", "force-stop", pkg, check=False)
         target_runs = []
         for idx in range(1, runs + 1):
             run_counter += 1
@@ -459,6 +539,10 @@ try:
                 result_event.clear()
 
             launch_cmd = ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_sp3_url]
+            if pkg == "io.github.word_sys.corsac":
+                launch_cmd.extend(["--ez", "corsac.open_in_active_tab", "true"])
+            else:
+                launch_cmd.extend(["--es", "com.android.browser.application_id", "corsac.speedometer.bench"])
             if component:
                 launch_cmd.extend(["-n", component])
             else:
@@ -471,6 +555,9 @@ try:
 
             with state_lock:
                 res = dict(latest_result)
+
+            if pkg == "org.mozilla.firefox":
+                close_firefox_bench_tabs(pkg)
 
             if not isinstance(res.get("score"), (int, float)):
                 raise SystemExit(f"FAIL: invalid Speedometer score payload for {label} run {idx}: {res}")

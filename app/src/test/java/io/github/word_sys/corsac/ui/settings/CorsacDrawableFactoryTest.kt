@@ -85,6 +85,86 @@ class CorsacDrawableFactoryTest {
         return radiusField.getFloat(state)
     }
 
+    private fun strokeWidthOf(drawable: GradientDrawable): Int {
+        val stateField = GradientDrawable::class.java.getDeclaredField("mGradientState").apply {
+            isAccessible = true
+        }
+        val state = stateField.get(drawable)!!
+        val strokeField = state.javaClass.getDeclaredField("mStrokeWidth").apply {
+            isAccessible = true
+        }
+        return strokeField.getInt(state)
+    }
+
+    @Test
+    @Config(sdk = [23], qualifiers = "xxxhdpi")
+    fun cachedDrawablesPreserveExactStrokeAndRadiusOnHighDensityAndIsolateSizeMutations() {
+        val themed = ThemeController.wrapWithActiveTheme(context)
+        val density = themed.resources.displayMetrics.density
+        assertTrue("Expected xxxhdpi density >= 3.5, got $density", density >= 3.5f)
+
+        val tabStrokePx = themed.resources.getDimensionPixelSize(R.dimen.tab_counter_stroke)
+        val missOutline = CorsacDrawableFactory.outlineStroke(
+            themed,
+            Color.WHITE,
+            UiShapeStyle.SHARP,
+            ShapeSlot.SMALL,
+            tabStrokePx,
+        )
+        val hitOutline = CorsacDrawableFactory.outlineStroke(
+            themed,
+            Color.WHITE,
+            UiShapeStyle.SHARP,
+            ShapeSlot.SMALL,
+            tabStrokePx,
+        )
+        assertTrue("Expected cache hit on second outlineStroke call", CorsacDrawableFactory.cacheHits >= 1)
+        assertEquals(tabStrokePx, strokeWidthOf(missOutline))
+        assertEquals(tabStrokePx, strokeWidthOf(hitOutline))
+
+        val hairlinePx = themed.resources.getDimensionPixelSize(R.dimen.chrome_hairline).coerceAtLeast(1)
+        val missSurface = CorsacDrawableFactory.surface(
+            themed,
+            Color.BLACK,
+            Color.GRAY,
+            UiShapeStyle.ROUNDED,
+            ShapeSlot.MEDIUM,
+            hairlinePx,
+        )
+        val hitSurface = CorsacDrawableFactory.surface(
+            themed,
+            Color.BLACK,
+            Color.GRAY,
+            UiShapeStyle.ROUNDED,
+            ShapeSlot.MEDIUM,
+            hairlinePx,
+        )
+        assertEquals(10f * density, cornerRadiusOf(missSurface), 0.01f)
+        assertEquals(10f * density, cornerRadiusOf(hitSurface), 0.01f)
+        assertEquals(hairlinePx, strokeWidthOf(missSurface))
+        assertEquals(hairlinePx, strokeWidthOf(hitSurface))
+
+        // switchThumb calls setSize() on its returned drawable; it must not poison surfaceCache.
+        val thumb = CorsacDrawableFactory.switchThumb(
+            themed,
+            Color.WHITE,
+            Color.BLACK,
+            Color.GRAY,
+            UiShapeStyle.SHARP,
+        )
+        assertNotNull(thumb.constantState)
+        val unmutatedSurface = CorsacDrawableFactory.surface(
+            themed,
+            Color.WHITE,
+            Color.GRAY,
+            UiShapeStyle.SHARP,
+            ShapeSlot.SMALL,
+            hairlinePx,
+        )
+        assertEquals(-1, unmutatedSurface.intrinsicWidth)
+        assertEquals(-1, unmutatedSurface.intrinsicHeight)
+    }
+
     @Test
     fun drawableFactoryEmitsDistinctRadiiRespectsBorderlessAndReusesCache() {
         val themed = ThemeController.wrapWithActiveTheme(context)

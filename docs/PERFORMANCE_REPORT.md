@@ -656,3 +656,78 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 | :--- | :--- | :--- | :--- | :--- |
 | `armeabi-v7a` | **`PASS`** (`minSdk=23`, `11 ELF32 ARM libs`, `res=clean`) | **`PASS`** (`11` libs) | **`PASS`** (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded) | `09966866e24683e00f16d79ec890ea4222d998d3f38ea8ffe7ee4e9e61aa4577` |
 | `arm64-v8a` | **`PASS`** (`minSdk=23`, `11 ELF64 AArch64 (16 KB) libs`, `res=clean`) | **`PASS`** (`11` libs) | **`PASS`** (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded) | `bba1981ab881263fd62245ff814ef45ee65517bd90e5abf611c6d1b2699fb8a4` |
+
+## v0.4.0 — Galaxy S10+ (`arm64-v8a`) Full Release QA & Speedometer 3.1 Verification
+
+- **Date (UTC):** `2026-12-28`
+- **Device:** Samsung Galaxy S10+ (`SM-G975F`, Android `12` / API `31`, `arm64-v8a`, serial `R58MA1XV3QX`)
+- **Build Under Test:** Non-debuggable, R8-minified, resource-shrunk `arm64-v8a` release APK (`versionName = 0.3.1-esr153`, `versionCode = 6`, debug-signed QA copy `84,218,259 B`, `v1`+`v2`+`v3` verified, `primaryCpuAbi=arm64-v8a`, ART `speed-profile` compiled) with the `v0.4.0` native Cross-LTO + Cross-PGO `arm64-v8a` engine AAR (`engine-esr153-ddb95fa1bb32-v0.4.0`).
+
+### Pre-QA Fix Caught on Device
+
+- **`CorsacDrawableFactory` high-DPI double-scaling:** On cache hit, `cachedState.newDrawable(context.resources)` applied Android's density scaling (`160 → densityDpi`) to already-scaled pixel stroke widths and corner radii (`2.625×` thicker on S10+, making the toolbar tab counter box appear overly bold near the digit; `4×` on `xxxhdpi`). Switched both cache-hit and cache-miss paths to `state.newDrawable().mutate()` so strokes/radii stay exact on every DPI and `setSize()` callers cannot mutate cached `ConstantState` entries. Covered by an `xxxhdpi` regression test in `CorsacDrawableFactoryTest` (`67` suites, `331/331` tests passed).
+- **Strict single-tab benchmark isolation:** Updated `scripts/bench-speedometer.sh` with `--clean-primary`, `--ez corsac.open_in_active_tab true` (preventing new background tabs after `#summary` hash updates on non-debuggable release APKs), and `close_firefox_bench_tabs` (closing only `Speedometer`/`127.0.0.1` tabs in Firefox without touching user data or unrelated tabs).
+
+### `arm64-v8a` Release APK Composition & Installed Footprint
+
+| Section | Compressed (B) | Uncompressed (B) | APK MiB |
+| :--- | ---: | ---: | ---: |
+| `lib/` (`11` `arm64-v8a` libs) | `72,002,689` | `168,549,120` | `68.67` |
+| `classes*.dex` (`DEX_COUNT=1`, `4,067` classes) | `1,990,672` | `4,519,564` | `1.90` |
+| `res/` | `347,739` | `707,517` | `0.33` |
+| `assets/` | `9,219,768` | `9,302,929` | `8.79` |
+| `other` | `515,122` | `560,114` | `0.49` |
+| **`TOTAL APK`** *(unsigned)* | **`84,154,864`** | — | **`80.26`** |
+
+- **Audits:** `audit-apk: PASS`, `ELF64_16KB_ALIGNMENT=PASS`, `BASELINE_PROFILE=PRESENT (3587 B)`
+- **Installed `/data/app` Size:** `base.apk` `80.32 MiB` (`84,218,259 B`) + `lib/arm64/` `160.81 MiB` (`164,672 KB`, `libxul.so` `154,370,576 B`) = `241.15 MiB` (`246,940 KB`) total.
+
+### Speedometer 3.1 Fair Single-Tab Shootout (`scripts/bench-speedometer.sh --runs 3`)
+
+- **Methodology:** `5s` cold-start warmup + `20s` cooldown before Run 1 and between every run; Corsac started via `--clean-primary` and reused a single tab (`--ez corsac.open_in_active_tab true`); Firefox `162.0.2` started with `0` open tabs and auto-closed benchmark tabs between runs (`non-private tabs remaining: 1` reported after cleanup).
+
+| Build | Runs (Score) | Median Score | Mean Score | Median Geomean | Delta vs Live Firefox | Delta vs `8.19` Ref | Delta vs `v0.3.1` (`6.99`) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Corsac (`v0.4.0` engine)** | `8.32 / 8.33 / 7.86` | **`8.32`** | **`8.17`** | **`121.17 ms`** | **`+0.53` (`+6.8%`)** | **`+0.13` (`+1.5%`)** | **`+1.33` (`+19.0%`)** |
+| Firefox `162.0.2` *(live, same S10+)* | `7.79 / 8.39 / 6.73` | `7.79` | `7.64` | `133.43 ms` | `0.00` | `-0.40` (`-4.9%`) | `+0.80` (`+11.4%`) |
+
+- **Top Corsac median-run suite wins vs Firefox `162.0.2`:**
+  - `TodoMVC-Svelte-Complex-DOM`: `36.8 ms` vs `59.9 ms` (**`-38.6%`**)
+  - `TodoMVC-jQuery`: `390.8 ms` vs `526.0 ms` (**`-25.7%`**)
+  - `TodoMVC-JavaScript-ES6-Webpack-Complex-DOM`: `108.6 ms` vs `144.3 ms` (**`-24.7%`**)
+  - `TodoMVC-Angular-Complex-DOM`: `134.9 ms` vs `172.8 ms` (**`-21.9%`**)
+  - `TodoMVC-JavaScript-ES5`: `104.5 ms` vs `132.2 ms` (**`-21.0%`**)
+  - `TodoMVC-Vue`: `80.3 ms` vs `94.3 ms` (**`-14.8%`**)
+  - `Editor-TipTap`: `135.6 ms` vs `157.5 ms` (**`-13.9%`**)
+- **Top Firefox median-run suite wins:** `TodoMVC-Lit-Complex-DOM` (`+11.1%`), `NewsSite-Next` (`+6.7%`), `Editor-CodeMirror` (`+4.3%`), `NewsSite-Nuxt` (`+2.1%`), `TodoMVC-Preact-Complex-DOM` (`+1.0%`).
+
+### Cold-Start & Memory Benchmarks (`SM-G975F`, ART `speed-profile`)
+
+- **Cold Start (`scripts/bench-cold-start.sh`, `about:home`, 5 runs):**
+  - `TotalTime`: **`min=252 median=265 max=279 ms`** (runs: `279 / 265 / 264 / 272 / 252 ms`)
+  - `WaitTime`: **`min=254 median=269 max=282 ms`** (runs: `282 / 268 / 269 / 274 / 254 ms`)
+- **Memory (`scripts/bench-memory.sh`):**
+
+| Scenario | Processes | Total PSS | Total RSS | Max VSZ |
+| :--- | ---: | ---: | ---: | ---: |
+| `idle-home` (`about:home`) | `1` | **`51,670 KB` (`50.46 MiB`)** | `160,654 KB` (`156.89 MiB`) | `16,801,896 KB` (`16,408.10 MiB`) |
+| `1-tab` (`example.com`) | `6` | `537,775 KB` (`525.17 MiB`) | `1,277,742 KB` (`1,247.79 MiB`) | `29,036,160 KB` (`28,355.62 MiB`) |
+| `5-tabs` *(incl. Wikipedia, PDF.js, Gemini)* | `11` | `1,716,007 KB` (`1,675.79 MiB`) | `3,163,600 KB` (`3,089.45 MiB`) | `36,260,108 KB` (`35,410.26 MiB`) |
+
+### Visual, Theme Studio, Daily-Driver UX, Engine & Logcat QA
+
+| Check | Result | Evidence |
+| :--- | :--- | :--- |
+| Toolbar tab counter & hairline border | **PASS** | Visually confirmed crisp `2dp` `[ 1 ]` / `[ 5 ]` / `[ 6 ]` badge and `1dp` URL bar border after `CorsacDrawableFactory` fix |
+| `AMOLED Pure Black` across `BrowserActivity` & all 5 `DialogFragment`s | **PASS** | Pixel-verified `(0, 0, 0)` on `BrowserActivity` toolbar, `Extensions`, `TabTray`, `Bookmarks`, `History`, and `Downloads` |
+| `Extensions` bottom-bar button heights | **PASS** | Pixel-measured `INSTALL .XPI` `(y=2858..3011, 154 px)` == `BROWSE ADD-ONS (AMO)` `(y=2858..3011, 154 px)` (`0 px` delta) |
+| Theme Studio (`Nord`, `Catppuccin Mocha`, `Rounded 10dp`, `Pill 18dp`) | **PASS** | Live mini-browser preview updated across presets & shapes; `Nord + Rounded 10dp` applied cleanly on `BrowserActivity` & `Downloads` |
+| Horizontal URL bar swipe tab switching | **PASS** | Swiped cleanly from `gemini.google.com/app` → PDF.js → `iana.org` → `en.wikipedia.org/wiki/Corsac_fox` |
+| Overflow menu & Tab Tray search/chips | **PASS** | Crisp hairline border, uniform 6-icon quick-action row, crisp `Desktop site` checkbox; Tab Tray auto-showed search bar & `ALL (5)` + container chips |
+| Live download progress & notification controls | **PASS** | `2.1 MB` streamed attachment showed `DOWNLOADING · 85% · 1.8 MB / 2.1 MB · 544 kB/s` with inline `PAUSE`/`CANCEL`, ongoing `corsac_downloads_progress` notification (`actions=2`), and clean `Download complete` notification |
+| WebGL2 | **PASS** | `WEBGL2_PASS:Mali-G51, or similar` |
+| Inline PDF.js | **PASS** | `compressed.tracemonkey-pldi-09.pdf` rendered cleanly in-tab |
+| Reader Mode | **PASS** | Toolbar icon appeared on Wikipedia *Corsac fox*, entered clean typographic reader view, and exited cleanly |
+| Gemini prompt IME | **PASS** | `mInputShown=true`, typed `CorsacQA` cleanly into `Ask Gemini` prompt with zero crash |
+| Extensions / AMO smoke check | **PASS** | `Browse Add-ons (AMO)` loaded `addons.mozilla.org/en-GB/firefox/` (`Add-ons for Firefox Android`) cleanly |
+| Logcat audit (`36,989` lines) | **PASS** | `FATAL_EXCEPTION=0`, `CORSAC_ANDROID_RUNTIME=0`, `CORSAC_NATIVE_SIGNALS=0`, `R8_REFLECTION_ERRORS=0`, `LMKD_OR_OOM_CORSAC=0` |
