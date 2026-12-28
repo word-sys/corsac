@@ -42,13 +42,15 @@ device_serial=""
 speedometer_wait_s=240
 stylebench_wait_s=60
 ares6_wait_s=60
+motionmark_wait_s=""
 
 usage() {
   cat <<EOF
 Usage:
   $0 --generate [--abi=armeabi-v7a|arm64-v8a] [--no-build] [--keep-objdir] [--dry-run]
   $0 --collect  [--abi=armeabi-v7a|arm64-v8a] [--serial=<adb-serial>] \\
-                [--speedometer-wait=<sec>] [--stylebench-wait=<sec>] [--ares6-wait=<sec>] [--dry-run]
+                [--speedometer-wait=<sec>] [--stylebench-wait=<sec>] [--ares6-wait=<sec>] \\
+                [--motionmark-wait=<sec>] [--dry-run]
   $0 --use      [--abi=armeabi-v7a|arm64-v8a] [--dry-run]
 
 Three-stage per-ABI cross-language C++ and Rust PGO pipeline:
@@ -93,6 +95,9 @@ for arg in "$@"; do
     --ares6-wait=*)
       ares6_wait_s="${arg#--ares6-wait=}"
       ;;
+    --motionmark-wait=*)
+      motionmark_wait_s="${arg#--motionmark-wait=}"
+      ;;
     -h|--help)
       usage
       exit 0
@@ -115,11 +120,17 @@ case "$build_abi" in
     abi_slug="armv7"
     mozconfig_src="$REPO_ROOT/mozconfig"
     gen_objdir="$REPO_ROOT/upstream/obj-corsac-armv7-pgo-gen"
+    if [[ -z "$motionmark_wait_s" ]]; then
+      motionmark_wait_s=0
+    fi
     ;;
   arm64-v8a)
     abi_slug="arm64"
     mozconfig_src="$REPO_ROOT/mozconfig-arm64"
     gen_objdir="$REPO_ROOT/upstream/obj-corsac-arm64-pgo-gen"
+    if [[ -z "$motionmark_wait_s" ]]; then
+      motionmark_wait_s=45
+    fi
     ;;
   *)
     echo "Unsupported ABI: $build_abi" >&2
@@ -228,6 +239,16 @@ adb_cmd() {
   fi
 }
 
+is_example_running() {
+  local ps_out ps_lines
+  ps_out="$(adb_cmd shell ps -A 2>/dev/null | tr -d '\r' || true)"
+  ps_lines="$(printf '%s\n' "$ps_out" | wc -l | tr -d ' ')"
+  if [[ "$ps_lines" -le 2 ]]; then
+    ps_out="$(adb_cmd shell ps 2>/dev/null | tr -d '\r' || true)"
+  fi
+  printf '%s\n' "$ps_out" | grep -q "$EXAMPLE_PKG"
+}
+
 run_generate() {
   verify_llvm_match
   if [[ ! -f "$mozconfig_src" ]]; then
@@ -314,7 +335,9 @@ PYEOF
     exit 1
   fi
 
-  if ! unzip -Z1 "$apk_src" | grep -qx "lib/${build_abi}/libxul.so"; then
+  local gen_zip_entries
+  gen_zip_entries="$(unzip -Z1 "$apk_src")"
+  if ! printf '%s\n' "$gen_zip_entries" | grep -qx "lib/${build_abi}/libxul.so"; then
     echo "Built APK missing lib/${build_abi}/libxul.so: $apk_src" >&2
     exit 1
   fi
@@ -348,6 +371,7 @@ run_collect() {
     echo "SPEEDOMETER_WAIT_S=$speedometer_wait_s"
     echo "STYLEBENCH_WAIT_S=$stylebench_wait_s"
     echo "ARES6_WAIT_S=$ares6_wait_s"
+    echo "MOTIONMARK_WAIT_S=$motionmark_wait_s"
     echo "--- GECKOVIEW CONFIG YAML ---"
     render_collect_config
     return 0
@@ -359,7 +383,9 @@ run_collect() {
     echo "Missing $GEN_APK; run $0 --generate --abi=$build_abi first." >&2
     exit 1
   fi
-  if ! unzip -Z1 "$GEN_APK" | grep -qx "lib/${build_abi}/libxul.so"; then
+  local collect_zip_entries
+  collect_zip_entries="$(unzip -Z1 "$GEN_APK")"
+  if ! printf '%s\n' "$collect_zip_entries" | grep -qx "lib/${build_abi}/libxul.so"; then
     echo "Instrumented APK does not contain lib/${build_abi}/libxul.so: $GEN_APK" >&2
     exit 1
   fi
@@ -501,8 +527,10 @@ PYEOF
   open_url() {
     local url="$1"
     local wait_s="$2"
+    local safe_url
+    safe_url="'${url//\'/\'\\\'\'}'"
     echo "PGO workload: $url (${wait_s}s)"
-    adb_cmd shell am start -a android.intent.action.VIEW -d "$url" -n "$EXAMPLE_ACTIVITY" >/dev/null
+    adb_cmd shell am start -a android.intent.action.VIEW -d "$safe_url" -n "$EXAMPLE_ACTIVITY" >/dev/null
     sleep "$wait_s"
   }
 
@@ -512,6 +540,9 @@ PYEOF
   open_url "${sp3_base}/index.html?startAutomatically=true" "$speedometer_wait_s"
   open_url "${base}/webkit/PerformanceTests/StyleBench/index.html?gecko" "$stylebench_wait_s"
   open_url "${base}/webkit/PerformanceTests/ARES-6/index.html?gecko" "$ares6_wait_s"
+  if [[ "$motionmark_wait_s" -gt 0 ]]; then
+    open_url "${base}/webkit/PerformanceTests/MotionMark/developer.html?suite-name=MotionMark&test-interval=6&display=minimal&tiles=big&controller=fixed&frame-rate=60&kalman-process-error=1&kalman-measurement-error=4&time-measurement=performance" "$motionmark_wait_s"
+  fi
 
   local page
   for page in \
@@ -547,20 +578,32 @@ PYEOF
     adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
     sleep 2
   done
-  open_url "https://www.iana.org/domains/reserved" 6
-  open_url "https://example.com/" 5
+  open_url "https://github.com/mozilla-firefox/firefox" 8
+  for _ in 1 2; do
+    adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
+    sleep 2
+  done
+  open_url "https://m.youtube.com/" 8
+  for _ in 1 2; do
+    adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
+    sleep 2
+  done
+  open_url "https://gemini.google.com/app" 8
+  open_url "https://www.iana.org/domains/reserved" 5
+  open_url "https://example.com/" 4
 
   echo "Triggering clean Gecko shutdown to dump .profraw files..."
   adb_cmd shell am start -a "${EXAMPLE_PKG}.SHUTDOWN" -n "$EXAMPLE_ACTIVITY" >/dev/null
 
   local waited=0
   while [[ "$waited" -lt 30 ]]; do
-    if ! adb_cmd shell ps | grep -q "$EXAMPLE_PKG"; then
+    if ! is_example_running; then
       break
     fi
     sleep 1
     waited=$((waited + 1))
   done
+  sleep 2
   echo "WAIT_EXIT_SECONDS=$waited"
 
   local dump_hits
@@ -594,7 +637,7 @@ PYEOF
   fi
 
   local rust_funcs merged_sha collected_at
-  rust_funcs="$("$LLVM_PROFDATA" show --all-functions "$MERGED_PROFDATA" | grep -cE '(style|webrender|geckoservo|selectors)::' || true)"
+  rust_funcs="$("$LLVM_PROFDATA" show --all-functions "$MERGED_PROFDATA" | grep -cE '(_ZN[0-9]+(style|webrender|geckoservo|selectors|encoding_rs)|(style|webrender|geckoservo|selectors|encoding_rs)[._])' || true)"
   merged_sha="$(sha256sum "$MERGED_PROFDATA" | awk '{print $1}')"
   collected_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 

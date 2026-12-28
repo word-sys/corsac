@@ -530,3 +530,31 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 - `audit-aar`, `audit-symbols`, `audit-dex-api23` (both ABIs): **`PASS`** (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded)
 - `audit-apk` (both ABIs): **`PASS`**, `DEX_COUNT=1` (`4,011` class descriptors), `BASELINE_PROFILE=PRESENT`, `ELF64_16KB_ALIGNMENT=PASS` (`arm64-v8a`)
 - `generate-mpl-source-manifest`: **`OK`** (`15` patches), `dist/SHA256SUMS`: verified **`OK`**
+
+## v0.4.0 — Native `arm64-v8a` Cross-Language PGO Profile Collection (S10+)
+
+- **Date (UTC):** `2026-12-28`
+- **Reference Device:** Samsung Galaxy S10+ (`SM-G975F`, Android `12` / API `31`, `arm64-v8a`, serial `R58MA1XV3QX`)
+- **Toolchains:** Mozilla Clang `21.1.8` + Rust `1.94.1` (matching **LLVM `21.1.8`** bitcode)
+- **Instrumentation:** `--enable-profile-generate=cross` (`MOZ_PGO_RUST=1`, `RUSTC_OPT_LEVEL=3`, `--enable-optimize="-O3"`)
+- **Instrumented APK:** `upstream/pgo-profiles/arm64/geckoview_example-pgo-gen.apk` (`411,036,607 B`, SHA-256 `584dea2c9de3f4d012627981c998ef9f95f8471071e51aa423fce1777bb6ee40`)
+- **Workloads:** Speedometer 3.1 (`240s`), StyleBench (`60s`), ARES-6 (`60s`), MotionMark (`45s`), Talos CSS/DOM/SVG singletons (`8` pages), Blueprint (`4` pages + scroll swipes), `js-input` / SunSpider (`6` pages), and live browsing (`en.wikipedia.org/wiki/Corsac_fox`, `github.com/mozilla-firefox/firefox`, `m.youtube.com`, `gemini.google.com/app`, `www.iana.org/domains/reserved`, `example.com`).
+- **Dump & Pull:** `WAIT_EXIT_SECONDS=3`, `PROFRAW_DUMP_LOG_HITS=11`, **`18` `.profraw` files** pulled cleanly (`11 × 67 MiB` full `libxul.so` profiles + `7 × 160 B` child profiles).
+- **Merged Profile (`upstream/pgo-profiles/arm64/merged.profdata`):**
+  - **Size:** `118,271,040 B` (`112.79 MiB`)
+  - **SHA-256:** `1fd032ca405033bee4e70b6b26adb8af53fc434cc31da3f31678ff30a540f4d2`
+  - **Functions:** **`483,781`** (`3,370,148` blocks, **`57,458,683,644` total executed counts**)
+  - **Rust Profiled Functions (`style`/`webrender`/`geckoservo`/`selectors`/`encoding_rs`):** **`7,044`** (confirmed active — the top 3 hottest functions overall are Rust Stylo/selector matching!)
+- **Jarlog (`upstream/pgo-profiles/arm64/en-US.log`):** `391,069 B`
+- **Top Hot Functions (C++ & Rust):**
+  1. `geckoservo` / `style::selector_map::SelectorMap::get_matching_rules` — `535,396,406`
+  2. `geckoservo` / `selectors::matching::matches_complex_selector_internal` — `362,960,874`
+  3. `geckoservo` / `selectors::matching::matches_simple_selector` — `334,733,811`
+  4. `mozilla::dom::ScriptDecoder::DecodeRawDataHelper<Utf8Unit>` — `219,295,050`
+  5. `skia::convolve_horizontally_neon` — `180,115,524`
+  6. `encoding_rs::ascii::unpack_stride` — `161,604,144`
+  7. `vixl::CPURegister::GetType` — `154,454,963`
+  8. `style::shared_lock::Locked::read_with` — `153,568,698`
+  9. `js::NumberValueToStringBuilder` — `150,217,754`
+  10. `mozilla::dom::ScriptLoadHandler::OnIncrementalData` — `149,865,447`
+- **Cleanup:** `org.mozilla.geckoview_example` uninstalled from `SM-G975F` and `upstream/obj-corsac-arm64-pgo-gen` deleted (`28G` free disk).
