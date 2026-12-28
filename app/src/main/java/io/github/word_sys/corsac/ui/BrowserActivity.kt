@@ -81,6 +81,7 @@ import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
 import io.github.word_sys.corsac.ui.theme.AppThemeMode
 import io.github.word_sys.corsac.ui.theme.ThemeManager
+import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
 import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import io.github.word_sys.corsac.util.NotificationPermissionHelper
@@ -554,6 +555,7 @@ class BrowserActivity :
             ensureAwesomeScreenController().show(currentTabState().url)
         }
         binding.browserToolbar.onUrlLongClicked = { copyCurrentUrl() }
+        binding.browserToolbar.onSwipeTab = { direction -> switchTabBySwipe(direction) }
         binding.browserToolbar.onMenuClicked = { showOverflowMenu() }
         binding.browserToolbar.onSecurityClicked = {
             activeSession?.let { session ->
@@ -2659,8 +2661,21 @@ class BrowserActivity :
         if (!hasIntentDynamicToolbarOverride) {
             dynamicToolbarController.isEnabled = prefs.hideToolbarOnScroll
         }
+        binding.browserToolbar.swipeToSwitchTabsEnabled = prefs.urlBarSwipeToSwitchTabs
         pullToRefreshPrefEnabled = prefs.pullToRefreshEnabled
         updateSwipeRefreshEnabled()
+    }
+
+    private fun switchTabBySwipe(direction: Int): Boolean {
+        if (!::tabManager.isInitialized) return false
+        val snapshot = tabManager.tabStore.snapshot()
+        val targetId = BrowserToolbarView.resolveAdjacentTabId(
+            tabs = snapshot.tabs,
+            activeTabId = snapshot.activeTabId,
+            direction = direction,
+        ) ?: return false
+        tabManager.selectTab(targetId)
+        return true
     }
 
     private fun applyToolbarPositionFromIntent(intent: Intent?) {

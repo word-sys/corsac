@@ -319,6 +319,8 @@
     <string name="pref_toolbar_position_title">Toolbar position</string>
     <string name="pref_hide_toolbar_title">Hide toolbar on scroll</string>
     <string name="pref_hide_toolbar_summary">Automatically hide the address bar while scrolling webpages</string>
+    <string name="pref_url_bar_swipe_tabs_title">Swipe address bar to switch tabs</string>
+    <string name="pref_url_bar_swipe_tabs_summary">Swipe left or right on the address bar to move between open tabs</string>
     <string name="pref_app_theme_title">App theme</string>
     <string name="theme_preset_light">Ultra-Sharp Light</string>
     <string name="theme_preset_dark">Ultra-Sharp Dark</string>

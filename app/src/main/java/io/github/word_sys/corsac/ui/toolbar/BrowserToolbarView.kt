@@ -4,6 +4,7 @@ package io.github.word_sys.corsac.ui.toolbar
 import android.animation.Animator
 import android.animation.AnimatorListenerAdapter
 import android.animation.ObjectAnimator
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
@@ -17,7 +18,9 @@ import android.text.style.StyleSpan
 import android.util.AttributeSet
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -29,6 +32,7 @@ import io.github.word_sys.corsac.databinding.ViewBrowserToolbarBinding
 import io.github.word_sys.corsac.databinding.ViewToolbarProgressBinding
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.tabs.TabContainer
+import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
@@ -40,6 +44,7 @@ import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.settings.UiShapeStyle
 import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class BrowserToolbarView @JvmOverloads constructor(
@@ -56,6 +61,8 @@ class BrowserToolbarView @JvmOverloads constructor(
 
     var onUrlClicked: (() -> Unit)? = null
     var onUrlLongClicked: (() -> Unit)? = null
+    var onSwipeTab: ((direction: Int) -> Boolean)? = null
+    var swipeToSwitchTabsEnabled: Boolean = true
     var onSecurityClicked: (() -> Unit)? = null
     var onReaderClicked: (() -> Unit)? = null
     var onReaderLongClicked: (() -> Unit)? = null
@@ -112,6 +119,7 @@ class BrowserToolbarView @JvmOverloads constructor(
             handler()
             true
         }
+        installUrlBarSwipeHandler()
         binding.btnSecurity.setOnClickListener { onSecurityClicked?.invoke() }
         binding.btnReader.setOnClickListener { onReaderClicked?.invoke() }
         binding.btnReader.setOnLongClickListener {
@@ -332,7 +340,89 @@ class BrowserToolbarView @JvmOverloads constructor(
         CorsacMotion.cancelAndReset(binding.btnReader)
         CorsacMotion.cancelAndReset(binding.btnReloadStop)
         CorsacMotion.cancelAndReset(binding.tabCounterText)
+        CorsacMotion.cancelAndReset(binding.urlDisplay)
         super.onDetachedFromWindow()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun installUrlBarSwipeHandler() {
+        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+        val density = resources.displayMetrics.density
+        val swipeThresholdPx = maxOf(SWIPE_THRESHOLD_DP * density, touchSlop * 2f)
+        val maxDragPx = SWIPE_MAX_DRAG_DP * density
+        var downRawX = 0f
+        var downRawY = 0f
+        var isSwiping = false
+
+        binding.urlDisplay.setOnTouchListener { v, event ->
+            if (!swipeToSwitchTabsEnabled || onSwipeTab == null) {
+                return@setOnTouchListener false
+            }
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    isSwiping = false
+                    false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!isSwiping && abs(dx) > touchSlop && abs(dx) > abs(dy) * SWIPE_HORIZONTAL_BIAS) {
+                        isSwiping = true
+                        v.parent?.requestDisallowInterceptTouchEvent(true)
+                        v.cancelLongPress()
+                        v.isPressed = false
+                    }
+                    if (isSwiping) {
+                        binding.urlDisplay.translationX =
+                            (dx * SWIPE_DRAG_DAMPING).coerceIn(-maxDragPx, maxDragPx)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!isSwiping) return@setOnTouchListener false
+                    isSwiping = false
+                    v.parent?.requestDisallowInterceptTouchEvent(false)
+                    val dx = event.rawX - downRawX
+                    if (abs(dx) >= swipeThresholdPx) {
+                        val direction = if (dx < 0f) 1 else -1
+                        val switched = onSwipeTab?.invoke(direction) == true
+                        if (switched) {
+                            CorsacMotion.nudgeHorizontal(
+                                binding.urlDisplay,
+                                travelDp = if (direction > 0) 12f else -12f,
+                                durationMs = CorsacMotion.FAST_MS,
+                            )
+                        } else {
+                            snapUrlDisplayBack()
+                        }
+                    } else {
+                        snapUrlDisplayBack()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> {
+                    if (isSwiping) {
+                        isSwiping = false
+                        v.parent?.requestDisallowInterceptTouchEvent(false)
+                        CorsacMotion.cancelAndReset(binding.urlDisplay)
+                    }
+                    false
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun snapUrlDisplayBack() {
+        binding.urlDisplay.animate()
+            .translationX(0f)
+            .setDuration(CorsacMotion.FAST_MS)
+            .setInterpolator(CorsacMotion.ENTER_INTERPOLATOR)
+            .start()
     }
 
     fun setTabCount(count: Int) {
@@ -622,5 +712,29 @@ class BrowserToolbarView @JvmOverloads constructor(
         private const val PROGRESS_ANIM_DURATION_MS = 140L
         private const val PROGRESS_FINISH_DURATION_MS = 100L
         private const val PROGRESS_FADE_DURATION_MS = 200L
+        private const val SWIPE_THRESHOLD_DP = 48f
+        private const val SWIPE_MAX_DRAG_DP = 18f
+        private const val SWIPE_DRAG_DAMPING = 0.25f
+        private const val SWIPE_HORIZONTAL_BIAS = 1.25f
+
+        fun resolveAdjacentTabId(
+            tabs: List<TabModel>,
+            activeTabId: String?,
+            direction: Int,
+            wrap: Boolean = false,
+        ): String? {
+            if (direction == 0) return null
+            val active = tabs.firstOrNull { it.id == activeTabId } ?: return null
+            val sameModeTabs = tabs.filter { it.isPrivate == active.isPrivate }
+            if (sameModeTabs.size <= 1) return null
+            val currentIndex = sameModeTabs.indexOfFirst { it.id == active.id }
+            if (currentIndex < 0) return null
+            val nextIndex = currentIndex + if (direction > 0) 1 else -1
+            return when {
+                nextIndex in sameModeTabs.indices -> sameModeTabs[nextIndex].id
+                wrap -> sameModeTabs[(nextIndex + sameModeTabs.size) % sameModeTabs.size].id
+                else -> null
+            }
+        }
     }
 }

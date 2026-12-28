@@ -214,6 +214,27 @@ object CorsacMotion {
             .start()
     }
 
+    fun nudgeHorizontal(view: View, travelDp: Float = 12f, durationMs: Long = FAST_MS) {
+        view.animate().cancel()
+        view.animate().setListener(null)
+        val travelPx = travelDp * view.resources.displayMetrics.density
+        view.alpha = 0.55f
+        view.translationX = travelPx
+        view.animate()
+            .alpha(1f)
+            .translationX(0f)
+            .setDuration(clampedDuration(durationMs))
+            .setInterpolator(ENTER_INTERPOLATOR)
+            .setListener(
+                object : AnimatorListenerAdapter() {
+                    override fun onAnimationEnd(animation: Animator) {
+                        view.animate().setListener(null)
+                    }
+                },
+            )
+            .start()
+    }
+
     fun pulseIcon(view: View, durationMs: Long = FAST_MS) {
         view.animate().cancel()
         view.animate().setListener(null)
