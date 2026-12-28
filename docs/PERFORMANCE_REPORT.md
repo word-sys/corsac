@@ -630,3 +630,29 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   9. `nsTArray_Impl` — `72,962,416`
   10. `skia::convolve_horizontally_neon` — `67,448,226`
 - **Cleanup:** `org.mozilla.geckoview_example` uninstalled from `SM-N910C` and `upstream/obj-corsac-armv7-pgo-gen` deleted (`20G` free disk).
+
+## v0.4.0 — Native `armeabi-v7a` Cross-LTO + Cross-PGO Rebuild & Dual-ABI Audits
+
+- **Date (UTC):** `2026-12-28`
+- **Build Duration:** `41m44s` (clean rebuild using `upstream/pgo-profiles/armv7/`)
+- **Active Engine Flags (`config.status`):** `MOZ_LTO=1`, `MOZ_LTO_CFLAGS=['-flto=thin']`, **`MOZ_LTO_RUST_CROSS=thin`**, `MOZ_PGO=1`, **`MOZ_PGO_RUST=1`**, `MOZ_PROFILE_USE=1`, `MOZ_OPTIMIZE_FLAGS=['-O3']`, `RUSTC_OPT_LEVEL=3`, `HAVE_ARM_NEON=1`, `BUILD_ARM_NEON=1`, `PGO_PROFILE_PATH=upstream/pgo-profiles/armv7/merged.profdata`, `PGO_JARLOG_PATH=upstream/pgo-profiles/armv7/en-US.log`
+- **Toolchain Match:** Mozilla Clang `21.1.8` + Rust `1.94.1` (exact **LLVM `21.1.8`** bitcode match)
+- **PGO Profile Hash-Mismatch Warnings (`[-Wbackend-plugin]`):** **`93`** (consistent with `arm64-v8a`'s `94`, down from `20,221` during the earlier cross-ABI build)
+- **Pinned Engine Release Tag:** `engine-esr153-ddb95fa1bb32-v0.4.0`
+
+### `armeabi-v7a` Engine AAR Size Progression
+
+| Artifact / Entry | `v0.3.0` (ThinLTO `-O3`) | `v0.3.1` (C++ PGO + ThinLTO) | `v0.4.0` (Native Cross-PGO + Cross-LTO) | Delta vs `v0.3.1` |
+| :--- | ---: | ---: | ---: | ---: |
+| `geckoview-corsac-armv7.aar` | `78,872,442 B` (`75.22 MiB`) | `79,921,961 B` (`76.22 MiB`) | **`79,671,110 B` (`75.98 MiB`)** | **`-245 KiB` (`-0.3%`)** |
+| `libxul.so` (uncompressed) | `120,428,468 B` (`114.85 MiB`) | `119,936,724 B` (`114.38 MiB`) | **`118,183,060 B` (`112.71 MiB`)** | **`-1.67 MiB` (`-1.5%`)** |
+| `libxul.so` (compressed) | `61,182,998 B` | `62,712,278 B` | **`62,462,785 B`** | **`-244 KiB` (`-0.4%`)** |
+| `assets/omni.ja` (uncompressed) | `9,181,687 B` | `9,181,839 B` | `9,181,845 B` *(jarlog)* | `+6 B` |
+| AAR SHA-256 | `a9a82ae3…a2bd7` | `6975b55a…2f56` | `09966866e24683e00f16d79ec890ea4222d998d3f38ea8ffe7ee4e9e61aa4577` | — |
+
+### Dual-ABI Mandatory Audit Verdicts
+
+| ABI | `audit-aar.sh` | `audit-symbols.sh` | `audit-dex-api23.sh` | Pinned SHA-256 (`upstream.env`) |
+| :--- | :--- | :--- | :--- | :--- |
+| `armeabi-v7a` | **`PASS`** (`minSdk=23`, `11 ELF32 ARM libs`, `res=clean`) | **`PASS`** (`11` libs) | **`PASS`** (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded) | `09966866e24683e00f16d79ec890ea4222d998d3f38ea8ffe7ee4e9e61aa4577` |
+| `arm64-v8a` | **`PASS`** (`minSdk=23`, `11 ELF64 AArch64 (16 KB) libs`, `res=clean`) | **`PASS`** (`11` libs) | **`PASS`** (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded) | `bba1981ab881263fd62245ff814ef45ee65517bd90e5abf611c6d1b2699fb8a4` |
