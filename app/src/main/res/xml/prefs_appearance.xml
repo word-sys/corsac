@@ -64,8 +64,13 @@
             app:entryValues="@array/pref_app_theme_values"
             app:iconSpaceReserved="false"
             app:key="pref_app_theme"
-            app:title="@string/pref_app_theme_title"
-            app:useSimpleSummaryProvider="true" />
+            app:title="@string/pref_app_theme_title" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_open_theme_studio"
+            app:summary="@string/pref_theme_studio_summary"
+            app:title="@string/pref_theme_studio_title" />
 
         <ListPreference
             app:entries="@array/pref_color_scheme_entries"
