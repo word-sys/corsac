@@ -34,6 +34,10 @@ class GeckoRuntimeManagerTest {
         )
         assertTrue(yaml.contains("layout.css.backdrop-filter.enabled: false"))
         assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
+        assertTrue(yaml.contains("fission.webContentIsolationStrategy: 2"))
+        assertTrue(yaml.contains("dom.ipc.processPrelaunch.enabled: false"))
+        assertTrue(yaml.contains("gfx.webrender.allow-partial-present-buffer-age: false"))
+        assertTrue(yaml.contains("javascript.options.spectre.disable_for_isolated_content: true"))
         assertTrue(yaml.contains("browser.cache.disk.smart_size.enabled: false"))
         assertTrue(yaml.contains("browser.cache.disk.capacity: 51200"))
         assertTrue(yaml.contains("browser.cache.memory.max_entry_size: 2048"))
@@ -55,13 +59,17 @@ class GeckoRuntimeManagerTest {
             reduceVisualEffects = false,
         )
         assertTrue(yaml.contains("dom.ipc.processCount: 2"))
+        assertTrue(yaml.contains("dom.ipc.processPrelaunch.enabled: true"))
+        assertTrue(yaml.contains("fission.webContentIsolationStrategy: 1"))
         assertTrue(yaml.contains("layout.css.backdrop-filter.enabled: true"))
-        assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
+        assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: true"))
+        assertTrue(yaml.contains("gfx.webrender.allow-partial-present-buffer-age: true"))
+        assertTrue(yaml.contains("javascript.options.spectre.disable_for_isolated_content: true"))
         assertTrue(yaml.contains("browser.cache.disk.smart_size.enabled: true"))
         assertTrue(yaml.contains("browser.cache.memory.max_entry_size: 5120"))
         assertTrue(yaml.contains("image.mem.decode_bytes_at_a_time: 65536"))
         assertTrue(yaml.contains("dom.script_loader.bytecode_cache.enabled: true"))
-        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.strategy: -1"))
+        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.strategy: 1"))
         assertTrue(yaml.contains("network.dnsCacheEntries: 2000"))
         assertTrue(yaml.contains("network.dnsCacheExpiration: 300"))
         assertTrue(yaml.contains("gfx.webrender.precache-shaders: true"))
@@ -77,17 +85,35 @@ class GeckoRuntimeManagerTest {
             reduceVisualEffects = true,
         )
         assertTrue(yaml.contains("dom.ipc.processCount: 2"))
+        assertTrue(yaml.contains("dom.ipc.processPrelaunch.enabled: true"))
+        assertTrue(yaml.contains("fission.webContentIsolationStrategy: 1"))
         assertTrue(yaml.contains("layout.css.backdrop-filter.enabled: false"))
         assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
+        assertTrue(yaml.contains("gfx.webrender.allow-partial-present-buffer-age: true"))
+        assertTrue(yaml.contains("javascript.options.spectre.disable_for_isolated_content: true"))
         assertTrue(yaml.contains("browser.cache.disk.smart_size.enabled: true"))
         assertTrue(yaml.contains("browser.cache.memory.max_entry_size: 5120"))
         assertTrue(yaml.contains("image.mem.decode_bytes_at_a_time: 65536"))
         assertTrue(yaml.contains("dom.script_loader.bytecode_cache.enabled: true"))
-        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.strategy: -1"))
+        assertTrue(yaml.contains("dom.script_loader.bytecode_cache.strategy: 1"))
         assertTrue(yaml.contains("network.dnsCacheEntries: 2000"))
         assertTrue(yaml.contains("network.dnsCacheExpiration: 300"))
         assertTrue(yaml.contains("gfx.webrender.precache-shaders: true"))
         assertTrue(yaml.contains("nglayout.initialpaint.delay: 5"))
         assertTrue(yaml.contains("network.http.http3.enable: true"))
+    }
+
+    @Test
+    fun hardenedJsNoJitKeepsSpectreMitigationsEnabled() {
+        val yaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            hardenedJsNoJit = true,
+        )
+        assertTrue(yaml.contains("javascript.options.ion: false"))
+        assertTrue(yaml.contains("javascript.options.baselinejit: false"))
+        assertTrue(yaml.contains("javascript.options.blinterp: false"))
+        assertTrue(yaml.contains("javascript.options.wasm: false"))
+        assertTrue(yaml.contains("javascript.options.spectre.disable_for_isolated_content: false"))
     }
 }

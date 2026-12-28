@@ -50,6 +50,8 @@ class GeckoRuntimeManager(context: Context) {
         val dnsCacheExpirationSeconds: Int = 300,
         val webRenderPrecacheShaders: Boolean = false,
         val initialPaintDelayMs: Int = 5,
+        val webContentIsolationStrategy: Int = PREF_WEB_CONTENT_ISOLATION_STRATEGY,
+        val processPrelaunchEnabled: Boolean = false,
     )
 
     data class TrackingProtectionConfig(
@@ -521,6 +523,8 @@ class GeckoRuntimeManager(context: Context) {
             dnsCacheExpirationSeconds = 300,
             webRenderPrecacheShaders = false,
             initialPaintDelayMs = 5,
+            webContentIsolationStrategy = GeckoRuntimeSettings.STRATEGY_ISOLATE_HIGH_VALUE,
+            processPrelaunchEnabled = false,
         )
 
         internal val MODERN_HIGH_RAM_TUNING = EngineTuningProfile(
@@ -530,18 +534,20 @@ class GeckoRuntimeManager(context: Context) {
             mediaMemoryCacheMaxKb = 16384,
             webRenderOptimizedShaders = true,
             webRenderMaxPartialPresentRects = 1,
-            webRenderAllowPartialPresentBufferAge = false,
+            webRenderAllowPartialPresentBufferAge = true,
             backdropFilterEnabled = true,
-            scrollDrivenAnimationsEnabled = false,
+            scrollDrivenAnimationsEnabled = true,
             diskCacheSmartSizeEnabled = true,
             diskCacheCapacityKb = 256000,
             memoryCacheMaxEntrySizeKb = 5120,
             imageDecodeBytesAtATime = 65536,
-            jsBytecodeCacheStrategy = -1,
+            jsBytecodeCacheStrategy = 1,
             dnsCacheEntries = 2000,
             dnsCacheExpirationSeconds = 300,
             webRenderPrecacheShaders = true,
             initialPaintDelayMs = 5,
+            webContentIsolationStrategy = GeckoRuntimeSettings.STRATEGY_ISOLATE_EVERYTHING,
+            processPrelaunchEnabled = true,
         )
 
         internal fun computeEngineTuningProfile(
@@ -640,7 +646,8 @@ class GeckoRuntimeManager(context: Context) {
                 "  security.chrome_baseline_csp.enabled: false\n" +
                 "  pdfjs.disabled: false\n" +
                 "  dom.ipc.processCount: ${tuning.domIpcProcessCount}\n" +
-                "  fission.webContentIsolationStrategy: $PREF_WEB_CONTENT_ISOLATION_STRATEGY\n" +
+                "  dom.ipc.processPrelaunch.enabled: ${tuning.processPrelaunchEnabled}\n" +
+                "  fission.webContentIsolationStrategy: ${tuning.webContentIsolationStrategy}\n" +
                 "  browser.cache.disk.smart_size.enabled: ${tuning.diskCacheSmartSizeEnabled}\n" +
                 "  browser.cache.disk.capacity: ${tuning.diskCacheCapacityKb}\n" +
                 "  browser.cache.memory.capacity: ${tuning.memoryCacheCapacityKb}\n" +
@@ -666,6 +673,7 @@ class GeckoRuntimeManager(context: Context) {
                 "  javascript.options.baselinejit: $enableJit\n" +
                 "  javascript.options.blinterp: $enableJit\n" +
                 "  javascript.options.wasm: $enableJit\n" +
+                "  javascript.options.spectre.disable_for_isolated_content: $enableJit\n" +
                 proxyBlock +
                 "  security.webauth.webauthn: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +
