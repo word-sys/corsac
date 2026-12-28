@@ -29,6 +29,8 @@
     <string name="share_chooser_title">Share link</string>
     <string name="share_internal_url_blocked">This page cannot be shared</string>
     <string name="menu_settings">Settings</string>
+    <string name="tab_history_back_title">Back history</string>
+    <string name="tab_history_forward_title">Forward history</string>
     <string name="error_load_title">Unable to load page</string>
     <string name="error_retry">Retry</string>
     <string name="crash_banner_crashed">Tab crashed</string>

@@ -21,6 +21,7 @@ import io.github.word_sys.corsac.ui.settings.ThemeController
 class BrowserOverflowMenu(private val context: Context) {
 
     data class State(
+        val canGoBack: Boolean = false,
         val canGoForward: Boolean,
         val isLoading: Boolean,
         val isBookmarked: Boolean,
@@ -33,7 +34,10 @@ class BrowserOverflowMenu(private val context: Context) {
     )
 
     interface Callbacks {
+        fun onBack() {}
+        fun onBackLongClick() {}
         fun onForward() {}
+        fun onForwardLongClick() {}
         fun onReloadOrStop() {}
         fun onToggleBookmark() {}
         fun onShare() {}
@@ -100,6 +104,13 @@ class BrowserOverflowMenu(private val context: Context) {
             binding.menuSettings,
             binding.menuQuit,
         ).forEach { it.setTextColor(tokens.textPrimary) }
+
+        binding.menuBtnBack.isEnabled = state.canGoBack
+        binding.menuBtnBack.alpha = if (state.canGoBack) 1f else 0.4f
+        ImageViewCompat.setImageTintList(
+            binding.menuBtnBack,
+            if (state.canGoBack) primaryTint else disabledTint,
+        )
 
         binding.menuBtnForward.isEnabled = state.canGoForward
         binding.menuBtnForward.alpha = if (state.canGoForward) 1f else 0.4f
@@ -173,7 +184,20 @@ class BrowserOverflowMenu(private val context: Context) {
             }
         }
 
+        bindAction(binding.menuBtnBack, callbacks::onBack)
+        binding.menuBtnBack.setOnLongClickListener {
+            if (!state.canGoBack) return@setOnLongClickListener false
+            dismiss()
+            callbacks.onBackLongClick()
+            true
+        }
         bindAction(binding.menuBtnForward, callbacks::onForward)
+        binding.menuBtnForward.setOnLongClickListener {
+            if (!state.canGoForward) return@setOnLongClickListener false
+            dismiss()
+            callbacks.onForwardLongClick()
+            true
+        }
         bindAction(binding.menuBtnReloadStop, callbacks::onReloadOrStop)
         bindAction(binding.menuBtnBookmark, callbacks::onToggleBookmark)
         bindAction(binding.menuBtnShare, callbacks::onShare)
@@ -195,7 +219,7 @@ class BrowserOverflowMenu(private val context: Context) {
         bindAction(binding.menuSettings, callbacks::onSettings)
         bindAction(binding.menuQuit, callbacks::onQuit)
 
-        val widthPx = (256 * density).toInt()
+        val widthPx = (268 * density).toInt()
         val displayMetrics = context.resources.displayMetrics
         val maxHeightPx = (displayMetrics.heightPixels * 0.78f).toInt()
 

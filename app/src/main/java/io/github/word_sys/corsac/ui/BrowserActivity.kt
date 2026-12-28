@@ -73,6 +73,7 @@ import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
+import io.github.word_sys.corsac.ui.menu.TabHistoryPopup
 import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.ThemeApplier
@@ -146,6 +147,11 @@ class BrowserActivity :
     private val overflowMenu: BrowserOverflowMenu by lazy {
         overflowMenuInitialized = true
         BrowserOverflowMenu(this)
+    }
+    private var tabHistoryPopupInitialized = false
+    private val tabHistoryPopup: TabHistoryPopup by lazy {
+        tabHistoryPopupInitialized = true
+        TabHistoryPopup(this)
     }
     private var overflowMenuJob: Job? = null
     private var pinnedExtensionAction: ExtensionActionState? = null
@@ -791,6 +797,9 @@ class BrowserActivity :
         if (overflowMenuInitialized && overflowMenu.isShowing) {
             overflowMenu.dismiss()
         }
+        if (tabHistoryPopupInitialized && tabHistoryPopup.isShowing) {
+            tabHistoryPopup.dismiss()
+        }
         if (awesomeScreenController?.isShowing == true) {
             awesomeScreenController?.dismiss(animate = false)
         }
@@ -913,6 +922,10 @@ class BrowserActivity :
             overflowMenu.dismiss()
             return
         }
+        if (tabHistoryPopupInitialized && tabHistoryPopup.isShowing) {
+            tabHistoryPopup.dismiss()
+            return
+        }
         if (supportFragmentManager.backStackEntryCount > 0) {
             supportFragmentManager.popBackStack()
             return
@@ -956,6 +969,9 @@ class BrowserActivity :
         crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         if (overflowMenuInitialized) {
             overflowMenu.dismiss()
+        }
+        if (tabHistoryPopupInitialized) {
+            tabHistoryPopup.dismiss()
         }
         pendingDownloadCancel?.invoke()
         pendingDownloadCancel = null
@@ -1313,6 +1329,9 @@ class BrowserActivity :
             session.session.historyDelegate = SessionHistoryDelegate(
                 isPrivate = skipHistory,
                 historyRepository = app.historyRepository,
+                onHistorySnapshotChanged = { snapshot ->
+                    session.updateHistorySnapshot(snapshot)
+                },
             )
         }
         val current = binding.geckoView.session
@@ -2148,6 +2167,7 @@ class BrowserActivity :
                 anchor = binding.browserToolbar.binding.btnMenu,
                 toolbarPosition = toolbarPositionController.position,
                 state = BrowserOverflowMenu.State(
+                    canGoBack = state.canGoBack,
                     canGoForward = state.canGoForward,
                     isLoading = state.isLoading,
                     isBookmarked = isBookmarked,
@@ -2159,8 +2179,17 @@ class BrowserActivity :
                     showQuit = app.preferences.clearDataOnQuitEnabled,
                 ),
                 callbacks = object : BrowserOverflowMenu.Callbacks {
+                    override fun onBack() {
+                        activeSession?.goBack()
+                    }
+                    override fun onBackLongClick() {
+                        showTabHistoryPopup(forward = false)
+                    }
                     override fun onForward() {
                         activeSession?.goForward()
+                    }
+                    override fun onForwardLongClick() {
+                        showTabHistoryPopup(forward = true)
                     }
                     override fun onReloadOrStop() {
                         val session = activeSession ?: return
@@ -2206,6 +2235,23 @@ class BrowserActivity :
                 },
             )
         }
+    }
+
+    private fun showTabHistoryPopup(forward: Boolean) {
+        val session = activeSession ?: return
+        val snapshot = session.historySnapshot
+        val entries = if (forward) snapshot.forwardEntries() else snapshot.backEntries()
+        if (entries.isEmpty()) return
+        val titleRes = if (forward) R.string.tab_history_forward_title else R.string.tab_history_back_title
+        tabHistoryPopup.show(
+            anchor = binding.browserToolbar.binding.btnMenu,
+            toolbarPosition = toolbarPositionController.position,
+            title = getString(titleRes),
+            entries = entries,
+            onEntrySelected = { entry ->
+                activeSession?.takeIf { it.tabId == session.tabId }?.gotoHistoryIndex(entry.index)
+            },
+        )
     }
 
     private fun openSettings() {

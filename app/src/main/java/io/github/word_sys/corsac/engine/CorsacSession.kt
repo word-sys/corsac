@@ -45,6 +45,9 @@ open class CorsacSession(
     )
         private set
 
+    var historySnapshot: SessionHistorySnapshot = SessionHistorySnapshot()
+        private set
+
     var onStateChanged: ((TabState) -> Unit)? = null
 
     var navigationListener: SessionNavigationDelegate.Listener? = null
@@ -88,6 +91,10 @@ open class CorsacSession(
         onStateChanged?.invoke(next)
     }
 
+    fun updateHistorySnapshot(snapshot: SessionHistorySnapshot) {
+        historySnapshot = snapshot
+    }
+
     open fun open(runtime: GeckoRuntime) {
         attachSessionDelegates()
         if (!session.isOpen) {
@@ -97,6 +104,7 @@ open class CorsacSession(
 
     open fun close() {
         detachActivityDelegates()
+        historySnapshot = SessionHistorySnapshot()
         session.progressDelegate = null
         session.navigationDelegate = null
         session.contentDelegate = null
@@ -184,6 +192,14 @@ open class CorsacSession(
         session.goForward()
     }
 
+    open fun gotoHistoryIndex(index: Int): Boolean {
+        if (!historySnapshot.isValidTargetIndex(index) || !isOpen) {
+            return false
+        }
+        session.gotoHistoryIndex(index)
+        return true
+    }
+
     open fun setDesktopMode(enabled: Boolean) {
         val targetUa = if (enabled) {
             GeckoSessionSettings.USER_AGENT_MODE_DESKTOP
@@ -233,4 +249,36 @@ open class CorsacSession(
     companion object {
         const val PRIVATE_CONTEXT_ID = "corsac-private"
     }
+}
+
+data class SessionHistoryEntry(
+    val index: Int,
+    val url: String,
+    val title: String,
+)
+
+data class SessionHistorySnapshot(
+    val entries: List<SessionHistoryEntry> = emptyList(),
+    val currentIndex: Int = -1,
+) {
+    fun backEntries(): List<SessionHistoryEntry> =
+        if (currentIndex <= 0) {
+            emptyList()
+        } else {
+            entries.filter { it.index in 0 until currentIndex }
+                .sortedByDescending { it.index }
+        }
+
+    fun forwardEntries(): List<SessionHistoryEntry> =
+        if (currentIndex < 0) {
+            emptyList()
+        } else {
+            entries.filter { it.index > currentIndex }
+                .sortedBy { it.index }
+        }
+
+    fun isValidTargetIndex(index: Int): Boolean =
+        index != currentIndex &&
+            index in entries.indices &&
+            entries.any { it.index == index }
 }

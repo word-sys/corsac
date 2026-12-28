@@ -13,6 +13,7 @@ class SessionHistoryDelegate(
     private val isPrivate: Boolean,
     private val historyRepository: HistoryRepository,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+    private val onHistorySnapshotChanged: ((SessionHistorySnapshot) -> Unit)? = null,
 ) : GeckoSession.HistoryDelegate {
 
     override fun onVisited(
@@ -63,6 +64,25 @@ class SessionHistoryDelegate(
         session: GeckoSession,
         historyList: GeckoSession.HistoryDelegate.HistoryList,
     ) {
+        if (onHistorySnapshotChanged != null) {
+            val entries = ArrayList<SessionHistoryEntry>(historyList.size)
+            for (i in 0 until historyList.size) {
+                val item = runCatching { historyList[i] }.getOrNull() ?: continue
+                val uri = runCatching { item.uri }.getOrNull().orEmpty()
+                if (uri.isBlank()) continue
+                val title = runCatching { item.title }.getOrNull().orEmpty().ifBlank { uri }
+                entries.add(SessionHistoryEntry(index = i, url = uri, title = title))
+            }
+            val rawCurrent = runCatching { historyList.currentIndex }.getOrDefault(-1)
+            val validCurrent = if (rawCurrent in 0 until historyList.size && entries.any { it.index == rawCurrent }) {
+                rawCurrent
+            } else {
+                -1
+            }
+            onHistorySnapshotChanged.invoke(
+                SessionHistorySnapshot(entries = entries, currentIndex = validCurrent),
+            )
+        }
         if (isPrivate || historyList.isEmpty()) return
         val index = historyList.currentIndex
         if (index !in historyList.indices) return
