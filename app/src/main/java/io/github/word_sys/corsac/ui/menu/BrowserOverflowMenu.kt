@@ -15,6 +15,7 @@ import io.github.word_sys.corsac.databinding.PopupBrowserMenuBinding
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.extensions.ExtensionActionsAdapter
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
 import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
@@ -86,7 +87,13 @@ class BrowserOverflowMenu(private val context: Context) {
         val primaryTint = ColorStateList.valueOf(tokens.textPrimary)
         val disabledTint = ColorStateList.valueOf(tokens.textSecondary)
         val accentTint = ColorStateList.valueOf(tokens.accent)
-        (binding.menuBtnForward.parent as? View)?.setBackgroundColor(tokens.bg)
+        binding.menuQuickActionsRow.setBackgroundColor(tokens.bg)
+        listOf(
+            binding.menuDividerTop,
+            binding.menuDividerTabs,
+            binding.menuDividerTools,
+            binding.menuDividerSettings,
+        ).forEach { it.setBackgroundColor(tokens.divider) }
         listOf(
             binding.menuNewTab,
             binding.menuNewPrivateTab,
@@ -96,6 +103,7 @@ class BrowserOverflowMenu(private val context: Context) {
             binding.menuDownloads,
             binding.menuExtensions,
             binding.menuFindInPage,
+            binding.menuDesktopSiteLabel,
             binding.menuReaderMode,
             binding.menuReaderAppearance,
             binding.menuAddToHome,
@@ -147,6 +155,13 @@ class BrowserOverflowMenu(private val context: Context) {
         ImageViewCompat.setImageTintList(binding.menuBtnShare, primaryTint)
         ImageViewCompat.setImageTintList(binding.menuBtnSiteInfo, primaryTint)
 
+        binding.menuDesktopSiteCheckbox.buttonDrawable = CorsacDrawableFactory.checkboxDrawable(
+            context = context,
+            uncheckedBorderColor = tokens.textSecondary,
+            checkedFillColor = tokens.accent,
+            checkedInnerColor = tokens.onAccent,
+            shapeStyle = tokens.shapeStyle,
+        )
         binding.menuDesktopSiteCheckbox.isChecked = state.isDesktopMode
         binding.menuDesktopSiteRow.isSelected = state.isDesktopMode
         val readerEnabled = state.isReaderable || state.isReaderActive
@@ -170,6 +185,7 @@ class BrowserOverflowMenu(private val context: Context) {
                         longClick(action)
                     }
                 },
+                tokens = tokens,
             )
         } else if (onPopulateExtensions != null) {
             onPopulateExtensions(binding.menuExtensionsSlot)

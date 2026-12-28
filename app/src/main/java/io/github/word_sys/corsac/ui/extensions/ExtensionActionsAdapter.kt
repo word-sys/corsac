@@ -3,11 +3,11 @@ package io.github.word_sys.corsac.ui.extensions
 
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
-import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -15,6 +15,10 @@ import androidx.recyclerview.widget.RecyclerView
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ItemExtensionActionBinding
 import io.github.word_sys.corsac.extensions.ExtensionActionState
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
+import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class ExtensionActionsAdapter(
@@ -80,9 +84,14 @@ class ExtensionActionsAdapter(
     }
 
     companion object {
-        fun bindItem(binding: ItemExtensionActionBinding, state: ExtensionActionState) {
+        fun bindItem(
+            binding: ItemExtensionActionBinding,
+            state: ExtensionActionState,
+            tokens: ResolvedThemeTokens = ThemeController.activeTokens(binding.root.context),
+        ) {
             val ctx = binding.root.context
             binding.extActionTitle.text = state.title.ifBlank { state.extensionName }
+            binding.extActionTitle.setTextColor(tokens.textPrimary)
             binding.root.isEnabled = state.enabled
             binding.root.alpha = if (state.enabled) 1f else 0.45f
 
@@ -91,10 +100,9 @@ class ExtensionActionsAdapter(
                 binding.extActionIcon.setImageBitmap(state.iconBitmap)
             } else {
                 binding.extActionIcon.setImageResource(R.drawable.ic_file_generic)
-                val primaryColor = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
                 ImageViewCompat.setImageTintList(
                     binding.extActionIcon,
-                    ColorStateList.valueOf(primaryColor),
+                    ColorStateList.valueOf(tokens.textPrimary),
                 )
             }
 
@@ -102,12 +110,23 @@ class ExtensionActionsAdapter(
             if (badge.isNotEmpty()) {
                 binding.extActionBadge.visibility = View.VISIBLE
                 binding.extActionBadge.text = badge.take(4)
-                binding.extActionBadge.setBackgroundColor(
-                    state.badgeBackgroundColor ?: ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent),
+                val badgeBg = state.badgeBackgroundColor ?: tokens.accent
+                val badgeTextColor = when {
+                    state.badgeTextColor != null &&
+                        CustomThemeSpec.contrastRatio(state.badgeTextColor, badgeBg) >=
+                        CustomThemeSpec.MIN_AA_CONTRAST -> state.badgeTextColor
+                    state.badgeBackgroundColor == null -> tokens.onAccent
+                    else -> CustomThemeSpec.bestOnColor(badgeBg)
+                }
+                binding.extActionBadge.background = CorsacDrawableFactory.surface(
+                    context = ctx,
+                    fillColor = badgeBg,
+                    strokeColor = Color.TRANSPARENT,
+                    shapeStyle = tokens.shapeStyle,
+                    slot = ShapeSlot.SMALL,
+                    strokeWidthPx = 0,
                 )
-                binding.extActionBadge.setTextColor(
-                    state.badgeTextColor ?: ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent),
-                )
+                binding.extActionBadge.setTextColor(badgeTextColor)
             } else {
                 binding.extActionBadge.visibility = View.GONE
             }
@@ -118,6 +137,7 @@ class ExtensionActionsAdapter(
             actions: List<ExtensionActionState>,
             onActionClick: (ExtensionActionState) -> Unit,
             onActionLongClick: ((ExtensionActionState) -> Unit)? = null,
+            tokens: ResolvedThemeTokens = ThemeController.activeTokens(container.context),
         ) {
             container.removeAllViews()
             if (actions.isEmpty()) {
@@ -128,7 +148,7 @@ class ExtensionActionsAdapter(
             val inflater = LayoutInflater.from(ctx)
             for (action in actions) {
                 val itemBinding = ItemExtensionActionBinding.inflate(inflater, container, false)
-                bindItem(itemBinding, action)
+                bindItem(itemBinding, action, tokens)
                 itemBinding.root.setOnClickListener {
                     if (action.enabled) {
                         onActionClick(action)
@@ -149,7 +169,7 @@ class ExtensionActionsAdapter(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ctx.resources.getDimensionPixelSize(R.dimen.chrome_hairline),
                 )
-                setBackgroundColor(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider))
+                setBackgroundColor(tokens.divider)
             }
             container.addView(divider)
             container.visibility = View.VISIBLE

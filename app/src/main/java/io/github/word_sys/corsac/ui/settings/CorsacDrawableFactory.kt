@@ -6,6 +6,7 @@ import android.content.res.ColorStateList
 import android.graphics.Color
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.util.LruCache
@@ -159,6 +160,33 @@ object CorsacDrawableFactory {
         }
         val unchecked = surface(context, uncheckedColor, borderColor, shapeStyle, ShapeSlot.PILL, hairline).apply {
             setSize(widthPx, heightPx)
+        }
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_checked), checked)
+            addState(intArrayOf(), unchecked)
+        }
+    }
+
+    fun checkboxDrawable(
+        context: Context,
+        uncheckedBorderColor: Int,
+        checkedFillColor: Int,
+        checkedInnerColor: Int,
+        shapeStyle: UiShapeStyle,
+    ): StateListDrawable {
+        val density = context.resources.displayMetrics.density
+        val sizePx = (18f * density).toInt().coerceAtLeast(12)
+        val strokePx = (2f * density).toInt().coerceAtLeast(1)
+        val insetPx = (4f * density).toInt().coerceAtLeast(2)
+        val outer = surface(context, checkedFillColor, checkedFillColor, shapeStyle, ShapeSlot.SMALL, 0).apply {
+            setSize(sizePx, sizePx)
+        }
+        val inner = surface(context, checkedInnerColor, Color.TRANSPARENT, shapeStyle, ShapeSlot.SMALL, 0)
+        val checked = LayerDrawable(arrayOf(outer, inner)).apply {
+            setLayerInset(1, insetPx, insetPx, insetPx, insetPx)
+        }
+        val unchecked = outlineStroke(context, uncheckedBorderColor, shapeStyle, ShapeSlot.SMALL, strokePx).apply {
+            setSize(sizePx, sizePx)
         }
         return StateListDrawable().apply {
             addState(intArrayOf(android.R.attr.state_checked), checked)

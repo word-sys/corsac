@@ -14,6 +14,7 @@ import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.widget.ImageViewCompat
 import com.google.android.material.button.MaterialButton
+import io.github.word_sys.corsac.R
 
 object ThemeApplier {
 
@@ -100,13 +101,14 @@ object ThemeApplier {
         tokens: ResolvedThemeTokens,
     ) {
         val density = context.resources.displayMetrics.density
+        val hairlinePx = context.resources.getDimensionPixelSize(R.dimen.chrome_hairline).coerceAtLeast(1)
         val bg = CorsacDrawableFactory.surface(
             context = context,
             fillColor = tokens.surfaceElevated,
             strokeColor = tokens.divider,
             shapeStyle = tokens.shapeStyle,
             slot = ShapeSlot.MEDIUM,
-            strokeWidthPx = tokens.strokeWidthPx(density),
+            strokeWidthPx = tokens.strokeWidthPx(density).coerceAtLeast(hairlinePx),
         )
         root.background = bg
         root.clipToOutline = tokens.shapeStyle != UiShapeStyle.SHARP
