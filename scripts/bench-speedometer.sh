@@ -16,6 +16,8 @@ COMPARE_LABEL=""
 BASELINE=""
 PORT=8000
 TIMEOUT_S=300
+COOLDOWN_S=20
+WARMUP_WAIT_S=5
 SERIAL=""
 JSON_OUT=""
 DRY_RUN=0
@@ -33,6 +35,8 @@ Options:
   --baseline <score>      Numeric baseline score (e.g. 8.19) to compare Corsac median against
   --port <port>           Local HTTP server port forwarded via adb reverse (default: 8000)
   --timeout <seconds>     Per-run timeout waiting for benchmark results (default: 300)
+  --cooldown <seconds>    Cooldown wait before Run 1 and between runs (default: 20)
+  --warmup-wait <seconds> Cold-start warmup wait per browser before cooldown (default: 5)
   -s, --serial <id>       ADB device serial (required if multiple devices are connected)
   --json-out <path>       Write structured JSON results to <path>
   --dry-run               Validate Speedometer 3.1 files and print config without ADB
@@ -89,6 +93,16 @@ while [[ "$#" -gt 0 ]]; do
       TIMEOUT_S="$2"
       shift 2
       ;;
+    --cooldown)
+      [[ "$#" -ge 2 ]] || usage
+      COOLDOWN_S="$2"
+      shift 2
+      ;;
+    --warmup-wait)
+      [[ "$#" -ge 2 ]] || usage
+      WARMUP_WAIT_S="$2"
+      shift 2
+      ;;
     -s|--serial)
       [[ "$#" -ge 2 ]] || usage
       SERIAL="$2"
@@ -128,6 +142,14 @@ if ! [[ "$TIMEOUT_S" =~ ^[1-9][0-9]*$ ]]; then
   echo "FAIL: --timeout must be a positive integer, got '$TIMEOUT_S'." >&2
   exit 2
 fi
+if ! [[ "$COOLDOWN_S" =~ ^[0-9]+$ ]]; then
+  echo "FAIL: --cooldown must be a non-negative integer, got '$COOLDOWN_S'." >&2
+  exit 2
+fi
+if ! [[ "$WARMUP_WAIT_S" =~ ^[0-9]+$ ]]; then
+  echo "FAIL: --warmup-wait must be a non-negative integer, got '$WARMUP_WAIT_S'." >&2
+  exit 2
+fi
 if [[ -n "$BASELINE" ]] && ! [[ "$BASELINE" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
   echo "FAIL: --baseline must be a positive number, got '$BASELINE'." >&2
   exit 2
@@ -156,6 +178,8 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   echo "COMPARE_PACKAGE=${COMPARE_PACKAGE:-none}"
   echo "BASELINE=${BASELINE:-none}"
   echo "TIMEOUT_S=$TIMEOUT_S"
+  echo "COOLDOWN_S=$COOLDOWN_S"
+  echo "WARMUP_WAIT_S=$WARMUP_WAIT_S"
   echo "ADB_SERIAL=${SERIAL:-auto}"
   echo "JSON_OUT=${JSON_OUT:-none}"
   echo "INJECTION_MARKER=$(grep -c '</body>' "$SP3_DIR/index.html" || true)"
@@ -188,6 +212,8 @@ python3 - \
   "$PORT" \
   "$RUNS" \
   "$TIMEOUT_S" \
+  "$COOLDOWN_S" \
+  "$WARMUP_WAIT_S" \
   "$ADB_BIN" \
   "$SERIAL" \
   "$PACKAGE" \
@@ -214,6 +240,8 @@ import time
     port_s,
     runs_s,
     timeout_s,
+    cooldown_s,
+    warmup_wait_s,
     adb_bin,
     serial,
     primary_pkg,
@@ -222,11 +250,13 @@ import time
     compare_label,
     baseline_s,
     json_out,
-) = sys.argv[1:14]
+) = sys.argv[1:16]
 
 port = int(port_s)
 runs = int(runs_s)
 timeout = int(timeout_s)
+cooldown = int(cooldown_s)
+warmup_wait = int(warmup_wait_s)
 baseline = float(baseline_s) if baseline_s else None
 
 adb_prefix = [adb_bin] + (["-s", serial] if serial else [])
@@ -374,6 +404,8 @@ try:
     print(f"DEVICE_ABI={device_abi}")
     print(f"SP3_URL={sp3_url}")
     print(f"RUNS={runs}")
+    print(f"WARMUP_WAIT_S={warmup_wait}")
+    print(f"COOLDOWN_S={cooldown}")
 
     adb("reverse", f"tcp:{port}", f"tcp:{port}")
     adb("shell", "svc", "power", "stayon", "usb", check=False)
@@ -391,24 +423,42 @@ try:
         "deviceAbi": device_abi,
         "url": sp3_url,
         "runsPerTarget": runs,
+        "warmupWaitSeconds": warmup_wait,
+        "cooldownSeconds": cooldown,
         "baseline": baseline,
         "targets": {},
     }
 
+    safe_sp3_url = "'" + sp3_url.replace("'", "'\\''") + "'"
     run_counter = 0
     for label, pkg, component in targets:
         print(f"\n=== Benchmarking {label} ({pkg}) ===")
+        if warmup_wait > 0:
+            adb("shell", "am", "force-stop", pkg, check=False)
+            adb("shell", "run-as", pkg, "rm", "-rf", "files/sessions", check=False)
+            print(f"[{label}] Cold-start warmup ({warmup_wait}s)...", flush=True)
+            if component:
+                adb("shell", "am", "start", "-n", component, check=False)
+            else:
+                adb("shell", "monkey", "-p", pkg, "-c", "android.intent.category.LAUNCHER", "1", check=False)
+            time.sleep(warmup_wait)
+            adb("shell", "am", "force-stop", pkg, check=False)
+        if cooldown > 0:
+            print(f"[{label}] Cooldown wait ({cooldown}s)...", flush=True)
+            time.sleep(cooldown)
+
         target_runs = []
         for idx in range(1, runs + 1):
             run_counter += 1
             adb("shell", "am", "force-stop", pkg, check=False)
-            time.sleep(2)
+            adb("shell", "run-as", pkg, "rm", "-rf", "files/sessions", check=False)
+            time.sleep(2 if idx == 1 else max(2, cooldown))
             with state_lock:
                 active_run_id = run_counter
                 latest_result = None
                 result_event.clear()
 
-            launch_cmd = ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", sp3_url]
+            launch_cmd = ["shell", "am", "start", "-a", "android.intent.action.VIEW", "-d", safe_sp3_url]
             if component:
                 launch_cmd.extend(["-n", component])
             else:

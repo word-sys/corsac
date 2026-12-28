@@ -38,6 +38,8 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("dom.ipc.processPrelaunch.enabled: false"))
         assertTrue(yaml.contains("gfx.webrender.allow-partial-present-buffer-age: false"))
         assertTrue(yaml.contains("javascript.options.spectre.disable_for_isolated_content: true"))
+        assertTrue(yaml.contains("javascript.options.experimental.self_hosted_cache: false"))
+        assertTrue(yaml.contains("javascript.options.baselinejit.offthread_compilation_strategy: 2"))
         assertTrue(yaml.contains("javascript.options.mem.gc_parallel_marking: false"))
         assertTrue(yaml.contains("javascript.options.mem.gc_parallel_marking_threshold_mb: 16"))
         assertTrue(yaml.contains("javascript.options.mem.gc_max_parallel_marking_threads: 2"))
@@ -75,6 +77,8 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: true"))
         assertTrue(yaml.contains("gfx.webrender.allow-partial-present-buffer-age: true"))
         assertTrue(yaml.contains("javascript.options.spectre.disable_for_isolated_content: true"))
+        assertTrue(yaml.contains("javascript.options.experimental.self_hosted_cache: true"))
+        assertTrue(yaml.contains("javascript.options.baselinejit.offthread_compilation_strategy: 3"))
         assertTrue(yaml.contains("javascript.options.mem.gc_parallel_marking: true"))
         assertTrue(yaml.contains("javascript.options.mem.gc_parallel_marking_threshold_mb: 8"))
         assertTrue(yaml.contains("javascript.options.mem.gc_max_parallel_marking_threads: 2"))
@@ -111,6 +115,8 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
         assertTrue(yaml.contains("gfx.webrender.allow-partial-present-buffer-age: true"))
         assertTrue(yaml.contains("javascript.options.spectre.disable_for_isolated_content: true"))
+        assertTrue(yaml.contains("javascript.options.experimental.self_hosted_cache: true"))
+        assertTrue(yaml.contains("javascript.options.baselinejit.offthread_compilation_strategy: 3"))
         assertTrue(yaml.contains("javascript.options.mem.gc_parallel_marking: true"))
         assertTrue(yaml.contains("javascript.options.mem.gc_parallel_marking_threshold_mb: 8"))
         assertTrue(yaml.contains("javascript.options.mem.gc_max_parallel_marking_threads: 2"))
@@ -145,6 +151,8 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("javascript.options.blinterp: false"))
         assertTrue(yaml.contains("javascript.options.wasm: false"))
         assertTrue(yaml.contains("javascript.options.spectre.disable_for_isolated_content: false"))
+        assertTrue(yaml.contains("javascript.options.experimental.self_hosted_cache: false"))
+        assertTrue(yaml.contains("javascript.options.baselinejit.offthread_compilation_strategy: 0"))
     }
 
     @Test

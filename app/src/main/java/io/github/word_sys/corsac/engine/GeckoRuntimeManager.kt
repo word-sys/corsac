@@ -60,6 +60,8 @@ class GeckoRuntimeManager(context: Context) {
         val styloThreads: Int = -1,
         val canvasAcceleratedCacheSizeMb: Int = 64,
         val canvasAcceleratedCacheItems: Int = 2048,
+        val jsSelfHostedCache: Boolean = false,
+        val jsBaselineOffthreadStrategy: Int = 2,
     )
 
     data class TrackingProtectionConfig(
@@ -582,6 +584,8 @@ class GeckoRuntimeManager(context: Context) {
             styloThreads = -1,
             canvasAcceleratedCacheSizeMb = 256,
             canvasAcceleratedCacheItems = 8192,
+            jsSelfHostedCache = true,
+            jsBaselineOffthreadStrategy = 3,
         )
 
         internal val BALANCED_TUNING = EngineTuningProfile(
@@ -762,6 +766,8 @@ class GeckoRuntimeManager(context: Context) {
                 "  javascript.options.blinterp: $enableJit\n" +
                 "  javascript.options.wasm: $enableJit\n" +
                 "  javascript.options.spectre.disable_for_isolated_content: $enableJit\n" +
+                "  javascript.options.experimental.self_hosted_cache: ${enableJit && tuning.jsSelfHostedCache}\n" +
+                "  javascript.options.baselinejit.offthread_compilation_strategy: ${if (enableJit) tuning.jsBaselineOffthreadStrategy else 0}\n" +
                 "  javascript.options.mem.gc_parallel_marking: ${tuning.jsGcParallelMarking}\n" +
                 "  javascript.options.mem.gc_parallel_marking_threshold_mb: ${tuning.jsGcParallelMarkingThresholdMb}\n" +
                 "  javascript.options.mem.gc_max_parallel_marking_threads: ${tuning.jsGcMaxParallelMarkingThreads}\n" +
