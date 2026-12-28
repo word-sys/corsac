@@ -13,7 +13,6 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
-import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
@@ -122,6 +121,8 @@ class ExtensionsFragment : DialogFragment() {
             onOpenOptions = ::handleOpenOptions,
             onCheckUpdate = ::handleCheckUpdate,
             onRequestUninstall = ::showUninstallDialog,
+            cachedIconProvider = extensionManager::getCachedExtensionIcon,
+            iconLoader = extensionManager::loadExtensionIcon,
         )
         adapter = listAdapter
         binding.extensionsRecycler.layoutManager = LinearLayoutManager(requireContext())

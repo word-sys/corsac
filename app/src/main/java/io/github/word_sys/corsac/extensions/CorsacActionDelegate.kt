@@ -4,6 +4,7 @@ package io.github.word_sys.corsac.extensions
 import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import java.util.Collections
 import java.util.Locale
 import java.util.WeakHashMap
@@ -56,7 +57,10 @@ class CorsacActionDelegate(
     private val defaultActions = LinkedHashMap<ActionKey, WebExtension.Action>()
     private val sessionActions = WeakHashMap<GeckoSession, LinkedHashMap<ActionKey, WebExtension.Action>>()
     private val extensionsById = LinkedHashMap<String, WebExtension>()
-    private val iconCache = WeakHashMap<Image, Bitmap>()
+    private val iconCache = object : LruCache<Image, Bitmap>(MAX_ICON_CACHE_BYTES) {
+        override fun sizeOf(key: Image, value: Bitmap): Int =
+            value.allocationByteCount.coerceAtLeast(1)
+    }
     private val pendingIcons: MutableSet<Image> = Collections.newSetFromMap(WeakHashMap())
     private var activeSession: GeckoSession? = null
 
@@ -118,21 +122,35 @@ class CorsacActionDelegate(
     }
 
     fun clearSession(session: GeckoSession) {
-        val wasActive: Boolean
+        val shouldNotify: Boolean
         synchronized(lock) {
-            sessionActions.remove(session)
-            wasActive = activeSession === session
+            val removed = sessionActions.remove(session)
+            shouldNotify = activeSession === session && !removed.isNullOrEmpty()
         }
-        if (wasActive) {
+        if (shouldNotify) {
             notifyListeners(session)
         }
     }
 
     fun setActiveSession(session: GeckoSession?) {
+        val shouldNotify: Boolean
         synchronized(lock) {
+            val previous = activeSession
+            if (previous === session) return
+            val prevHadActions = previous != null && !sessionActions[previous].isNullOrEmpty()
+            val nextHasActions = session != null && !sessionActions[session].isNullOrEmpty()
             activeSession = session
+            shouldNotify = defaultActions.isNotEmpty() || prevHadActions || nextHasActions
         }
-        notifyListeners(session)
+        if (shouldNotify) {
+            notifyListeners(session)
+        }
+    }
+
+    fun trimIconCache() {
+        synchronized(lock) {
+            iconCache.evictAll()
+        }
     }
 
     fun addListener(listener: Listener, notifyImmediately: Boolean = true) {
@@ -155,6 +173,9 @@ class CorsacActionDelegate(
     fun actionsForSession(session: GeckoSession?): List<ExtensionActionState> {
         synchronized(lock) {
             val perSession = if (session != null) sessionActions[session] else null
+            if (defaultActions.isEmpty() && (perSession == null || perSession.isEmpty())) {
+                return emptyList()
+            }
             val keys = LinkedHashSet<ActionKey>()
             keys.addAll(defaultActions.keys)
             if (perSession != null) {
@@ -172,7 +193,7 @@ class CorsacActionDelegate(
                     defaultAction != null -> defaultAction
                     else -> continue
                 }
-                val iconBitmap = merged.icon?.let { iconCache[it] }
+                val iconBitmap = merged.icon?.let { iconCache.get(it) }
                 val state = ExtensionActionState.fromGeckoAction(
                     extension = extension,
                     type = key.type,
@@ -231,7 +252,7 @@ class CorsacActionDelegate(
 
     private fun ensureIconLoaded(icon: Image, targetSession: GeckoSession?) {
         val shouldFetch = synchronized(lock) {
-            if (iconCache.containsKey(icon) || !pendingIcons.add(icon)) {
+            if (iconCache.get(icon) != null || !pendingIcons.add(icon)) {
                 false
             } else {
                 true
@@ -246,7 +267,7 @@ class CorsacActionDelegate(
                     synchronized(lock) {
                         pendingIcons.remove(icon)
                         if (bitmap != null) {
-                            iconCache[icon] = bitmap
+                            iconCache.put(icon, bitmap)
                         }
                         currentActive = activeSession
                         shouldNotify = bitmap != null &&
@@ -288,5 +309,6 @@ class CorsacActionDelegate(
 
     companion object {
         const val DEFAULT_ICON_SIZE_PX = 72
+        const val MAX_ICON_CACHE_BYTES = 256 * 1024
     }
 }

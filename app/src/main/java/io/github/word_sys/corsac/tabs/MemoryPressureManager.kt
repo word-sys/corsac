@@ -12,6 +12,7 @@ class MemoryPressureManager : ComponentCallbacks2 {
     var onTrimThumbnailsToHalf: (() -> Unit)? = null
     var onClearThumbnails: (() -> Unit)? = null
     var onTrimFavicons: (() -> Unit)? = null
+    var onTrimExtensionIcons: (() -> Unit)? = null
 
     private val flushExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "corsac-mem-flush").apply { isDaemon = true }
@@ -36,6 +37,7 @@ class MemoryPressureManager : ComponentCallbacks2 {
                 sessionPoolProvider?.invoke()?.evictToCapacity(1)
                 flushSessionStateAsync()
                 onTrimThumbnailsToHalf?.invoke()
+                onTrimExtensionIcons?.invoke()
             }
             level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
                 level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> {
@@ -58,5 +60,6 @@ class MemoryPressureManager : ComponentCallbacks2 {
         flushSessionStateAsync()
         onClearThumbnails?.invoke()
         onTrimFavicons?.invoke()
+        onTrimExtensionIcons?.invoke()
     }
 }

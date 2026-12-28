@@ -84,7 +84,9 @@ class SessionPool(
                 session.loadUrl(tab.url)
             }
         }
-        tabStore.update(tab.id) { it.copy(isSuspended = false) }
+        if (tab.isSuspended) {
+            tabStore.update(tab.id) { it.copy(isSuspended = false) }
+        }
 
         val protectedId = activeTabId ?: tab.id
         evictToCapacity(maxWarmSessions, protectedTabId = protectedId, alsoProtectTabId = tab.id)
@@ -134,18 +136,23 @@ class SessionPool(
     )
 
     fun evictAllExcept(protectedTabId: String? = tabStore.activeTabId()): List<String> {
-        val evicted = mutableListOf<Pair<String, CorsacSession>>()
+        var evicted: MutableList<Pair<String, CorsacSession>>? = null
         synchronized(lock) {
+            if (sessions.isEmpty()) return emptyList()
             val iterator = sessions.entries.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
                 if (entry.key == protectedTabId) continue
+                if (evicted == null) {
+                    evicted = mutableListOf()
+                }
                 evicted.add(entry.key to entry.value)
                 iterator.remove()
             }
         }
-        evicted.forEach { (id, session) -> suspendAndClose(id, session) }
-        return evicted.map { it.first }
+        val toEvict = evicted ?: return emptyList()
+        toEvict.forEach { (id, session) -> suspendAndClose(id, session) }
+        return toEvict.map { it.first }
     }
 
     fun evictIdleSessions(
@@ -154,21 +161,26 @@ class SessionPool(
         protectedTabId: String? = tabStore.activeTabId(),
     ): List<String> {
         if (maxIdleMs <= 0L) return emptyList()
-        val evicted = mutableListOf<Pair<String, CorsacSession>>()
+        var evicted: MutableList<Pair<String, CorsacSession>>? = null
         synchronized(lock) {
+            if (sessions.isEmpty()) return emptyList()
             val iterator = sessions.entries.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
                 if (entry.key == protectedTabId) continue
                 val tab = tabStore.getTab(entry.key) ?: continue
                 if (nowMs - tab.lastAccessedAt >= maxIdleMs) {
+                    if (evicted == null) {
+                        evicted = mutableListOf()
+                    }
                     evicted.add(entry.key to entry.value)
                     iterator.remove()
                 }
             }
         }
-        evicted.forEach { (id, session) -> suspendAndClose(id, session) }
-        return evicted.map { it.first }
+        val toEvict = evicted ?: return emptyList()
+        toEvict.forEach { (id, session) -> suspendAndClose(id, session) }
+        return toEvict.map { it.first }
     }
 
     fun release(tabId: String, closeSession: Boolean = true): CorsacSession? {
@@ -206,9 +218,11 @@ class SessionPool(
         newCap: Int,
         protectedTabId: String? = tabStore.activeTabId(),
     ): List<String> {
-        maxWarmSessions = newCap.coerceAtLeast(1)
+        val clamped = newCap.coerceAtLeast(1)
+        maxWarmSessions = clamped
+        if (size() <= clamped) return emptyList()
         return evictToCapacity(
-            targetCapacity = maxWarmSessions,
+            targetCapacity = clamped,
             protectedTabId = protectedTabId,
             alsoProtectTabId = null,
         )
@@ -220,18 +234,23 @@ class SessionPool(
         alsoProtectTabId: String?,
     ): List<String> {
         val cap = targetCapacity.coerceAtLeast(1)
-        val evicted = mutableListOf<Pair<String, CorsacSession>>()
+        var evicted: MutableList<Pair<String, CorsacSession>>? = null
         synchronized(lock) {
+            if (sessions.size <= cap) return emptyList()
             val iterator = sessions.entries.iterator()
             while (sessions.size > cap && iterator.hasNext()) {
                 val entry = iterator.next()
                 if (entry.key == protectedTabId || entry.key == alsoProtectTabId) continue
+                if (evicted == null) {
+                    evicted = mutableListOf()
+                }
                 evicted.add(entry.key to entry.value)
                 iterator.remove()
             }
         }
-        evicted.forEach { (id, session) -> suspendAndClose(id, session) }
-        return evicted.map { it.first }
+        val toEvict = evicted ?: return emptyList()
+        toEvict.forEach { (id, session) -> suspendAndClose(id, session) }
+        return toEvict.map { it.first }
     }
 
     private fun suspendAndClose(tabId: String, session: CorsacSession) {

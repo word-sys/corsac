@@ -2,8 +2,10 @@
 package io.github.word_sys.corsac.extensions
 
 import android.app.Activity
+import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
+import android.util.LruCache
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.tabs.TabManager
 import java.lang.ref.WeakReference
@@ -51,7 +53,18 @@ class ExtensionManager(
     private var tabDelegate: WebExtension.TabDelegate? = null
     private var tabManagerProvider: (() -> TabManager)? = null
     private var warmSessionsProvider: (() -> List<CorsacSession>)? = null
+    @Volatile
     private var activeTabSession: GeckoSession? = null
+    @Volatile
+    private var enabledExtensionsCache: List<WebExtension> = emptyList()
+    @Volatile
+    private var activeUserExtensionCountCache: Int = 0
+    private val metadataIconLock = Any()
+    private val metadataIconCache = object : LruCache<String, Bitmap>(MAX_METADATA_ICON_CACHE_BYTES) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            value.allocationByteCount.coerceAtLeast(1)
+    }
+    private val pendingMetadataIcons = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
 
     val promptDelegate = CorsacExtensionPromptDelegate {
         promptActivityRef?.get()?.takeUnless { it.isFinishing || it.isDestroyed }
@@ -128,6 +141,85 @@ class ExtensionManager(
     fun currentExtensions(): List<WebExtension> = _extensions.value
 
     fun userExtensions(): List<WebExtension> = currentExtensions().filter { !it.isBuiltIn }
+
+    fun activeUserExtensionCount(): Int = activeUserExtensionCountCache
+
+    fun getCachedExtensionIcon(extension: WebExtension, sizePx: Int): Bitmap? {
+        val key = metadataIconKey(extension, sizePx)
+        return synchronized(metadataIconLock) { metadataIconCache.get(key) }
+    }
+
+    fun loadExtensionIcon(
+        extension: WebExtension,
+        sizePx: Int,
+        onLoaded: (Bitmap?) -> Unit,
+    ) {
+        val key = metadataIconKey(extension, sizePx)
+        val cached = synchronized(metadataIconLock) { metadataIconCache.get(key) }
+        if (cached != null) {
+            onLoaded(cached)
+            return
+        }
+        val image = extension.metaData.icon
+        if (image == null) {
+            onLoaded(null)
+            return
+        }
+        val shouldStart = synchronized(metadataIconLock) {
+            val existingWaiters = pendingMetadataIcons[key]
+            if (existingWaiters != null) {
+                existingWaiters.add(onLoaded)
+                false
+            } else {
+                pendingMetadataIcons[key] = mutableListOf(onLoaded)
+                true
+            }
+        }
+        if (!shouldStart) return
+        try {
+            image.getBitmap(sizePx).accept(
+                { bitmap ->
+                    val waiters = synchronized(metadataIconLock) {
+                        if (bitmap != null) {
+                            metadataIconCache.put(key, bitmap)
+                        }
+                        pendingMetadataIcons.remove(key)
+                    }.orEmpty()
+                    runOnMain {
+                        for (waiter in waiters) {
+                            waiter(bitmap)
+                        }
+                    }
+                },
+                {
+                    val waiters = synchronized(metadataIconLock) {
+                        pendingMetadataIcons.remove(key)
+                    }.orEmpty()
+                    runOnMain {
+                        for (waiter in waiters) {
+                            waiter(null)
+                        }
+                    }
+                },
+            )
+        } catch (_: Throwable) {
+            val waiters = synchronized(metadataIconLock) {
+                pendingMetadataIcons.remove(key)
+            }.orEmpty()
+            runOnMain {
+                for (waiter in waiters) {
+                    waiter(null)
+                }
+            }
+        }
+    }
+
+    fun trimIconCaches() {
+        synchronized(metadataIconLock) {
+            metadataIconCache.evictAll()
+        }
+        actionDelegate.trimIconCache()
+    }
 
     fun findById(id: String): WebExtension? = synchronized(lock) { extensionMap[id] }
 
@@ -293,6 +385,7 @@ class ExtensionManager(
     fun setTabDelegate(delegate: WebExtension.TabDelegate) {
         tabDelegate = delegate
         val snapshot = currentExtensions()
+        if (snapshot.isEmpty()) return
         runOnMain {
             for (ext in snapshot) {
                 if (ext.metaData.enabled) {
@@ -336,7 +429,7 @@ class ExtensionManager(
 
     fun bindSessionDelegates(session: CorsacSession) {
         val managerProvider = tabManagerProvider ?: return
-        val enabled = currentExtensions().filter { it.metaData.enabled }
+        val enabled = enabledExtensionsCache
         if (enabled.isEmpty()) return
         runOnMain {
             val sessionTabDelegate = CorsacSessionTabDelegate(session.tabId, managerProvider)
@@ -349,10 +442,11 @@ class ExtensionManager(
 
     fun setActiveTabSession(session: CorsacSession?) {
         runOnMain {
-            val activeController = boundController ?: if (session != null) controller else null
             val previous = activeTabSession
             val next = session?.session
-            if (previous != null && previous !== next && activeController != null && previous.isOpen) {
+            if (previous === next) return@runOnMain
+            val activeController = boundController ?: if (session != null) controller else null
+            if (previous != null && activeController != null && previous.isOpen) {
                 activeController.setTabActive(previous, false)
             }
             activeTabSession = next
@@ -365,6 +459,10 @@ class ExtensionManager(
 
     fun onSessionClosing(session: CorsacSession) {
         val extensions = currentExtensions()
+        if (extensions.isEmpty() && activeTabSession !== session.session) {
+            actionDelegate.clearSession(session.session)
+            return
+        }
         runOnMain {
             val activeController = boundController
             if (activeTabSession === session.session) {
@@ -416,16 +514,23 @@ class ExtensionManager(
         runOnMain {
             targetController.list().accept(
                 { list ->
+                    val wasEmpty = _extensions.value.isEmpty()
                     val snapshot = synchronized(lock) {
                         extensionMap.clear()
                         list?.forEach { ext ->
                             extensionMap[ext.id] = ext
                         }
-                        sortedSnapshotLocked()
+                        sortedSnapshotLocked().also(::updateDerivedCachesLocked)
                     }
-                    snapshot.forEach(::attachDelegates)
-                    reassertActiveTabSession()
-                    publish(snapshot)
+                    if (snapshot.isNotEmpty()) {
+                        snapshot.forEach(::attachDelegates)
+                    }
+                    if (snapshot.isNotEmpty() || activeTabSession != null) {
+                        reassertActiveTabSession()
+                    }
+                    if (!wasEmpty || snapshot.isNotEmpty()) {
+                        publish(snapshot)
+                    }
                     onComplete?.invoke(snapshot)
                 },
                 {
@@ -438,7 +543,7 @@ class ExtensionManager(
     fun upsertExtension(extension: WebExtension) {
         val snapshot = synchronized(lock) {
             extensionMap[extension.id] = extension
-            sortedSnapshotLocked()
+            sortedSnapshotLocked().also(::updateDerivedCachesLocked)
         }
         attachDelegates(extension)
         if (extension.metaData.enabled) {
@@ -452,11 +557,31 @@ class ExtensionManager(
             if (extensionMap.remove(extensionId) == null) {
                 return
             }
-            sortedSnapshotLocked()
+            sortedSnapshotLocked().also(::updateDerivedCachesLocked)
         }
+        evictMetadataIconsFor(extensionId)
         onExtensionRemoved?.invoke(extensionId)
         actionDelegate.removeExtension(extensionId)
         publish(snapshot)
+    }
+
+    private fun updateDerivedCachesLocked(snapshot: List<WebExtension>) {
+        enabledExtensionsCache = snapshot.filter { it.metaData.enabled }
+        activeUserExtensionCountCache = snapshot.count { !it.isBuiltIn && it.metaData.enabled }
+    }
+
+    private fun metadataIconKey(extension: WebExtension, sizePx: Int): String =
+        "${extension.id}@${extension.metaData.version.orEmpty()}@$sizePx"
+
+    private fun evictMetadataIconsFor(extensionId: String) {
+        val prefix = "$extensionId@"
+        synchronized(metadataIconLock) {
+            for (key in metadataIconCache.snapshot().keys) {
+                if (key.startsWith(prefix)) {
+                    metadataIconCache.remove(key)
+                }
+            }
+        }
     }
 
     private fun sortedSnapshotLocked(): List<WebExtension> =
@@ -482,5 +607,9 @@ class ExtensionManager(
         } else {
             mainHandler.post(block)
         }
+    }
+
+    companion object {
+        const val MAX_METADATA_ICON_CACHE_BYTES = 512 * 1024
     }
 }

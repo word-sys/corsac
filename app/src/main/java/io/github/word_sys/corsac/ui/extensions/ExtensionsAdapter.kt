@@ -6,7 +6,6 @@ import android.graphics.Bitmap
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -27,6 +26,8 @@ class ExtensionsAdapter(
     private val onOpenOptions: (WebExtension) -> Unit,
     private val onCheckUpdate: (WebExtension) -> Unit,
     private val onRequestUninstall: (WebExtension) -> Unit,
+    private val cachedIconProvider: ((WebExtension, Int) -> Bitmap?)? = null,
+    private val iconLoader: ((WebExtension, Int, (Bitmap?) -> Unit) -> Unit)? = null,
 ) : ListAdapter<ExtensionsAdapter.ExtensionRow, ExtensionsAdapter.ViewHolder>(DiffCallback) {
 
     data class ExtensionRow(
@@ -44,6 +45,7 @@ class ExtensionsAdapter(
 
     private val iconCache = WeakHashMap<Image, Bitmap>()
     private val pendingIcons: MutableSet<Image> = Collections.newSetFromMap(WeakHashMap())
+    private var placeholderTint: ColorStateList? = null
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemExtensionBinding.inflate(
@@ -130,18 +132,30 @@ class ExtensionsAdapter(
             iconView.tag = row.id
 
             val image = row.extension.metaData.icon
-            val cached = image?.let { iconCache[it] }
+            val cached = cachedIconProvider?.invoke(row.extension, iconSizePx)
+                ?: if (iconLoader == null) image?.let { iconCache[it] } else null
             if (cached != null) {
                 ImageViewCompat.setImageTintList(iconView, null)
                 iconView.setImageBitmap(cached)
                 return
             }
 
+            val tint = placeholderTint ?: ColorStateList.valueOf(
+                ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary),
+            ).also { placeholderTint = it }
             iconView.setImageResource(R.drawable.ic_file_generic)
-            ImageViewCompat.setImageTintList(
-                iconView,
-                ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)),
-            )
+            ImageViewCompat.setImageTintList(iconView, tint)
+
+            val sharedLoader = iconLoader
+            if (sharedLoader != null) {
+                sharedLoader(row.extension, iconSizePx) { bitmap ->
+                    if (bitmap != null && iconView.tag == row.id) {
+                        ImageViewCompat.setImageTintList(iconView, null)
+                        iconView.setImageBitmap(bitmap)
+                    }
+                }
+                return
+            }
 
             if (image == null || !pendingIcons.add(image)) return
             try {

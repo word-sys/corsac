@@ -9,8 +9,10 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.geckoview.WebExtension
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23], application = Application::class)
@@ -222,5 +224,48 @@ class ExtensionLogicTest {
     @Test
     fun readerNativeAppMatchesGeckoSchema() {
         assertTrue(ReaderModeController.NATIVE_APP.matches(Regex("^\\w+(\\.\\w+)*$")))
+    }
+
+    @Test
+    fun actionDelegateSkipsNotificationsWhenNoExtensionActionsExist() {
+        val delegate = CorsacActionDelegate()
+        var callbackCount = 0
+        delegate.addListener(
+            CorsacActionDelegate.Listener { _, _ -> callbackCount++ },
+            notifyImmediately = false,
+        )
+
+        delegate.setActiveSession(null)
+        delegate.trimIconCache()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertTrue(delegate.actionsForSession(null).isEmpty())
+        assertEquals(0, callbackCount)
+    }
+
+    @Test
+    fun extensionManagerColdHomePathNeverSpawnsGeckoRuntime() {
+        var runtimeCalls = 0
+        val manager = ExtensionManager {
+            runtimeCalls++
+            error("GeckoRuntime must not spawn on about:home")
+        }
+        var listenerCalls = 0
+        manager.addListener(
+            ExtensionManager.Listener { listenerCalls++ },
+            notifyImmediately = false,
+        )
+
+        manager.setTabDelegate(object : WebExtension.TabDelegate {})
+        manager.setActiveTabSession(null)
+        val userCount = manager.activeUserExtensionCount()
+        val current = manager.currentExtensions()
+        manager.trimIconCaches()
+        ShadowLooper.runUiThreadTasksIncludingDelayedTasks()
+
+        assertEquals(0, runtimeCalls)
+        assertEquals(0, userCount)
+        assertTrue(current.isEmpty())
+        assertEquals(0, listenerCalls)
     }
 }

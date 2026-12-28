@@ -339,4 +339,71 @@ class SessionPoolTest {
         assertEquals(1, created["t1"]!!.closedCount)
         assertEquals(0, created["t3"]!!.closedCount)
     }
+
+    @Test
+    fun updateMaxWarmSessionsIsNoOpWhenAlreadyWithinCapacity() {
+        val store = TabStore()
+        val created = mutableMapOf<String, FakeCorsacSession>()
+        val pool = SessionPool(
+            tabStore = store,
+            maxWarmSessions = 3,
+            sessionFactory = { tab -> FakeCorsacSession(tab).also { created[tab.id] = it } },
+            sessionOpener = { session, _ -> (session as FakeCorsacSession).simulateOpen() },
+        )
+
+        val t1 = store.add(TabModel(id = "t1", url = "https://a.example"), select = true)
+        val t2 = store.add(TabModel(id = "t2", url = "https://b.example"), select = false)
+        pool.acquire(t1, runtime = null, activeTabId = "t1")
+        pool.acquire(t2, runtime = null, activeTabId = "t1")
+
+        assertEquals(emptyList<String>(), pool.updateMaxWarmSessions(3, protectedTabId = "t1"))
+        assertEquals(3, pool.maxWarmSessions)
+        assertEquals(emptyList<String>(), pool.updateMaxWarmSessions(5, protectedTabId = "t1"))
+        assertEquals(5, pool.maxWarmSessions)
+        assertEquals(2, pool.size())
+        assertEquals(0, created["t1"]!!.closedCount)
+        assertEquals(0, created["t2"]!!.closedCount)
+    }
+
+    @Test
+    fun evictIdleSessionsReturnsEmptyWhenPoolEmptyOrNotStale() {
+        val store = TabStore()
+        val pool = SessionPool(
+            tabStore = store,
+            maxWarmSessions = 3,
+            sessionFactory = { tab -> FakeCorsacSession(tab) },
+            sessionOpener = { session, _ -> (session as FakeCorsacSession).simulateOpen() },
+        )
+
+        assertEquals(emptyList<String>(), pool.evictIdleSessions(maxIdleMs = 1_000L, nowMs = 10_000L))
+
+        val fresh = store.add(
+            TabModel(id = "t1", url = "https://fresh.example", lastAccessedAt = 9_500L),
+            select = false,
+        )
+        pool.acquire(fresh, runtime = null, activeTabId = "other")
+        assertEquals(emptyList<String>(), pool.evictIdleSessions(maxIdleMs = 1_000L, nowMs = 10_000L))
+        assertEquals(1, pool.size())
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun memoryPressureManagerTrimsExtensionIconsOnLowAndCriticalMemory() {
+        var trimmedCount = 0
+        val manager = MemoryPressureManager().apply {
+            onTrimExtensionIcons = { trimmedCount++ }
+        }
+
+        manager.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+        assertEquals(0, trimmedCount)
+
+        manager.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW)
+        assertEquals(1, trimmedCount)
+
+        manager.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
+        assertEquals(2, trimmedCount)
+
+        manager.onLowMemory()
+        assertEquals(3, trimmedCount)
+    }
 }

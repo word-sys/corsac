@@ -80,6 +80,8 @@ class CorsacApplication : Application() {
     }
     @Volatile
     private var tabManagerInitialized = false
+    @Volatile
+    private var extensionManagerInitialized = false
     private val deferredStartupScheduled = AtomicBoolean(false)
 
     val runtimeManager: GeckoRuntimeManager by lazy {
@@ -135,21 +137,40 @@ class CorsacApplication : Application() {
                 val closingUrl = session.state.url
                 extensionManager.onSessionClosing(session)
                 readerModeController.onSessionClosing(session)
-                appIoScope.launch {
-                    IncomingFileHandler.cleanupStagedFileForUrl(cacheDir, closingUrl)
+                if (closingUrl.startsWith("file://", ignoreCase = true)) {
+                    appIoScope.launch {
+                        IncomingFileHandler.cleanupStagedFileForUrl(cacheDir, closingUrl)
+                    }
                 }
             }
+            var lastActiveUserExtensions = 0
+            val existingActiveCount = if (extensionManagerInitialized) {
+                extensionManager.activeUserExtensionCount()
+            } else {
+                0
+            }
+            if (existingActiveCount != 0) {
+                lastActiveUserExtensions = existingActiveCount
+                manager.sessionPool.updateMaxWarmSessions(
+                    SessionPool.defaultMaxWarmSessions(this, existingActiveCount),
+                )
+            }
             extensionManager.addListener(
-                ExtensionManager.Listener { list ->
-                    val activeUserExtensions = list.count { !it.isBuiltIn && it.metaData.enabled }
+                ExtensionManager.Listener {
+                    val activeUserExtensions = extensionManager.activeUserExtensionCount()
+                    if (activeUserExtensions == lastActiveUserExtensions) return@Listener
+                    lastActiveUserExtensions = activeUserExtensions
                     val calibratedCap = SessionPool.defaultMaxWarmSessions(this, activeUserExtensions)
                     manager.sessionPool.updateMaxWarmSessions(calibratedCap)
                 },
+                notifyImmediately = false,
             )
         }
     }
     val extensionManager: ExtensionManager by lazy {
+        extensionManagerInitialized = true
         ExtensionManager { runtimeManager.getOrCreate() }.also { manager ->
+            memoryPressureManager.onTrimExtensionIcons = { manager.trimIconCaches() }
             manager.setTabManagerProvider(
                 provider = { tabManager },
                 warmSessionsProvider = {
