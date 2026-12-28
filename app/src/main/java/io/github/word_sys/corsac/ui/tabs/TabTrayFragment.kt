@@ -6,8 +6,9 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
-import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.view.View
@@ -30,6 +31,10 @@ import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.util.WindowSecurityHelper
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
+import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import java.util.Locale
@@ -67,6 +72,9 @@ class TabTrayFragment : DialogFragment() {
     private var undoSnackbar: Snackbar? = null
     private var showingPrivate: Boolean = false
     private var selectedContainerId: String? = null
+    private var searchQuery: String = ""
+    private var searchExplicitVisibility: Boolean? = null
+    private var updatingSearchField: Boolean = false
     private var currentSnapshot: TabStore.Snapshot = TabStore.Snapshot(emptyList(), null)
     private var containersById: Map<String, TabContainer> = emptyMap()
 
@@ -101,6 +109,7 @@ class TabTrayFragment : DialogFragment() {
             ?: arguments?.getBoolean(ARG_INITIAL_PRIVATE, false)
             ?: false
         selectedContainerId = savedInstanceState?.getString(KEY_SELECTED_CONTAINER_ID)
+        searchQuery = savedInstanceState?.getString(KEY_SEARCH_QUERY).orEmpty()
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -192,6 +201,30 @@ class TabTrayFragment : DialogFragment() {
         }
         binding.tabTrayMenu.setOnClickListener { anchor -> showTrayMenu(anchor) }
         binding.tabTrayClose.setOnClickListener { dismissAllowingStateLoss() }
+        binding.tabTraySearchToggle.setOnClickListener { toggleSearchBar() }
+        binding.tabTraySearchClear.setOnClickListener {
+            binding.tabTraySearchInput.setText("")
+        }
+        binding.tabTraySearchInput.addTextChangedListener(
+            object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    if (updatingSearchField) return
+                    searchQuery = s?.toString().orEmpty()
+                    renderTabs()
+                }
+            },
+        )
+        if (searchQuery.isNotEmpty()) {
+            updatingSearchField = true
+            try {
+                binding.tabTraySearchInput.setText(searchQuery)
+                binding.tabTraySearchInput.setSelection(searchQuery.length)
+            } finally {
+                updatingSearchField = false
+            }
+        }
 
         val host = callbacks
         if (host != null) {
@@ -207,6 +240,7 @@ class TabTrayFragment : DialogFragment() {
         super.onSaveInstanceState(outState)
         outState.putBoolean(KEY_SHOWING_PRIVATE, showingPrivate)
         outState.putString(KEY_SELECTED_CONTAINER_ID, selectedContainerId)
+        outState.putString(KEY_SEARCH_QUERY, searchQuery)
     }
 
     override fun onDestroyView() {
@@ -239,30 +273,90 @@ class TabTrayFragment : DialogFragment() {
         } else {
             getString(R.string.tab_closed_multiple, closedCount)
         }
-        val bgColor = if (isPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_surface) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurfaceElevated, R.color.chrome_surface_elevated)
-        val borderColor = if (isPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
-        val textColor = if (isPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
-        val actionColor = if (isPrivate) ContextCompat.getColor(ctx, R.color.private_accent) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
-        val strokePx = ctx.resources.displayMetrics.density.toInt().coerceAtLeast(1)
+        val tokens = ThemeController.activeTokens(ctx)
+        val effectiveTokens = effectiveTokensForMode(ctx, tokens, isPrivate)
+        val bgColor = effectiveTokens.surfaceElevated
+        val borderColor = effectiveTokens.divider
+        val textColor = effectiveTokens.textPrimary
+        val actionColor = if (isPrivate) {
+            tokens.privateAccent ?: ContextCompat.getColor(ctx, R.color.private_accent)
+        } else {
+            tokens.accent
+        }
+        val strokePx = effectiveTokens.strokeWidthPx(ctx.resources.displayMetrics.density)
         val snackbar = Snackbar.make(root, message, TabManager.UNDO_TIMEOUT_MS.toInt())
             .setAction(R.string.action_undo) { callbacks?.onUndoCloseTab() }
             .setTextColor(textColor)
             .setActionTextColor(actionColor)
         snackbar.view.apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(bgColor)
-                setStroke(strokePx, borderColor)
-            }
+            background = CorsacDrawableFactory.surface(
+                context = ctx,
+                fillColor = bgColor,
+                strokeColor = borderColor,
+                shapeStyle = effectiveTokens.shapeStyle,
+                slot = ShapeSlot.SMALL,
+                strokeWidthPx = strokePx,
+            )
             elevation = 0f
         }
         undoSnackbar = snackbar
         snackbar.show()
     }
 
+    private fun toggleSearchBar() {
+        val currentlyVisible = binding.tabTraySearchBar.visibility == View.VISIBLE
+        if (currentlyVisible) {
+            searchExplicitVisibility = false
+            clearSearchQuery()
+        } else {
+            searchExplicitVisibility = true
+            renderTabs()
+            binding.tabTraySearchInput.requestFocus()
+            return
+        }
+        renderTabs()
+    }
+
+    private fun clearSearchQuery() {
+        if (searchQuery.isEmpty() && binding.tabTraySearchInput.text.isNullOrEmpty()) return
+        searchQuery = ""
+        updatingSearchField = true
+        try {
+            binding.tabTraySearchInput.setText("")
+        } finally {
+            updatingSearchField = false
+        }
+    }
+
+    private fun effectiveTokensForMode(
+        ctx: Context,
+        tokens: ResolvedThemeTokens,
+        isPrivate: Boolean,
+    ): ResolvedThemeTokens {
+        if (!isPrivate) return tokens
+        val privateBg = ContextCompat.getColor(ctx, R.color.private_chrome_bg)
+        val privateSurface = ContextCompat.getColor(ctx, R.color.private_chrome_surface)
+        val privateDivider = ContextCompat.getColor(ctx, R.color.private_chrome_divider)
+        val privateText = ContextCompat.getColor(ctx, R.color.private_chrome_text)
+        val privateAccent = tokens.privateAccent ?: ContextCompat.getColor(ctx, R.color.private_accent)
+        return tokens.copy(
+            isDark = true,
+            bg = privateBg,
+            surface = privateSurface,
+            surfaceElevated = privateSurface,
+            divider = privateDivider,
+            textPrimary = privateText,
+            textSecondary = privateText,
+            accent = privateAccent,
+            onAccent = CustomThemeSpec.bestOnColor(privateAccent),
+        )
+    }
+
     private fun switchPrivacy(isPrivate: Boolean) {
         if (showingPrivate == isPrivate) return
         showingPrivate = isPrivate
+        searchExplicitVisibility = null
+        clearSearchQuery()
         applyTheme()
         renderTabs()
         CorsacMotion.nudgeSwap(binding.tabTrayRecycler, travelDp = 8f, durationMs = CorsacMotion.FAST_MS)
@@ -302,9 +396,19 @@ class TabTrayFragment : DialogFragment() {
         ImageViewCompat.setImageTintList(binding.tabTrayPrivateIcon, privateIconTint)
 
         val iconTint = ColorStateList.valueOf(textPrimary)
+        ImageViewCompat.setImageTintList(binding.tabTraySearchToggle, iconTint)
         ImageViewCompat.setImageTintList(binding.tabTrayAdd, iconTint)
         ImageViewCompat.setImageTintList(binding.tabTrayMenu, iconTint)
         ImageViewCompat.setImageTintList(binding.tabTrayClose, iconTint)
+
+        val effectiveTokens = effectiveTokensForMode(ctx, tokens, showingPrivate)
+        ThemeApplier.applySearchBar(
+            container = binding.tabTraySearchBar,
+            input = binding.tabTraySearchInput,
+            clearIcon = binding.tabTraySearchClear,
+            tokens = effectiveTokens,
+        )
+        binding.tabTraySearchDivider.setBackgroundColor(divider)
 
         ThemeApplier.applyFullScreenDialogChrome(
             dialog,
@@ -340,15 +444,16 @@ class TabTrayFragment : DialogFragment() {
         val bar = binding.tabTrayContainerBar
         bar.removeAllViews()
         val density = ctx.resources.displayMetrics.density
+        val tokens = ThemeController.activeTokens(ctx)
         val padH = (10 * density).toInt()
         val padV = (5 * density).toInt()
         val marginEnd = (6 * density).toInt()
-        val strokePx = (1f * density).toInt().coerceAtLeast(1)
-        val surfaceBg = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurfaceElevated, R.color.chrome_surface_elevated)
-        val dividerColor = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
-        val textPrimary = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
-        val accentColor = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)
-        val onAccent = ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent)
+        val hairlinePx = (1f * density).toInt().coerceAtLeast(1)
+        val surfaceBg = tokens.surfaceElevated
+        val dividerColor = tokens.divider
+        val textPrimary = tokens.textPrimary
+        val accentColor = tokens.accent
+        val onAccent = tokens.onAccent
         val tileText = ContextCompat.getColor(ctx, R.color.chrome_tile_text)
 
         if (selectedContainerId != null && !containersById.containsKey(selectedContainerId)) {
@@ -356,6 +461,7 @@ class TabTrayFragment : DialogFragment() {
         }
 
         fun makeChip(label: String, isSelected: Boolean, chipColor: Int): TextView {
+            val strokePx = if (isSelected || tokens.showBorders) hairlinePx else 0
             return TextView(ctx).apply {
                 text = label
                 textSize = 11f
@@ -369,11 +475,15 @@ class TabTrayFragment : DialogFragment() {
                         textPrimary
                     },
                 )
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(if (isSelected) chipColor else surfaceBg)
-                    setStroke(strokePx, if (isSelected) chipColor else dividerColor)
-                }
+                background = CorsacDrawableFactory.interactiveSurface(
+                    context = ctx,
+                    fillColor = if (isSelected) chipColor else surfaceBg,
+                    strokeColor = if (isSelected) chipColor else dividerColor,
+                    rippleColor = tokens.touchHighlight,
+                    shapeStyle = tokens.shapeStyle,
+                    slot = ShapeSlot.PILL,
+                    strokeWidthPx = strokePx,
+                )
                 layoutParams = LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -385,8 +495,11 @@ class TabTrayFragment : DialogFragment() {
             }
         }
 
+        val normalCount = currentSnapshot.tabs.count { !it.isPrivate }
+        val allBase = ctx.getString(R.string.tab_tray_container_all)
+        val allLabel = if (normalCount > 0) "$allBase ($normalCount)" else allBase
         val allChip = makeChip(
-            label = ctx.getString(R.string.tab_tray_container_all).uppercase(Locale.ROOT),
+            label = allLabel.uppercase(Locale.ROOT),
             isSelected = selectedContainerId == null,
             chipColor = accentColor,
         ).apply {
@@ -427,7 +540,7 @@ class TabTrayFragment : DialogFragment() {
             ctx.getString(R.string.container_action_new_tab, container.name),
             ctx.getString(R.string.container_action_clear_data, container.name),
         )
-        AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+        val dialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(container.name)
             .setItems(actions) { _, which ->
                 when (which) {
@@ -443,17 +556,28 @@ class TabTrayFragment : DialogFragment() {
                 callbacks?.onOpenManageContainers()
             }
             .setNegativeButton(R.string.action_cancel, null)
-            .show()
+            .create()
+        ThemeApplier.applyDialogChrome(dialog, ctx, ThemeController.activeTokens(ctx))
+        dialog.show()
     }
 
     private fun renderTabs() {
         val containers = refreshContainersCache()
         renderContainerChips(containers)
+        val modeTabs = currentSnapshot.tabs.filter { it.isPrivate == showingPrivate }
+        val showSearch = searchQuery.isNotEmpty() ||
+            (searchExplicitVisibility ?: (modeTabs.size >= AUTO_SHOW_SEARCH_THRESHOLD))
+        binding.tabTraySearchBar.visibility = if (showSearch) View.VISIBLE else View.GONE
+        binding.tabTraySearchDivider.visibility = if (showSearch) View.VISIBLE else View.GONE
+        binding.tabTraySearchClear.visibility = if (searchQuery.isNotEmpty()) View.VISIBLE else View.GONE
+
         val activeFilter = if (showingPrivate) null else selectedContainerId
-        val filtered = currentSnapshot.tabs.filter { tab ->
-            tab.isPrivate == showingPrivate &&
-                (activeFilter == null || tab.containerId == activeFilter)
-        }
+        val filtered = filterTabs(
+            tabs = currentSnapshot.tabs,
+            showingPrivate = showingPrivate,
+            containerId = activeFilter,
+            query = searchQuery,
+        )
         adapter?.setActiveTabId(currentSnapshot.activeTabId)
         adapter?.submitList(filtered)
 
@@ -461,6 +585,7 @@ class TabTrayFragment : DialogFragment() {
         binding.tabTrayRecycler.visibility = if (isEmpty) View.GONE else View.VISIBLE
         binding.tabTrayEmpty.visibility = if (isEmpty) View.VISIBLE else View.GONE
         binding.tabTrayEmpty.text = when {
+            searchQuery.isNotBlank() -> getString(R.string.tab_tray_empty_search)
             showingPrivate -> getString(R.string.tab_tray_empty_private)
             activeFilter != null -> {
                 val containerName = containersById[activeFilter]?.name ?: activeFilter
@@ -481,9 +606,8 @@ class TabTrayFragment : DialogFragment() {
         val padH = (16 * density).toInt()
         val padV = (12 * density).toInt()
 
-        val bgColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_surface) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeSurfaceElevated, R.color.chrome_surface_elevated)
-        val borderColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeDivider, R.color.chrome_divider)
-        val textColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)
+        val effectiveTokens = effectiveTokensForMode(ctx, ThemeController.activeTokens(ctx), showingPrivate)
+        val textColor = effectiveTokens.textPrimary
 
         val list = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -528,11 +652,6 @@ class TabTrayFragment : DialogFragment() {
             }
         }
 
-        val popupBackground = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            setColor(bgColor)
-            setStroke((1f * density).toInt().coerceAtLeast(1), borderColor)
-        }
         val widthPx = (200 * density).toInt()
         val popup = PopupWindow(
             list,
@@ -543,9 +662,9 @@ class TabTrayFragment : DialogFragment() {
             isOutsideTouchable = true
             elevation = 0f
             animationStyle = R.style.Animation_Corsac_PopupTop
-            setBackgroundDrawable(popupBackground)
             setOnDismissListener { menuPopup = null }
         }
+        ThemeApplier.applyPopupSurface(ctx, list, popup, effectiveTokens)
 
         val location = IntArray(2)
         anchor.getLocationOnScreen(location)
@@ -559,8 +678,9 @@ class TabTrayFragment : DialogFragment() {
     }
 
     private fun confirmCloseAll() {
+        val ctx = dialog?.context ?: requireContext()
         val activeFilter = if (showingPrivate) null else selectedContainerId
-        AlertDialog.Builder(dialog?.context ?: requireContext(), R.style.ThemeOverlay_Corsac_SharpDialog)
+        val dialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setMessage(R.string.tab_tray_close_all)
             .setPositiveButton(R.string.tab_tray_close_all) { _, _ ->
                 if (activeFilter != null) {
@@ -570,14 +690,39 @@ class TabTrayFragment : DialogFragment() {
                 }
             }
             .setNegativeButton(R.string.action_cancel, null)
-            .show()
+            .create()
+        ThemeApplier.applyDialogChrome(
+            dialog,
+            ctx,
+            effectiveTokensForMode(ctx, ThemeController.activeTokens(ctx), showingPrivate),
+        )
+        dialog.show()
     }
 
     companion object {
         const val TAG = "TabTrayFragment"
+        const val AUTO_SHOW_SEARCH_THRESHOLD = 4
         private const val ARG_INITIAL_PRIVATE = "initial_private"
         private const val KEY_SHOWING_PRIVATE = "showing_private"
         private const val KEY_SELECTED_CONTAINER_ID = "selected_container_id"
+        private const val KEY_SEARCH_QUERY = "search_query"
+
+        fun filterTabs(
+            tabs: List<TabModel>,
+            showingPrivate: Boolean,
+            containerId: String?,
+            query: String,
+        ): List<TabModel> {
+            val activeFilter = if (showingPrivate) null else containerId
+            val needle = query.trim().lowercase(Locale.ROOT)
+            return tabs.filter { tab ->
+                tab.isPrivate == showingPrivate &&
+                    (activeFilter == null || tab.containerId == activeFilter) &&
+                    (needle.isEmpty() ||
+                        tab.title.lowercase(Locale.ROOT).contains(needle) ||
+                        tab.url.lowercase(Locale.ROOT).contains(needle))
+            }
+        }
 
         fun newInstance(initialPrivate: Boolean = false): TabTrayFragment {
             return TabTrayFragment().apply {

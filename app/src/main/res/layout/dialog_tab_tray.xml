@@ -100,6 +100,16 @@
         </LinearLayout>
 
         <ImageButton
+            android:id="@+id/tab_tray_search_toggle"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/touch_target_min"
+            android:background="@drawable/bg_sharp_ripple"
+            android:contentDescription="@string/cd_search_tabs"
+            android:padding="10dp"
+            android:scaleType="centerInside"
+            app:srcCompat="@drawable/ic_search" />
+
+        <ImageButton
             android:id="@+id/tab_tray_add"
             android:layout_width="@dimen/touch_target_min"
             android:layout_height="@dimen/touch_target_min"
@@ -135,6 +145,57 @@
         android:layout_width="match_parent"
         android:layout_height="@dimen/chrome_hairline"
         android:background="?attr/corsacChromeDivider" />
+
+    <LinearLayout
+        android:id="@+id/tab_tray_search_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/corsacChromeBg"
+        android:elevation="0dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="6dp"
+        android:paddingEnd="8dp"
+        android:paddingBottom="6dp"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/tab_tray_search_input"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:hint="@string/tab_tray_search_hint"
+            android:imeOptions="actionSearch"
+            android:importantForAutofill="no"
+            android:inputType="textNoSuggestions"
+            android:minHeight="36dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:singleLine="true"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textColorHint="?attr/corsacChromeTextSecondary"
+            android:textSize="13sp" />
+
+        <ImageButton
+            android:id="@+id/tab_tray_search_clear"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:layout_marginStart="4dp"
+            android:background="@drawable/bg_sharp_ripple"
+            android:contentDescription="@string/cd_clear_input"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_close" />
+    </LinearLayout>
+
+    <View
+        android:id="@+id/tab_tray_search_divider"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="?attr/corsacChromeDivider"
+        android:visibility="gone" />
 
     <HorizontalScrollView
         android:id="@+id/tab_tray_container_scroll"

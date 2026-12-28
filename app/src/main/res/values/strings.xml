@@ -159,6 +159,9 @@
     <string name="tab_tray_close_all">Close all tabs</string>
     <string name="tab_tray_empty_normal">No open tabs</string>
     <string name="tab_tray_empty_private">No private tabs</string>
+    <string name="cd_search_tabs">Search tabs</string>
+    <string name="tab_tray_search_hint">Search open tabs</string>
+    <string name="tab_tray_empty_search">No matching tabs</string>
     <string name="cd_new_tab">New tab</string>
     <string name="cd_close_tab">Close tab</string>
     <string name="cd_close_tab_tray">Close tab tray</string>

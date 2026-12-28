@@ -18,6 +18,7 @@ import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.util.UrlClassifier
 import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
 import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
 import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
@@ -116,15 +117,22 @@ class TabTrayAdapter(
             binding.tabCardHeaderDivider.setBackgroundColor(dividerColor)
             binding.tabCardPreview.setBackgroundColor(previewBg)
 
+            val initialFill = if (isActive) accentColor else previewBg
+            val initialStroke = if (isActive) accentColor else dividerColor
+            val initialTextColor = if (isActive) {
+                if (showingPrivate) CustomThemeSpec.bestOnColor(accentColor) else tokens.onAccent
+            } else {
+                primaryText
+            }
             binding.tabCardInitial.background = CorsacDrawableFactory.surface(
                 context = ctx,
-                fillColor = previewBg,
-                strokeColor = dividerColor,
+                fillColor = initialFill,
+                strokeColor = initialStroke,
                 shapeStyle = style.shapeStyle,
                 slot = ShapeSlot.SMALL,
-                strokeWidthPx = style.strokeWidthPx(density),
+                strokeWidthPx = if (isActive) (1f * density).toInt().coerceAtLeast(1) else style.strokeWidthPx(density),
             )
-            binding.tabCardInitial.setTextColor(primaryText)
+            binding.tabCardInitial.setTextColor(initialTextColor)
             binding.tabCardTitle.setTextColor(primaryText)
 
             val primaryTint = ColorStateList.valueOf(primaryText)
@@ -138,14 +146,14 @@ class TabTrayAdapter(
             binding.tabCardInitial.text = extractInitial(displayTitle, tab.url)
             binding.tabCardSuspended.visibility = if (tab.isSuspended) View.VISIBLE else View.GONE
             if (tab.isSuspended) {
-                binding.tabCardSleepBadge.setTextColor(secondaryText)
+                binding.tabCardSleepBadge.setTextColor(primaryText)
                 binding.tabCardSleepBadge.background = CorsacDrawableFactory.surface(
                     context = ctx,
-                    fillColor = headerBg,
+                    fillColor = previewBg,
                     strokeColor = dividerColor,
                     shapeStyle = style.shapeStyle,
                     slot = ShapeSlot.SMALL,
-                    strokeWidthPx = style.strokeWidthPx(density),
+                    strokeWidthPx = (1f * density).toInt().coerceAtLeast(1),
                 )
                 binding.tabCardSleepBadge.visibility = View.VISIBLE
             } else {
