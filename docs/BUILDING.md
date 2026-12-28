@@ -100,6 +100,28 @@ Copy `mozconfig` into `upstream/gecko/mozconfig`, run `./mach build` + `./mach g
 ./scripts/build-geckoview.sh
 ```
 
+Build the 16 KB-aligned `arm64-v8a` AAR with:
+
+```bash
+./scripts/build-geckoview.sh --abi=arm64-v8a
+```
+
+Both `mozconfig` and `mozconfig-arm64` enable LLVM `21.1.8` cross-language LTO (`--enable-lto=cross`) with `lld` default call-graph profile sorting (`--call-graph-profile-sort`). On `arm64-v8a`, `-Wl,-z,max-page-size=16384` keeps all shared libraries 16 KB aligned; on high-RAM hosts you can opt into full cross-LTO with `CORSAC_LTO_MODE=cross,full`.
+
+For per-ABI cross-language C++ and Rust PGO (profiles isolated under `upstream/pgo-profiles/armv7/` and `upstream/pgo-profiles/arm64/`):
+
+```bash
+./scripts/build-geckoview-pgo.sh --generate --abi=arm64-v8a
+./scripts/build-geckoview-pgo.sh --collect --abi=arm64-v8a
+./scripts/build-geckoview-pgo.sh --use --abi=arm64-v8a
+```
+
+To benchmark Speedometer 3.1 locally over `adb reverse` (optionally comparing side-by-side against Firefox):
+
+```bash
+./scripts/bench-speedometer.sh --runs 3 --compare-firefox
+```
+
 To re-run only the Gradle AAR packaging step after an existing native build, pass `--no-build`.
 
 ## 6. Run Mandatory API 23 Engine Audits

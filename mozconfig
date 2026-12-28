@@ -27,8 +27,8 @@ ac_add_options --enable-strip
 ac_add_options --disable-debug-symbols
 ac_add_options --with-android-min-sdk=23
 ac_add_options --with-android-version=23
-# Clang 21 ThinLTO for C++ + automatic rust.mk -Clto for Rust 1.96 (LLVM 22).
-ac_add_options --enable-lto=thin
+# Clang 21.1.8 + Rust 1.94.1 (LLVM 21.1.8) cross-language ThinLTO + lld call-graph profile sort.
+ac_add_options --enable-lto=cross
 export LDFLAGS="-Wl,--thinlto-jobs=4"
 
 if [ -n "${CORSAC_PGO_PROFILE:-}" ] && [ -f "$CORSAC_PGO_PROFILE" ]; then

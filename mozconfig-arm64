@@ -27,8 +27,9 @@ ac_add_options --enable-strip
 ac_add_options --disable-debug-symbols
 ac_add_options --with-android-min-sdk=23
 ac_add_options --with-android-version=23
-# Clang 21 ThinLTO for C++ + automatic rust.mk -Clto for Rust 1.96 (LLVM 22).
-ac_add_options --enable-lto=thin
+# Clang 21.1.8 + Rust 1.94.1 (LLVM 21.1.8) cross-language LTO + lld call-graph profile sort.
+# Defaults to cross (ThinLTO, safe on 16 GiB hosts); set CORSAC_LTO_MODE=cross,full on high-RAM hosts.
+ac_add_options --enable-lto="${CORSAC_LTO_MODE:-cross}"
 # Android 15+ requires 16 KB ELF PT_LOAD page alignment for arm64-v8a shared libraries.
 export LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,--thinlto-jobs=4"
 
