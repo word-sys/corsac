@@ -285,15 +285,17 @@ class CorsacPreferencesListenerTest {
             sendDoNotTrack = false,
             tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
         )
-        assertTrue(yamlModern.contains("  dom.ipc.processCount: 2\n"))
+        assertTrue(yamlModern.contains("  dom.ipc.processCount: 4\n"))
         assertTrue(yamlModern.contains("  dom.ipc.processPrelaunch.enabled: true\n"))
         assertTrue(yamlModern.contains("  fission.webContentIsolationStrategy: 1\n"))
-        assertTrue(yamlModern.contains("  browser.cache.memory.capacity: 32768\n"))
-        assertTrue(yamlModern.contains("  image.mem.surfacecache.max_size_kb: 65536\n"))
-        assertTrue(yamlModern.contains("  media.memory_cache_max_size: 16384\n"))
+        assertTrue(yamlModern.contains("  browser.cache.memory.capacity: 65536\n"))
+        assertTrue(yamlModern.contains("  image.mem.surfacecache.max_size_kb: 131072\n"))
+        assertTrue(yamlModern.contains("  media.memory_cache_max_size: 32768\n"))
         assertTrue(yamlModern.contains("  gfx.webrender.use-optimized-shaders: true\n"))
         assertTrue(yamlModern.contains("  gfx.webrender.max-partial-present-rects: 1\n"))
         assertTrue(yamlModern.contains("  gfx.webrender.allow-partial-present-buffer-age: true\n"))
+        assertTrue(yamlModern.contains("  javascript.options.mem.gc_parallel_marking: true\n"))
+        assertTrue(yamlModern.contains("  gfx.canvas.accelerated.cache-size: 256\n"))
     }
 
     @Test

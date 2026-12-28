@@ -52,6 +52,14 @@ class GeckoRuntimeManager(context: Context) {
         val initialPaintDelayMs: Int = 5,
         val webContentIsolationStrategy: Int = PREF_WEB_CONTENT_ISOLATION_STRATEGY,
         val processPrelaunchEnabled: Boolean = false,
+        val jsGcParallelMarking: Boolean = false,
+        val jsGcParallelMarkingThresholdMb: Int = 16,
+        val jsGcMaxParallelMarkingThreads: Int = 2,
+        val jsNurseryMinKb: Int = 256,
+        val jsNurseryMaxKb: Int = 16384,
+        val styloThreads: Int = -1,
+        val canvasAcceleratedCacheSizeMb: Int = 64,
+        val canvasAcceleratedCacheItems: Int = 2048,
     )
 
     data class TrackingProtectionConfig(
@@ -525,13 +533,21 @@ class GeckoRuntimeManager(context: Context) {
             initialPaintDelayMs = 5,
             webContentIsolationStrategy = GeckoRuntimeSettings.STRATEGY_ISOLATE_HIGH_VALUE,
             processPrelaunchEnabled = false,
+            jsGcParallelMarking = false,
+            jsGcParallelMarkingThresholdMb = 16,
+            jsGcMaxParallelMarkingThreads = 2,
+            jsNurseryMinKb = 256,
+            jsNurseryMaxKb = 16384,
+            styloThreads = -1,
+            canvasAcceleratedCacheSizeMb = 64,
+            canvasAcceleratedCacheItems = 2048,
         )
 
         internal val MODERN_HIGH_RAM_TUNING = EngineTuningProfile(
-            domIpcProcessCount = 2,
-            memoryCacheCapacityKb = 32768,
-            imageSurfaceCacheMaxKb = 65536,
-            mediaMemoryCacheMaxKb = 16384,
+            domIpcProcessCount = 4,
+            memoryCacheCapacityKb = 65536,
+            imageSurfaceCacheMaxKb = 131072,
+            mediaMemoryCacheMaxKb = 32768,
             webRenderOptimizedShaders = true,
             webRenderMaxPartialPresentRects = 1,
             webRenderAllowPartialPresentBufferAge = true,
@@ -548,6 +564,14 @@ class GeckoRuntimeManager(context: Context) {
             initialPaintDelayMs = 5,
             webContentIsolationStrategy = GeckoRuntimeSettings.STRATEGY_ISOLATE_EVERYTHING,
             processPrelaunchEnabled = true,
+            jsGcParallelMarking = true,
+            jsGcParallelMarkingThresholdMb = 8,
+            jsGcMaxParallelMarkingThreads = 2,
+            jsNurseryMinKb = 1024,
+            jsNurseryMaxKb = 65536,
+            styloThreads = -1,
+            canvasAcceleratedCacheSizeMb = 256,
+            canvasAcceleratedCacheItems = 8192,
         )
 
         internal fun computeEngineTuningProfile(
@@ -674,6 +698,16 @@ class GeckoRuntimeManager(context: Context) {
                 "  javascript.options.blinterp: $enableJit\n" +
                 "  javascript.options.wasm: $enableJit\n" +
                 "  javascript.options.spectre.disable_for_isolated_content: $enableJit\n" +
+                "  javascript.options.mem.gc_parallel_marking: ${tuning.jsGcParallelMarking}\n" +
+                "  javascript.options.mem.gc_parallel_marking_threshold_mb: ${tuning.jsGcParallelMarkingThresholdMb}\n" +
+                "  javascript.options.mem.gc_max_parallel_marking_threads: ${tuning.jsGcMaxParallelMarkingThreads}\n" +
+                "  javascript.options.mem.nursery.min_kb: ${tuning.jsNurseryMinKb}\n" +
+                "  javascript.options.mem.nursery.max_kb: ${tuning.jsNurseryMaxKb}\n" +
+                "  layout.css.stylo-threads: ${tuning.styloThreads}\n" +
+                "  gfx.canvas.accelerated: true\n" +
+                "  gfx.canvas.accelerated.async-present: true\n" +
+                "  gfx.canvas.accelerated.cache-size: ${tuning.canvasAcceleratedCacheSizeMb}\n" +
+                "  gfx.canvas.accelerated.cache-items: ${tuning.canvasAcceleratedCacheItems}\n" +
                 proxyBlock +
                 "  security.webauth.webauthn: false\n" +
                 "  security.webauth.webauthn_enable_android_fido2: false\n" +

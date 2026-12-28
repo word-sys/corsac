@@ -487,6 +487,31 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - **Core flows:** `example.com`, `en.wikipedia.org/wiki/Corsac_fox` (+ vertical scroll swipes), PDF.js (`compressed.tracemonkey-pldi-09.pdf`), and IDN homograph PoC (`https://xn--80ak6aa92e.com/`: **`IDN_PUNYCODE_VISIBLE: True`**, **`IDN_WARNING_VISIBLE: True`**).
   - **Logcat Audit (`1,376` lines):** **`0`** fatal/crash/missing-asset hits (`FATAL_OR_MISSING_ASSET_HITS=0`), **`0`** `lmkd`/OOM hits (`LMKD_CORSAC_HITS=0`).
 
+## v0.4.0 — Modern Isolation, SpiderMonkey GC, Stylo & Canvas2D Pref Tuning
+
+- **Date (UTC):** `2026-12-28`
+- **Source Audited:** `upstream/gecko` (`modules/libpref/init/all.js`, `modules/libpref/init/StaticPrefList.yaml`, `dom/ipc/ContentChild.cpp`, `layout/style/GeckoBindings.cpp`)
+
+| Preference | ESR 153 Default (Android) | `LEGACY_LOW_RAM_TUNING` | `MODERN_HIGH_RAM_TUNING` | Rationale |
+| :--- | ---: | ---: | ---: | :--- |
+| `dom.ipc.processCount` | `8` *(desktop)* / `1` *(Android)* | `1` | **`4`** | Higher cross-tab parallelism on 64-bit `> 3.2 GiB` devices |
+| `dom.ipc.processPrelaunch.enabled` | `true` *(patched `false`)* | `false` | **`true`** | Instant new-tab spawns on high-RAM devices |
+| `fission.webContentIsolationStrategy` | `1` | `2` | **`1`** | Unlocks `JS::DisableSpectreMitigationsAfterInit()` on isolated content |
+| `javascript.options.spectre.disable_for_isolated_content` | `true` | `true` *(off when Hardened JS)* | `true` *(off when Hardened JS)* | Keeps Hardened JS no-JIT mode conservative |
+| `gfx.webrender.allow-partial-present-buffer-age` | `true` | `false` | **`true`** | Restores GL buffer-age reuse on modern Mali/Adreno GPUs |
+| `layout.css.scroll-driven-animations.enabled` | `false`/`true` | `false` | **`true`** | Enabled on modern GPUs; overridden by **Reduce visual effects** |
+| `dom.script_loader.bytecode_cache.strategy` | `0` (`4` fetches) | `1` (`2` fetches) | **`1`** (`2` fetches) | Skips `< 1 KiB` scripts and avoids first-visit encoding overhead |
+| `browser.cache.memory.capacity` (KiB) | `16384` *(patched)* | `16384` | **`65536`** | Larger in-memory cache headroom on high-RAM devices |
+| `image.mem.surfacecache.max_size_kb` (KiB) | `32768` *(patched)* | `32768` | **`131072`** | Fewer image re-decodes during scrolling on high-RAM devices |
+| `media.memory_cache_max_size` (KiB) | `8192` *(patched)* | `8192` | **`32768`** | Smoother HTML5 media buffering on high-RAM devices |
+| `javascript.options.mem.gc_parallel_marking` | `false` | `false` | **`true`** | Parallel SpiderMonkey GC marking on multi-core `arm64-v8a` |
+| `javascript.options.mem.gc_parallel_marking_threshold_mb` | `16` | `16` | **`8`** | Starts parallel marking earlier on modern multi-core CPUs |
+| `javascript.options.mem.gc_max_parallel_marking_threads` | `2` | `2` | `2` | Matches upstream parallel marking ceiling |
+| `javascript.options.mem.nursery.min_kb` / `max_kb` | `256` / `65536` | `256` / **`16384`** | **`1024`** / `65536` | Bounds 32-bit 3 GB nursery while giving `arm64` full headroom |
+| `layout.css.stylo-threads` | `-1` | `-1` | `-1` | Preserves `Gecko_GetNumStyleThreads()` big.LITTLE core detection |
+| `gfx.canvas.accelerated` / `async-present` | `true` / `true` | `true` / `true` | `true` / `true` | Explicitly pinned on across both profiles |
+| `gfx.canvas.accelerated.cache-size` (MiB) / `cache-items` | `256` / `8192` | **`64`** / **`2048`** | `256` / `8192` | Caps GPU Canvas2D cache on 3 GB Note 4 while keeping full modern ceiling |
+
 ### Unsigned Release APK Comparison (`v0.3.0` vs. `v0.3.1`)
 
 | Section | `v0.3.0` `armeabi-v7a` | `v0.3.1` `armeabi-v7a` | Delta | `v0.3.0` `arm64-v8a` | `v0.3.1` `arm64-v8a` | Delta |
