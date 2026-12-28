@@ -159,6 +159,23 @@ class AdvancedSettingsFragment :
                 true
             }
 
+        findPreference<ListPreference>(CorsacPreferences.KEY_ENGINE_PERFORMANCE_MODE)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistEnginePerformanceModePref(mode)
+                Toast.makeText(
+                    requireContext(),
+                    R.string.pref_restart_required_notice,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                true
+            }
+
+        findPreference<Preference>(KEY_ENGINE_DIAGNOSTICS)?.setOnPreferenceClickListener {
+            EngineDiagnosticsDialog.show(requireActivity())
+            true
+        }
+
         findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_REDUCE_VISUAL_EFFECTS)
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
@@ -456,6 +473,7 @@ class AdvancedSettingsFragment :
     companion object {
         const val KEY_OPEN_EXTENSIONS = "pref_open_extensions"
         const val KEY_OPEN_ABOUT_CONFIG = "pref_open_about_config"
+        const val KEY_ENGINE_DIAGNOSTICS = "pref_engine_diagnostics"
         const val KEY_EXPORT_BACKUP = "pref_export_backup"
         const val KEY_IMPORT_BACKUP = "pref_import_backup"
         const val URL_ABOUT_CONFIG = "about:config"

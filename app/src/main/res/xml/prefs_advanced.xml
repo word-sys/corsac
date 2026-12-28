@@ -29,6 +29,28 @@
 
     <PreferenceCategory
         app:iconSpaceReserved="false"
+        app:title="@string/settings_group_performance">
+
+        <ListPreference
+            app:defaultValue="auto"
+            app:entries="@array/pref_engine_performance_mode_entries"
+            app:entryValues="@array/pref_engine_performance_mode_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_engine_performance_mode"
+            app:title="@string/pref_engine_performance_mode_title"
+            app:useSimpleSummaryProvider="true" />
+
+        <Preference
+            app:iconSpaceReserved="false"
+            app:key="pref_engine_diagnostics"
+            app:persistent="false"
+            app:summary="@string/pref_engine_diagnostics_summary"
+            app:title="@string/pref_engine_diagnostics_title" />
+
+    </PreferenceCategory>
+
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
         app:title="@string/settings_group_data_saver">
 
         <SwitchPreferenceCompat

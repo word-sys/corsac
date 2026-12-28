@@ -229,6 +229,19 @@
         <item>block_all</item>
     </string-array>
 
+    <string-array name="pref_engine_performance_mode_entries">
+        <item>Auto (device-adaptive)</item>
+        <item>Balanced</item>
+        <item>Maximum speed</item>
+        <item>Low memory</item>
+    </string-array>
+    <string-array name="pref_engine_performance_mode_values">
+        <item>auto</item>
+        <item>balanced</item>
+        <item>max_speed</item>
+        <item>low_memory</item>
+    </string-array>
+
     <string-array name="pref_proxy_mode_entries">
         <item>Direct / System (default)</item>
         <item>Orbot SOCKS5 (127.0.0.1:9050)</item>

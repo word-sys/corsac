@@ -173,6 +173,12 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_REDUCE_VISUAL_EFFECTS, value).apply()
         }
 
+    var enginePerformanceMode: String
+        get() = normalizeEnginePerformanceMode(prefs.getString(KEY_ENGINE_PERFORMANCE_MODE, PERF_MODE_AUTO))
+        set(value) {
+            prefs.edit().putString(KEY_ENGINE_PERFORMANCE_MODE, normalizeEnginePerformanceMode(value)).apply()
+        }
+
     var imageLoadingPolicy: String
         get() = when (prefs.getString(KEY_IMAGE_LOADING_POLICY, IMAGES_ALLOW_ALL)) {
             IMAGES_FIRST_PARTY -> IMAGES_FIRST_PARTY
@@ -655,7 +661,19 @@ class CorsacPreferences(context: Context) {
         const val IDLE_SLEEP_6H = "6h"
         const val KEY_BLOCK_WEB_FONTS = "pref_block_web_fonts"
         const val KEY_REDUCE_VISUAL_EFFECTS = "pref_reduce_visual_effects"
+        const val KEY_ENGINE_PERFORMANCE_MODE = "pref_engine_performance_mode"
+        const val PERF_MODE_AUTO = "auto"
+        const val PERF_MODE_BALANCED = "balanced"
+        const val PERF_MODE_MAX_SPEED = "max_speed"
+        const val PERF_MODE_LOW_MEMORY = "low_memory"
         const val KEY_IMAGE_LOADING_POLICY = "pref_image_loading_policy"
+
+        fun normalizeEnginePerformanceMode(raw: String?): String = when (raw) {
+            PERF_MODE_BALANCED -> PERF_MODE_BALANCED
+            PERF_MODE_MAX_SPEED -> PERF_MODE_MAX_SPEED
+            PERF_MODE_LOW_MEMORY -> PERF_MODE_LOW_MEMORY
+            else -> PERF_MODE_AUTO
+        }
         const val IMAGES_ALLOW_ALL = "allow_all"
         const val IMAGES_FIRST_PARTY = "first_party"
         const val IMAGES_BLOCK_ALL = "block_all"

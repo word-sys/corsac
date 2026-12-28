@@ -141,6 +141,7 @@ class GeckoRuntimeManager(context: Context) {
             key == CorsacPreferences.KEY_BLOCK_WEB_FONTS ||
             key == CorsacPreferences.KEY_IMAGE_LOADING_POLICY ||
             key == CorsacPreferences.KEY_REDUCE_VISUAL_EFFECTS ||
+            key == CorsacPreferences.KEY_ENGINE_PERFORMANCE_MODE ||
             key == CorsacPreferences.KEY_HARDENED_JS_NO_JIT ||
             key == CorsacPreferences.KEY_PROXY_MODE ||
             key == CorsacPreferences.KEY_PROXY_HOST ||
@@ -228,6 +229,7 @@ class GeckoRuntimeManager(context: Context) {
                 reduceVisualEffects = prefs.reduceVisualEffectsEnabled,
                 hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
                 proxyConfig = prefs.proxyConfig,
+                performanceMode = prefs.enginePerformanceMode,
             )
             val builder = GeckoRuntimeSettings.Builder()
                 .configFilePath(configFile.absolutePath)
@@ -386,6 +388,7 @@ class GeckoRuntimeManager(context: Context) {
             reduceVisualEffects = prefs.reduceVisualEffectsEnabled,
             hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
             proxyConfig = prefs.proxyConfig,
+            performanceMode = prefs.enginePerformanceMode,
         )
     }
 
@@ -400,6 +403,7 @@ class GeckoRuntimeManager(context: Context) {
         reduceVisualEffects: Boolean = prefs.reduceVisualEffectsEnabled,
         hardenedJsNoJit: Boolean = prefs.hardenedJsNoJitEnabled,
         proxyConfig: ProxyConfig = prefs.proxyConfig,
+        performanceMode: String = prefs.enginePerformanceMode,
     ) {
         ensureRuntimeConfigFile(
             sendDoNotTrack = sendDoNotTrack,
@@ -411,6 +415,7 @@ class GeckoRuntimeManager(context: Context) {
             reduceVisualEffects = reduceVisualEffects,
             hardenedJsNoJit = hardenedJsNoJit,
             proxyConfig = proxyConfig,
+            performanceMode = performanceMode,
         )
     }
 
@@ -442,6 +447,10 @@ class GeckoRuntimeManager(context: Context) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), reduceVisualEffects = enabled)
     }
 
+    fun persistEnginePerformanceModePref(mode: String) {
+        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), performanceMode = mode)
+    }
+
     fun persistHardenedJsNoJitPref(enabled: Boolean) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), hardenedJsNoJit = enabled)
     }
@@ -460,8 +469,9 @@ class GeckoRuntimeManager(context: Context) {
         reduceVisualEffects: Boolean,
         hardenedJsNoJit: Boolean,
         proxyConfig: ProxyConfig,
+        performanceMode: String,
     ): File {
-        val tuning = resolveDeviceTuningProfile(appContext)
+        val tuning = resolveDeviceTuningProfile(appContext, performanceMode)
         val yaml = buildRuntimeConfigYaml(
             sendDoNotTrack = sendDoNotTrack,
             resistFingerprinting = resistFingerprinting,
@@ -574,6 +584,37 @@ class GeckoRuntimeManager(context: Context) {
             canvasAcceleratedCacheItems = 8192,
         )
 
+        internal val BALANCED_TUNING = EngineTuningProfile(
+            domIpcProcessCount = 2,
+            memoryCacheCapacityKb = 32768,
+            imageSurfaceCacheMaxKb = 65536,
+            mediaMemoryCacheMaxKb = 16384,
+            webRenderOptimizedShaders = true,
+            webRenderMaxPartialPresentRects = 1,
+            webRenderAllowPartialPresentBufferAge = true,
+            backdropFilterEnabled = true,
+            scrollDrivenAnimationsEnabled = false,
+            diskCacheSmartSizeEnabled = true,
+            diskCacheCapacityKb = 128000,
+            memoryCacheMaxEntrySizeKb = 4096,
+            imageDecodeBytesAtATime = 32768,
+            jsBytecodeCacheStrategy = 1,
+            dnsCacheEntries = 1800,
+            dnsCacheExpirationSeconds = 300,
+            webRenderPrecacheShaders = false,
+            initialPaintDelayMs = 5,
+            webContentIsolationStrategy = GeckoRuntimeSettings.STRATEGY_ISOLATE_HIGH_VALUE,
+            processPrelaunchEnabled = true,
+            jsGcParallelMarking = false,
+            jsGcParallelMarkingThresholdMb = 16,
+            jsGcMaxParallelMarkingThreads = 2,
+            jsNurseryMinKb = 512,
+            jsNurseryMaxKb = 32768,
+            styloThreads = -1,
+            canvasAcceleratedCacheSizeMb = 128,
+            canvasAcceleratedCacheItems = 4096,
+        )
+
         internal fun computeEngineTuningProfile(
             sdkInt: Int,
             totalMemBytes: Long,
@@ -592,12 +633,35 @@ class GeckoRuntimeManager(context: Context) {
             }
         }
 
-        internal fun resolveDeviceTuningProfile(context: Context): EngineTuningProfile {
+        internal fun computeEffectiveTuningProfile(
+            performanceMode: String,
+            sdkInt: Int,
+            totalMemBytes: Long,
+            isLowRamDevice: Boolean,
+            targetAbi: String,
+        ): EngineTuningProfile = when (CorsacPreferences.normalizeEnginePerformanceMode(performanceMode)) {
+            CorsacPreferences.PERF_MODE_MAX_SPEED -> MODERN_HIGH_RAM_TUNING
+            CorsacPreferences.PERF_MODE_BALANCED -> BALANCED_TUNING
+            CorsacPreferences.PERF_MODE_LOW_MEMORY -> LEGACY_LOW_RAM_TUNING
+            else -> computeEngineTuningProfile(sdkInt, totalMemBytes, isLowRamDevice, targetAbi)
+        }
+
+        internal fun resolveDeviceTuningProfile(
+            context: Context,
+            performanceMode: String = CorsacPreferences.PERF_MODE_AUTO,
+        ): EngineTuningProfile {
             val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-                ?: return LEGACY_LOW_RAM_TUNING
+                ?: return computeEffectiveTuningProfile(
+                    performanceMode = performanceMode,
+                    sdkInt = Build.VERSION.SDK_INT,
+                    totalMemBytes = 0L,
+                    isLowRamDevice = true,
+                    targetAbi = BuildConfig.TARGET_ABI,
+                )
             val memInfo = ActivityManager.MemoryInfo()
             am.getMemoryInfo(memInfo)
-            return computeEngineTuningProfile(
+            return computeEffectiveTuningProfile(
+                performanceMode = performanceMode,
                 sdkInt = Build.VERSION.SDK_INT,
                 totalMemBytes = memInfo.totalMem,
                 isLowRamDevice = am.isLowRamDevice,

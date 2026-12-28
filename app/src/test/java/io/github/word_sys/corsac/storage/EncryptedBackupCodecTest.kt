@@ -108,6 +108,7 @@ class EncryptedBackupCodecTest {
         permRepo.setPermission("https://example.com", "javascript", false)
         prefs.httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_ALWAYS
         prefs.blockWebFontsEnabled = true
+        prefs.enginePerformanceMode = CorsacPreferences.PERF_MODE_MAX_SPEED
         prefs.imageLoadingPolicy = CorsacPreferences.IMAGES_FIRST_PARTY
 
         val repo = BackupRepository(
@@ -149,6 +150,7 @@ class EncryptedBackupCodecTest {
 
         assertEquals(CorsacPreferences.HTTPS_ONLY_ALWAYS, CorsacPreferences(context).httpsOnlyMode)
         assertTrue(CorsacPreferences(context).blockWebFontsEnabled)
+        assertEquals(CorsacPreferences.PERF_MODE_MAX_SPEED, CorsacPreferences(context).enginePerformanceMode)
         assertEquals(CorsacPreferences.IMAGES_FIRST_PARTY, CorsacPreferences(context).imageLoadingPolicy)
         assertEquals("KagiTest", SearchEngineStore(context).getActiveEngine().name)
         assertEquals(6, ContainerStore(context).getAllContainers().size)

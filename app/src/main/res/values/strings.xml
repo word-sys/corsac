@@ -569,4 +569,10 @@
     <string name="protection_summary_stamp">Profile: %1$s\nZero GMS · Zero Telemetry · Zero Firebase\nv%2$s (%3$s)</string>
     <string name="pref_reduce_visual_effects_title">Reduce visual effects</string>
     <string name="pref_reduce_visual_effects_summary">Disable frosted-glass blur (backdrop-filter) for smoother scrolling; automatically applied on legacy devices. Restart required.</string>
+    <string name="settings_group_performance">Performance</string>
+    <string name="pref_engine_performance_mode_title">Engine performance mode</string>
+    <string name="pref_engine_diagnostics_title">Engine diagnostics</string>
+    <string name="pref_engine_diagnostics_summary">View active tuning profile, isolation, JIT, WebRender, and cache settings</string>
+    <string name="engine_diagnostics_title">Engine diagnostics</string>
+    <string name="engine_diagnostics_stamp">Mode: %1$s (%2$s)\nEngine: %3$s (%4$s)\nv%5$s (%6$s) · Zero GMS · Zero Telemetry</string>
 </resources>

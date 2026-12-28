@@ -146,4 +146,56 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("javascript.options.wasm: false"))
         assertTrue(yaml.contains("javascript.options.spectre.disable_for_isolated_content: false"))
     }
+
+    @Test
+    fun computeEffectiveTuningProfileHonorsExplicitModeOverrides() {
+        assertEquals(
+            GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            GeckoRuntimeManager.computeEffectiveTuningProfile(
+                performanceMode = io.github.word_sys.corsac.storage.CorsacPreferences.PERF_MODE_MAX_SPEED,
+                sdkInt = 23,
+                totalMemBytes = 3L * 1024 * 1024 * 1024,
+                isLowRamDevice = true,
+                targetAbi = "armeabi-v7a",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeManager.BALANCED_TUNING,
+            GeckoRuntimeManager.computeEffectiveTuningProfile(
+                performanceMode = io.github.word_sys.corsac.storage.CorsacPreferences.PERF_MODE_BALANCED,
+                sdkInt = 31,
+                totalMemBytes = 8L * 1024 * 1024 * 1024,
+                isLowRamDevice = false,
+                targetAbi = "arm64-v8a",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING,
+            GeckoRuntimeManager.computeEffectiveTuningProfile(
+                performanceMode = io.github.word_sys.corsac.storage.CorsacPreferences.PERF_MODE_LOW_MEMORY,
+                sdkInt = 31,
+                totalMemBytes = 8L * 1024 * 1024 * 1024,
+                isLowRamDevice = false,
+                targetAbi = "arm64-v8a",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            GeckoRuntimeManager.computeEffectiveTuningProfile(
+                performanceMode = io.github.word_sys.corsac.storage.CorsacPreferences.PERF_MODE_AUTO,
+                sdkInt = 31,
+                totalMemBytes = 8L * 1024 * 1024 * 1024,
+                isLowRamDevice = false,
+                targetAbi = "arm64-v8a",
+            ),
+        )
+        val balancedYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.BALANCED_TUNING,
+        )
+        assertTrue(balancedYaml.contains("dom.ipc.processCount: 2"))
+        assertTrue(balancedYaml.contains("fission.webContentIsolationStrategy: 2"))
+        assertTrue(balancedYaml.contains("gfx.webrender.allow-partial-present-buffer-age: true"))
+        assertTrue(balancedYaml.contains("gfx.canvas.accelerated.cache-size: 128"))
+    }
 }
