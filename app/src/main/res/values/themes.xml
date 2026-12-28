@@ -178,6 +178,10 @@
         <item name="corsacChromeAccentDark">@color/chrome_accent_dark</item>
         <item name="corsacChromeOnAccent">@color/chrome_on_accent</item>
         <item name="corsacChromeTouchHighlight">@color/chrome_touch_highlight</item>
+        <item name="corsacCornerRadiusSmall">0dp</item>
+        <item name="corsacCornerRadiusMedium">0dp</item>
+        <item name="corsacCornerRadiusPill">0dp</item>
+        <item name="corsacBorderWidth">@dimen/chrome_hairline</item>
         <item name="colorPrimary">?attr/corsacChromeAccent</item>
         <item name="colorPrimaryVariant">?attr/corsacChromeAccentDark</item>
         <item name="colorOnPrimary">?attr/corsacChromeOnAccent</item>
