@@ -44,28 +44,16 @@ for arg in "$@"; do
   esac
 done
 
-if [[ "$no_pgo" -eq 1 ]]; then
-  unset CORSAC_PGO_PROFILE CORSAC_PGO_JARLOG || true
-else
-  if [[ -z "$pgo_profile" && -f "$REPO_ROOT/upstream/pgo-profiles/merged.profdata" ]]; then
-    pgo_profile="$REPO_ROOT/upstream/pgo-profiles/merged.profdata"
-  fi
-  if [[ -n "$pgo_profile" ]]; then
-    export CORSAC_PGO_PROFILE="$pgo_profile"
-    if [[ -z "${CORSAC_PGO_JARLOG:-}" && -s "$REPO_ROOT/upstream/pgo-profiles/en-US.log" ]]; then
-      export CORSAC_PGO_JARLOG="$REPO_ROOT/upstream/pgo-profiles/en-US.log"
-    fi
-  fi
-fi
-
 case "$build_abi" in
   armeabi-v7a)
+    abi_slug="armv7"
     mozconfig_src="$REPO_ROOT/mozconfig"
     obj_dir="$REPO_ROOT/upstream/obj-corsac-armv7"
     aar_name="${GECKOVIEW_AAR_NAME:-geckoview-corsac-armv7.aar}"
     forbidden_re='^jni/(arm64-v8a|x86|x86_64)/'
     ;;
   arm64-v8a)
+    abi_slug="arm64"
     mozconfig_src="$REPO_ROOT/mozconfig-arm64"
     obj_dir="$REPO_ROOT/upstream/obj-corsac-arm64"
     aar_name="${GECKOVIEW_AAR_NAME_ARM64:-geckoview-corsac-arm64.aar}"
@@ -76,6 +64,35 @@ case "$build_abi" in
     exit 2
     ;;
 esac
+
+pgo_abi_dir="$REPO_ROOT/upstream/pgo-profiles/$abi_slug"
+if [[ "$no_pgo" -eq 1 ]]; then
+  unset CORSAC_PGO_PROFILE CORSAC_PGO_JARLOG || true
+else
+  if [[ -z "$pgo_profile" && -f "$pgo_abi_dir/merged.profdata" ]]; then
+    pgo_profile="$pgo_abi_dir/merged.profdata"
+  fi
+  if [[ -n "$pgo_profile" ]]; then
+    profile_meta="$(dirname "$pgo_profile")/profile-meta.env"
+    if [[ -f "$profile_meta" ]]; then
+      profile_abi="$(
+        set -a
+        # shellcheck disable=SC1090
+        source "$profile_meta"
+        set +a
+        printf '%s' "${PROFILE_ABI:-}"
+      )"
+      if [[ -n "$profile_abi" && "$profile_abi" != "$build_abi" ]]; then
+        echo "Cross-ABI PGO mismatch: $pgo_profile was collected for $profile_abi, not $build_abi." >&2
+        exit 1
+      fi
+    fi
+    export CORSAC_PGO_PROFILE="$pgo_profile"
+    if [[ -z "${CORSAC_PGO_JARLOG:-}" && -s "$pgo_abi_dir/en-US.log" ]]; then
+      export CORSAC_PGO_JARLOG="$pgo_abi_dir/en-US.log"
+    fi
+  fi
+fi
 
 if [[ ! -x "$GECKO_DIR/mach" ]]; then
   echo "Missing $GECKO_DIR/mach; run ./scripts/fetch-esr153.sh first." >&2

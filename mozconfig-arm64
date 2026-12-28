@@ -33,7 +33,7 @@ ac_add_options --enable-lto=thin
 export LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,--thinlto-jobs=4"
 
 if [ -n "${CORSAC_PGO_PROFILE:-}" ] && [ -f "$CORSAC_PGO_PROFILE" ]; then
-  ac_add_options --enable-profile-use
+  ac_add_options --enable-profile-use=cross
   ac_add_options --with-pgo-profile-path="$CORSAC_PGO_PROFILE"
 fi
 if [ -n "${CORSAC_PGO_JARLOG:-}" ] && [ -s "$CORSAC_PGO_JARLOG" ]; then

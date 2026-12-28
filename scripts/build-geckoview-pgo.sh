@@ -9,16 +9,12 @@ source "$REPO_ROOT/upstream.env"
 set +a
 
 GECKO_DIR="$REPO_ROOT/upstream/gecko"
-PGO_DIR="$REPO_ROOT/upstream/pgo-profiles"
-RAW_DIR="$PGO_DIR/raw"
-GEN_OBJDIR="$REPO_ROOT/upstream/obj-corsac-armv7-pgo-gen"
-GEN_APK="$PGO_DIR/geckoview_example-pgo-gen.apk"
-MERGED_PROFDATA="$PGO_DIR/merged.profdata"
-JARLOG_FILE="$PGO_DIR/en-US.log"
+PGO_ROOT="$REPO_ROOT/upstream/pgo-profiles"
 EXAMPLE_PKG="org.mozilla.geckoview_example"
 EXAMPLE_ACTIVITY="$EXAMPLE_PKG/.GeckoViewActivity"
 DEVICE_CONFIG="/data/local/tmp/${EXAMPLE_PKG}-geckoview-config.yaml"
 HTTP_PORT=8888
+SP3_PORT=8000
 
 export MOZBUILD_STATE_PATH="${MOZBUILD_STATE_PATH:-$HOME/.mozbuild}"
 if [[ -n "${RUST_VERSION:-}" && "$RUST_VERSION" != "UNPINNED" ]]; then
@@ -40,20 +36,25 @@ fi
 mode=""
 keep_objdir=0
 no_build=0
-use_abi="${TARGET_ABI:-armeabi-v7a}"
-speedometer_wait_s=180
+dry_run=0
+build_abi="${TARGET_ABI:-armeabi-v7a}"
+device_serial=""
+speedometer_wait_s=240
+stylebench_wait_s=60
+ares6_wait_s=60
 
 usage() {
   cat <<EOF
 Usage:
-  $0 --generate [--no-build] [--keep-objdir]
-  $0 --collect [--speedometer-wait=<seconds>]
-  $0 --use [--abi=armeabi-v7a|arm64-v8a]
+  $0 --generate [--abi=armeabi-v7a|arm64-v8a] [--no-build] [--keep-objdir] [--dry-run]
+  $0 --collect  [--abi=armeabi-v7a|arm64-v8a] [--serial=<adb-serial>] \\
+                [--speedometer-wait=<sec>] [--stylebench-wait=<sec>] [--ares6-wait=<sec>] [--dry-run]
+  $0 --use      [--abi=armeabi-v7a|arm64-v8a] [--dry-run]
 
-Three-stage Clang 21 C++ PGO pipeline (without =cross to avoid LLVM 21/22 Rust mismatch):
-  --generate   Build instrumented armeabi-v7a geckoview_example debug APK
-  --collect    Run Speedometer 3 + browsing workload on connected Note 4 and merge .profraw
-  --use        Build GeckoView AAR with --enable-profile-use + ThinLTO + -O3
+Three-stage per-ABI cross-language C++ and Rust PGO pipeline:
+  --generate   Build cross-PGO instrumented geckoview_example debug APK (--enable-profile-generate=cross)
+  --collect    Run Speedometer 3.1 + StyleBench + ARES-6 + Talos + browsing workloads and merge .profraw
+  --use        Build GeckoView AAR with --enable-profile-use=cross and MOZ_PGO_RUST=1
 EOF
 }
 
@@ -74,11 +75,23 @@ for arg in "$@"; do
     --no-build)
       no_build=1
       ;;
+    --dry-run)
+      dry_run=1
+      ;;
     --abi=armeabi-v7a|--abi=arm64-v8a)
-      use_abi="${arg#--abi=}"
+      build_abi="${arg#--abi=}"
+      ;;
+    --serial=*)
+      device_serial="${arg#--serial=}"
       ;;
     --speedometer-wait=*)
       speedometer_wait_s="${arg#--speedometer-wait=}"
+      ;;
+    --stylebench-wait=*)
+      stylebench_wait_s="${arg#--stylebench-wait=}"
+      ;;
+    --ares6-wait=*)
+      ares6_wait_s="${arg#--ares6-wait=}"
       ;;
     -h|--help)
       usage
@@ -97,13 +110,154 @@ if [[ -z "$mode" ]]; then
   exit 2
 fi
 
+case "$build_abi" in
+  armeabi-v7a)
+    abi_slug="armv7"
+    mozconfig_src="$REPO_ROOT/mozconfig"
+    gen_objdir="$REPO_ROOT/upstream/obj-corsac-armv7-pgo-gen"
+    ;;
+  arm64-v8a)
+    abi_slug="arm64"
+    mozconfig_src="$REPO_ROOT/mozconfig-arm64"
+    gen_objdir="$REPO_ROOT/upstream/obj-corsac-arm64-pgo-gen"
+    ;;
+  *)
+    echo "Unsupported ABI: $build_abi" >&2
+    exit 2
+    ;;
+esac
+
+PGO_ABI_DIR="$PGO_ROOT/$abi_slug"
+RAW_DIR="$PGO_ABI_DIR/raw"
+GEN_APK="$PGO_ABI_DIR/geckoview_example-pgo-gen.apk"
+MERGED_PROFDATA="$PGO_ABI_DIR/merged.profdata"
+JARLOG_FILE="$PGO_ABI_DIR/en-US.log"
+PROFILE_META="$PGO_ABI_DIR/profile-meta.env"
+USE_BUILD_LOG="$PGO_ABI_DIR/pgo-use-build.log"
+
+CLANG_VERSION="unknown"
+RUST_LLVM_VERSION="unknown"
+RUST_ACTUAL_VERSION="unknown"
+
+verify_llvm_match() {
+  if ! command -v rustc >/dev/null 2>&1; then
+    echo "rustc not found in PATH." >&2
+    exit 1
+  fi
+  local rust_verbose
+  rust_verbose="$(rustc --version --verbose)"
+  RUST_ACTUAL_VERSION="$(printf '%s\n' "$rust_verbose" | awk '/^release:/ {print $2}')"
+  RUST_LLVM_VERSION="$(printf '%s\n' "$rust_verbose" | awk '/^LLVM version:/ {print $3}')"
+
+  local clang_bin="$MOZBUILD_STATE_PATH/clang/bin/clang"
+  if [[ -x "$clang_bin" ]]; then
+    CLANG_VERSION="$("$clang_bin" --version | head -n 1 | sed -n 's/.*clang version \([0-9][0-9.]*\).*/\1/p')"
+    local clang_major="${CLANG_VERSION%%.*}"
+    local rust_llvm_major="${RUST_LLVM_VERSION%%.*}"
+    if [[ -z "$clang_major" || -z "$rust_llvm_major" || "$rust_llvm_major" != "$clang_major" ]]; then
+      echo "LLVM version mismatch: rustc $RUST_ACTUAL_VERSION uses LLVM $RUST_LLVM_VERSION, clang is $CLANG_VERSION." >&2
+      echo "Cross-language PGO requires matching LLVM major versions." >&2
+      exit 1
+    fi
+  fi
+}
+
+render_generate_mozconfig() {
+  python3 - "$mozconfig_src" "$abi_slug" <<'PYEOF'
+import pathlib, re, sys
+src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+abi_slug = sys.argv[2]
+src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_PROFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
+src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_JARLOG:-\}\".*?\nfi\n?", "", src, flags=re.S)
+out_lines = []
+for line in src.splitlines():
+    if "MOZ_OBJDIR=" in line:
+        out_lines.append(f"mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-corsac-{abi_slug}-pgo-gen")
+    elif "--enable-lto=" in line:
+        continue
+    elif line.startswith("export LDFLAGS="):
+        continue
+    else:
+        out_lines.append(line)
+out_lines.append("")
+out_lines.append("# Clang 21 + Rust 1.94.1 cross-language PGO instrumentation (activates MOZ_PGO_RUST=1).")
+out_lines.append("ac_add_options --enable-profile-generate=cross")
+print("\n".join(out_lines))
+PYEOF
+}
+
+render_collect_config() {
+  cat <<EOF
+env:
+  LLVM_PROFILE_FILE: "/data/user/0/${EXAMPLE_PKG}/files/pgo/default_%p_random_%m.profraw"
+  MOZ_JAR_LOG_FILE: "/data/user/0/${EXAMPLE_PKG}/files/pgo/en-US.log"
+prefs:
+EOF
+  if [[ "$build_abi" == "arm64-v8a" ]]; then
+    cat <<EOF
+  dom.ipc.processCount: 4
+  fission.webContentIsolationStrategy: 1
+  javascript.options.spectre.disable_for_isolated_content: true
+  browser.cache.memory.capacity: 65536
+  image.mem.surfacecache.max_size_kb: 131072
+  media.memory_cache_max_size: 32768
+  javascript.options.mem.gc_parallel_marking: true
+  gfx.canvas.accelerated: true
+  gfx.webrender.allow-partial-present-buffer-age: true
+  layout.css.backdrop-filter.enabled: true
+  layout.css.scroll-driven-animations.enabled: true
+EOF
+  else
+    cat <<EOF
+  dom.ipc.processCount: 1
+  fission.webContentIsolationStrategy: 2
+  browser.cache.memory.capacity: 16384
+  image.mem.surfacecache.max_size_kb: 32768
+  media.memory_cache_max_size: 8192
+  layout.css.backdrop-filter.enabled: false
+  layout.css.scroll-driven-animations.enabled: false
+EOF
+  fi
+}
+
+adb_cmd() {
+  if [[ -n "$device_serial" ]]; then
+    "$ADB" -s "$device_serial" "$@"
+  else
+    "$ADB" "$@"
+  fi
+}
+
 run_generate() {
+  verify_llvm_match
+  if [[ ! -f "$mozconfig_src" ]]; then
+    echo "Missing $mozconfig_src." >&2
+    exit 1
+  fi
+
+  if [[ "$dry_run" -eq 1 ]]; then
+    echo "PGO_STAGE=generate"
+    echo "PGO_ABI=$build_abi"
+    echo "RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-default}"
+    echo "RUST_VERSION=$RUST_ACTUAL_VERSION"
+    echo "RUST_LLVM_VERSION=$RUST_LLVM_VERSION"
+    echo "CLANG_VERSION=$CLANG_VERSION"
+    echo "MOZ_PGO_RUST=1"
+    echo "MOZCONFIG_SRC=$mozconfig_src"
+    echo "GEN_OBJDIR=$gen_objdir"
+    echo "PGO_ABI_DIR=$PGO_ABI_DIR"
+    echo "GEN_APK=$GEN_APK"
+    echo "--- GENERATED MOZCONFIG ---"
+    render_generate_mozconfig
+    return 0
+  fi
+
   if [[ ! -x "$GECKO_DIR/mach" ]]; then
     echo "Missing $GECKO_DIR/mach; run ./scripts/fetch-esr153.sh first." >&2
     exit 1
   fi
 
-  mkdir -p "$PGO_DIR"
+  mkdir -p "$PGO_ABI_DIR"
   local gva_rel="mobile/android/geckoview_example/src/main/java/org/mozilla/geckoview_example/GeckoViewActivity.java"
   local gva_abs="$GECKO_DIR/$gva_rel"
   local restored=0
@@ -140,27 +294,7 @@ if old not in src:
 p.write_text(src.replace(old, new, 1), encoding="utf-8")
 PYEOF
 
-  # Strip ThinLTO, LDFLAGS, and any PGO-use block; enable C++-only profile instrumentation.
-  python3 - "$REPO_ROOT/mozconfig" "$GECKO_DIR/mozconfig" <<'PYEOF'
-import pathlib, re, sys
-src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
-src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_PROFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
-src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_JARLOG:-\}\".*?\nfi\n?", "", src, flags=re.S)
-out_lines = []
-for line in src.splitlines():
-    if "MOZ_OBJDIR=" in line:
-        out_lines.append("mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-corsac-armv7-pgo-gen")
-    elif "--enable-lto=" in line:
-        continue
-    elif line.startswith("export LDFLAGS="):
-        continue
-    else:
-        out_lines.append(line)
-out_lines.append("")
-out_lines.append("# Clang 21 C++ PGO instrumentation (no =cross to avoid LLVM 21/22 Rust mismatch).")
-out_lines.append("ac_add_options --enable-profile-generate")
-pathlib.Path(sys.argv[2]).write_text("\n".join(out_lines) + "\n", encoding="utf-8")
-PYEOF
+  render_generate_mozconfig >"$GECKO_DIR/mozconfig"
 
   (
     cd "$GECKO_DIR"
@@ -172,33 +306,61 @@ PYEOF
     ./mach gradle :geckoview_example:assembleDebug
   )
 
-  local apk_out_dir="$GEN_OBJDIR/gradle/build/mobile/android/geckoview_example/outputs/apk/debug"
+  local apk_out_dir="$gen_objdir/gradle/build/mobile/android/geckoview_example/outputs/apk/debug"
   local apk_src
   apk_src="$(find "$apk_out_dir" -type f -name '*debug*.apk' 2>/dev/null | sort | tail -n 1 || true)"
   if [[ -z "$apk_src" || ! -f "$apk_src" ]]; then
     echo "No geckoview_example debug APK found under $apk_out_dir" >&2
     exit 1
   fi
-  cp "$apk_src" "$GEN_APK"
 
+  if ! unzip -Z1 "$apk_src" | grep -qx "lib/${build_abi}/libxul.so"; then
+    echo "Built APK missing lib/${build_abi}/libxul.so: $apk_src" >&2
+    exit 1
+  fi
+
+  cp "$apk_src" "$GEN_APK"
   cleanup_generate
   trap - EXIT INT TERM
 
-  if [[ "$keep_objdir" -eq 0 && -d "$GEN_OBJDIR" ]]; then
-    rm -rf "$GEN_OBJDIR"
+  if [[ "$keep_objdir" -eq 0 && -d "$gen_objdir" ]]; then
+    rm -rf "$gen_objdir"
   fi
 
   local apk_size apk_sha
   apk_size="$(stat -c '%s' "$GEN_APK")"
   apk_sha="$(sha256sum "$GEN_APK" | awk '{print $1}')"
+  echo "PGO_GEN_ABI=$build_abi"
   echo "PGO_GEN_APK=$GEN_APK"
   echo "PGO_GEN_APK_SIZE_BYTES=$apk_size"
   echo "PGO_GEN_APK_SHA256=$apk_sha"
 }
 
 run_collect() {
+  if [[ "$dry_run" -eq 1 ]]; then
+    echo "PGO_STAGE=collect"
+    echo "PGO_ABI=$build_abi"
+    echo "ADB_SERIAL=${device_serial:-auto}"
+    echo "PGO_ABI_DIR=$PGO_ABI_DIR"
+    echo "GEN_APK=$GEN_APK"
+    echo "SP3_PORT=$SP3_PORT"
+    echo "HTTP_PORT=$HTTP_PORT"
+    echo "SPEEDOMETER_WAIT_S=$speedometer_wait_s"
+    echo "STYLEBENCH_WAIT_S=$stylebench_wait_s"
+    echo "ARES6_WAIT_S=$ares6_wait_s"
+    echo "--- GECKOVIEW CONFIG YAML ---"
+    render_collect_config
+    return 0
+  fi
+
+  verify_llvm_match
+
   if [[ ! -f "$GEN_APK" ]]; then
-    echo "Missing $GEN_APK; run $0 --generate first." >&2
+    echo "Missing $GEN_APK; run $0 --generate --abi=$build_abi first." >&2
+    exit 1
+  fi
+  if ! unzip -Z1 "$GEN_APK" | grep -qx "lib/${build_abi}/libxul.so"; then
+    echo "Instrumented APK does not contain lib/${build_abi}/libxul.so: $GEN_APK" >&2
     exit 1
   fi
   if [[ ! -x "$ADB" ]]; then
@@ -210,15 +372,32 @@ run_collect() {
     exit 1
   fi
 
-  local dev_count
-  dev_count="$("$ADB" devices | awk 'NR>1 && $2=="device" {c++} END {print c+0}')"
-  if [[ "$dev_count" -ne 1 ]]; then
-    echo "Expected exactly 1 connected adb device, found $dev_count" >&2
-    exit 1
+  if [[ -n "$device_serial" ]]; then
+    if ! "$ADB" -s "$device_serial" get-state >/dev/null 2>&1; then
+      echo "ADB device '$device_serial' is not online." >&2
+      exit 1
+    fi
+  else
+    local dev_count
+    dev_count="$("$ADB" devices | awk 'NR>1 && $2=="device" {c++} END {print c+0}')"
+    if [[ "$dev_count" -ne 1 ]]; then
+      echo "Expected exactly 1 connected adb device (or pass --serial=<id>), found $dev_count" >&2
+      exit 1
+    fi
   fi
 
+  local device_model device_abi device_abilist
+  device_model="$(adb_cmd shell getprop ro.product.model | tr -d '\r')"
+  device_abi="$(adb_cmd shell getprop ro.product.cpu.abi | tr -d '\r')"
+  device_abilist="$(adb_cmd shell getprop ro.product.cpu.abilist | tr -d '\r')"
+  if ! printf '%s\n' "$device_abilist" | tr ',' '\n' | grep -qx "$build_abi"; then
+    echo "Connected device ($device_model, abilist=$device_abilist) does not support ABI $build_abi." >&2
+    exit 1
+  fi
+  echo "Target device: $device_model (primary=$device_abi, abilist=$device_abilist, collecting=$build_abi)"
+
   mkdir -p "$RAW_DIR"
-  rm -f "$RAW_DIR"/*.profraw "$RAW_DIR/en-US.log" "$MERGED_PROFDATA" "$JARLOG_FILE"
+  rm -f "$RAW_DIR"/*.profraw "$RAW_DIR/en-US.log" "$MERGED_PROFDATA" "$JARLOG_FILE" "$PROFILE_META"
 
   local server_pid=""
   local tmp_cfg=""
@@ -229,11 +408,12 @@ run_collect() {
       kill "$server_pid" >/dev/null 2>&1 || true
       wait "$server_pid" >/dev/null 2>&1 || true
     fi
-    "$ADB" reverse --remove "tcp:$HTTP_PORT" >/dev/null 2>&1 || true
-    "$ADB" shell rm -f "$DEVICE_CONFIG" >/dev/null 2>&1 || true
-    "$ADB" shell svc power stayon false >/dev/null 2>&1 || true
+    adb_cmd reverse --remove "tcp:$HTTP_PORT" >/dev/null 2>&1 || true
+    adb_cmd reverse --remove "tcp:$SP3_PORT" >/dev/null 2>&1 || true
+    adb_cmd shell rm -f "$DEVICE_CONFIG" >/dev/null 2>&1 || true
+    adb_cmd shell svc power stayon false >/dev/null 2>&1 || true
     if [[ "${installed:-0}" -eq 1 ]]; then
-      "$ADB" uninstall "$EXAMPLE_PKG" >/dev/null 2>&1 || true
+      adb_cmd uninstall "$EXAMPLE_PKG" >/dev/null 2>&1 || true
     fi
     if [[ -n "${tmp_cfg:-}" && -f "$tmp_cfg" ]]; then
       rm -f "$tmp_cfg"
@@ -241,78 +421,114 @@ run_collect() {
   }
   trap cleanup_collect EXIT INT TERM
 
-  echo "Installing instrumented $EXAMPLE_PKG..."
-  "$ADB" install -r "$GEN_APK"
+  echo "Installing instrumented $EXAMPLE_PKG ($build_abi)..."
+  adb_cmd install -r "$GEN_APK"
   installed=1
 
-  "$ADB" shell run-as "$EXAMPLE_PKG" rm -rf files/pgo
-  "$ADB" shell run-as "$EXAMPLE_PKG" mkdir -p files/pgo
+  adb_cmd shell run-as "$EXAMPLE_PKG" rm -rf files/pgo
+  adb_cmd shell run-as "$EXAMPLE_PKG" mkdir -p files/pgo
 
   tmp_cfg="$(mktemp)"
-  cat >"$tmp_cfg" <<EOF
-env:
-  LLVM_PROFILE_FILE: "/data/user/0/${EXAMPLE_PKG}/files/pgo/default_%p_random_%m.profraw"
-  MOZ_JAR_LOG_FILE: "/data/user/0/${EXAMPLE_PKG}/files/pgo/en-US.log"
-prefs:
-  dom.ipc.processCount: 1
-  fission.webContentIsolationStrategy: 2
-  browser.cache.memory.capacity: 16384
-  image.mem.surfacecache.max_size_kb: 32768
-  media.memory_cache_max_size: 8192
-  layout.css.backdrop-filter.enabled: false
-  layout.css.scroll-driven-animations.enabled: false
-EOF
-  "$ADB" push "$tmp_cfg" "$DEVICE_CONFIG" >/dev/null
+  render_collect_config >"$tmp_cfg"
+  adb_cmd push "$tmp_cfg" "$DEVICE_CONFIG" >/dev/null
 
-  python3 - "$GECKO_DIR/build/pgo" "$GECKO_DIR/third_party/webkit/PerformanceTests" "$HTTP_PORT" <<'PYEOF' &
-import functools, http.server, os, socketserver, sys
+  python3 - \
+    "$GECKO_DIR/build/pgo" \
+    "$GECKO_DIR/third_party/webkit/PerformanceTests" \
+    "$GECKO_DIR/testing/talos/talos" \
+    "$HTTP_PORT" \
+    "$SP3_PORT" <<'PYEOF' &
+import functools, http.server, os, signal, socketserver, sys, threading
 
-docroot = os.path.abspath(sys.argv[1])
+pgo_docroot = os.path.abspath(sys.argv[1])
 perfroot = os.path.abspath(sys.argv[2])
-port = int(sys.argv[3])
+talosroot = os.path.abspath(sys.argv[3])
+http_port = int(sys.argv[4])
+sp3_port = int(sys.argv[5])
+sp3_docroot = os.path.join(perfroot, "Speedometer3")
 
 class PgoHandler(http.server.SimpleHTTPRequestHandler):
     def translate_path(self, path):
         clean = path.split("?", 1)[0].split("#", 1)[0]
-        prefix = "/js-input/webkit/PerformanceTests"
-        if clean.startswith(prefix):
-            rel = clean[len(prefix):].lstrip("/")
+        if clean.startswith("/webkit/PerformanceTests"):
+            rel = clean[len("/webkit/PerformanceTests"):].lstrip("/")
             return os.path.join(perfroot, rel)
+        if clean.startswith("/talos"):
+            rel = clean[len("/talos"):].lstrip("/")
+            return os.path.join(talosroot, rel)
         return super().translate_path(path)
 
     def log_message(self, format, *args):
         pass
 
+class QuietHandler(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, format, *args):
+        pass
+
 class ReuseServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
+    daemon_threads = True
 
-handler = functools.partial(PgoHandler, directory=docroot)
-with ReuseServer(("127.0.0.1", port), handler) as httpd:
-    httpd.serve_forever()
+main_srv = ReuseServer(("127.0.0.1", http_port), functools.partial(PgoHandler, directory=pgo_docroot))
+sp3_srv = ReuseServer(("127.0.0.1", sp3_port), functools.partial(QuietHandler, directory=sp3_docroot))
+
+stop_event = threading.Event()
+def handle_term(signum, frame):
+    stop_event.set()
+    threading.Thread(target=main_srv.shutdown, daemon=True).start()
+    threading.Thread(target=sp3_srv.shutdown, daemon=True).start()
+
+signal.signal(signal.SIGTERM, handle_term)
+signal.signal(signal.SIGINT, handle_term)
+
+t_sp3 = threading.Thread(target=sp3_srv.serve_forever, daemon=True)
+t_sp3.start()
+try:
+    main_srv.serve_forever()
+finally:
+    sp3_srv.server_close()
+    main_srv.server_close()
 PYEOF
   server_pid="$!"
   sleep 1
 
-  "$ADB" reverse "tcp:$HTTP_PORT" "tcp:$HTTP_PORT"
-  "$ADB" shell svc power stayon usb
-  "$ADB" shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
-  "$ADB" logcat -c
+  adb_cmd reverse "tcp:$HTTP_PORT" "tcp:$HTTP_PORT"
+  adb_cmd reverse "tcp:$SP3_PORT" "tcp:$SP3_PORT"
+  adb_cmd shell svc power stayon usb
+  adb_cmd shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+  adb_cmd logcat -c
 
   open_url() {
     local url="$1"
     local wait_s="$2"
     echo "PGO workload: $url (${wait_s}s)"
-    "$ADB" shell am start -a android.intent.action.VIEW -d "$url" -n "$EXAMPLE_ACTIVITY" >/dev/null
+    adb_cmd shell am start -a android.intent.action.VIEW -d "$url" -n "$EXAMPLE_ACTIVITY" >/dev/null
     sleep "$wait_s"
   }
 
   local base="http://127.0.0.1:${HTTP_PORT}"
-  open_url "${base}/js-input/webkit/PerformanceTests/Speedometer3/index.html?startAutomatically=true" "$speedometer_wait_s"
+  local sp3_base="http://127.0.0.1:${SP3_PORT}"
+
+  open_url "${sp3_base}/index.html?startAutomatically=true" "$speedometer_wait_s"
+  open_url "${base}/webkit/PerformanceTests/StyleBench/index.html?gecko" "$stylebench_wait_s"
+  open_url "${base}/webkit/PerformanceTests/ARES-6/index.html?gecko" "$ares6_wait_s"
 
   local page
+  for page in \
+    talos/tests/perf-reftest-singletons/bloom-basic.html \
+    talos/tests/perf-reftest-singletons/attr-selector-1.html \
+    talos/tests/perf-reftest-singletons/slow-selector-1.html \
+    talos/tests/perf-reftest-singletons/style-sharing.html \
+    talos/tests/perf-reftest-singletons/abspos-reflow-1.html \
+    talos/tests/perf-reftest-singletons/deeply-nested-grid-1.html \
+    talos/tests/perf-reftest-singletons/svg-text-textLength-1.html \
+    talos/tests/perf-reftest-singletons/tiny-traversal-singleton.html; do
+    open_url "${base}/${page}" 3
+  done
+
   for page in blueprint/sample.html blueprint/forms.html blueprint/grid.html blueprint/elements.html; do
     open_url "${base}/${page}" 4
-    "$ADB" shell input swipe 720 1800 720 600 300 >/dev/null 2>&1 || true
+    adb_cmd shell input swipe 540 1600 540 600 300 >/dev/null 2>&1 || true
     sleep 1
   done
 
@@ -323,23 +539,23 @@ PYEOF
     js-input/sunspider/3d-raytrace.html \
     js-input/sunspider/crypto-aes.html \
     js-input/sunspider/string-tagcloud.html; do
-    open_url "${base}/${page}" 5
+    open_url "${base}/${page}" 4
   done
 
   open_url "https://en.wikipedia.org/wiki/Corsac_fox" 10
   for _ in 1 2 3; do
-    "$ADB" shell input swipe 720 1900 720 500 300 >/dev/null 2>&1 || true
+    adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
     sleep 2
   done
   open_url "https://www.iana.org/domains/reserved" 6
   open_url "https://example.com/" 5
 
   echo "Triggering clean Gecko shutdown to dump .profraw files..."
-  "$ADB" shell am start -a "${EXAMPLE_PKG}.SHUTDOWN" -n "$EXAMPLE_ACTIVITY" >/dev/null
+  adb_cmd shell am start -a "${EXAMPLE_PKG}.SHUTDOWN" -n "$EXAMPLE_ACTIVITY" >/dev/null
 
   local waited=0
-  while [[ "$waited" -lt 25 ]]; do
-    if ! "$ADB" shell ps | grep -q "$EXAMPLE_PKG"; then
+  while [[ "$waited" -lt 30 ]]; do
+    if ! adb_cmd shell ps | grep -q "$EXAMPLE_PKG"; then
       break
     fi
     sleep 1
@@ -348,11 +564,11 @@ PYEOF
   echo "WAIT_EXIT_SECONDS=$waited"
 
   local dump_hits
-  dump_hits="$("$ADB" logcat -d | grep -c "Calling __llvm_profile_dump()" || true)"
+  dump_hits="$(adb_cmd logcat -d | grep -c "Calling __llvm_profile_dump()" || true)"
   echo "PROFRAW_DUMP_LOG_HITS=$dump_hits"
 
   # Android 6 adb shell converts LF to CRLF on stdout; exec-out preserves binary tar streams.
-  "$ADB" exec-out run-as "$EXAMPLE_PKG" tar -cf - -C files/pgo . | tar -xf - -C "$RAW_DIR/"
+  adb_cmd exec-out run-as "$EXAMPLE_PKG" tar -cf - -C files/pgo . | tar -xf - -C "$RAW_DIR/"
 
   local -a profraw_files=()
   local f
@@ -377,8 +593,28 @@ PYEOF
     echo "JARLOG_BYTES=0"
   fi
 
+  local rust_funcs merged_sha collected_at
+  rust_funcs="$("$LLVM_PROFDATA" show --all-functions "$MERGED_PROFDATA" | grep -cE '(style|webrender|geckoservo|selectors)::' || true)"
+  merged_sha="$(sha256sum "$MERGED_PROFDATA" | awk '{print $1}')"
+  collected_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+
+  cat >"$PROFILE_META" <<EOF
+PROFILE_ABI=$build_abi
+RUST_VERSION=$RUST_ACTUAL_VERSION
+CLANG_VERSION=$CLANG_VERSION
+DEVICE_MODEL="$device_model"
+DEVICE_ABI=$device_abi
+PROFRAW_COUNT=${#profraw_files[@]}
+RUST_PROFILED_FUNCTIONS=$rust_funcs
+MERGED_PROFDATA_SHA256=$merged_sha
+COLLECTED_AT_UTC=$collected_at
+EOF
+
   echo "MERGED_PROFDATA=$MERGED_PROFDATA"
   echo "MERGED_PROFDATA_BYTES=$(stat -c '%s' "$MERGED_PROFDATA")"
+  echo "MERGED_PROFDATA_SHA256=$merged_sha"
+  echo "RUST_PROFILED_FUNCTIONS=$rust_funcs"
+  echo "PROFILE_META=$PROFILE_META"
   "$LLVM_PROFDATA" show --topn=10 "$MERGED_PROFDATA"
 
   if [[ "${#profraw_files[@]}" -lt 2 ]]; then
@@ -391,15 +627,58 @@ PYEOF
 }
 
 run_use() {
-  if [[ ! -f "$MERGED_PROFDATA" ]]; then
-    echo "Missing $MERGED_PROFDATA; run $0 --collect first." >&2
+  verify_llvm_match
+  if [[ ! -f "$mozconfig_src" ]]; then
+    echo "Missing $mozconfig_src." >&2
     exit 1
   fi
+
+  if [[ "$dry_run" -eq 1 ]]; then
+    echo "PGO_STAGE=use"
+    echo "PGO_ABI=$build_abi"
+    echo "RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-default}"
+    echo "RUST_VERSION=$RUST_ACTUAL_VERSION"
+    echo "RUST_LLVM_VERSION=$RUST_LLVM_VERSION"
+    echo "CLANG_VERSION=$CLANG_VERSION"
+    echo "MOZ_PGO_RUST=1"
+    echo "CORSAC_PGO_PROFILE=$MERGED_PROFDATA"
+    echo "CORSAC_PGO_JARLOG=$JARLOG_FILE"
+    echo "MOZCONFIG_SRC=$mozconfig_src"
+    echo "--- EFFECTIVE MOZCONFIG ---"
+    cat "$mozconfig_src"
+    return 0
+  fi
+
+  if [[ ! -f "$MERGED_PROFDATA" ]]; then
+    echo "Missing $MERGED_PROFDATA; run $0 --collect --abi=$build_abi first." >&2
+    exit 1
+  fi
+  if [[ -f "$PROFILE_META" ]]; then
+    local meta_abi
+    meta_abi="$(
+      set -a
+      # shellcheck disable=SC1090
+      source "$PROFILE_META"
+      set +a
+      printf '%s' "${PROFILE_ABI:-}"
+    )"
+    if [[ -n "$meta_abi" && "$meta_abi" != "$build_abi" ]]; then
+      echo "Cross-ABI PGO mismatch: $MERGED_PROFDATA belongs to $meta_abi, not $build_abi." >&2
+      exit 1
+    fi
+  fi
+
+  mkdir -p "$PGO_ABI_DIR"
   export CORSAC_PGO_PROFILE="$MERGED_PROFDATA"
   if [[ -s "$JARLOG_FILE" ]]; then
     export CORSAC_PGO_JARLOG="$JARLOG_FILE"
   fi
-  exec "$REPO_ROOT/scripts/build-geckoview.sh" --abi="$use_abi"
+  "$REPO_ROOT/scripts/build-geckoview.sh" --abi="$build_abi" 2>&1 | tee "$USE_BUILD_LOG"
+  local backend_warns
+  backend_warns="$(grep -c '\[-Wbackend-plugin\]' "$USE_BUILD_LOG" || true)"
+  echo "PGO_USE_ABI=$build_abi"
+  echo "PGO_BACKEND_PLUGIN_WARNINGS=$backend_warns"
+  echo "PGO_USE_BUILD_LOG=$USE_BUILD_LOG"
 }
 
 case "$mode" in
