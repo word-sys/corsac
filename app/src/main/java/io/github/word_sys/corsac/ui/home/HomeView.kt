@@ -19,6 +19,12 @@ import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
 
+data class HomeLayoutConfig(
+    val showWordmark: Boolean = true,
+    val showQuickChips: Boolean = true,
+    val showTopSites: Boolean = true,
+)
+
 class HomeView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
@@ -42,6 +48,12 @@ class HomeView @JvmOverloads constructor(
     private var lastRenderedPrivateMode: Boolean? = null
     private var tokens: ResolvedThemeTokens = ThemeController.activeTokens(context)
     private var uiSurfaceStyle: UiSurfaceStyle = tokens.surfaceStyle
+    private var layoutConfig: HomeLayoutConfig = HomeLayoutConfig()
+
+    fun applyLayoutConfig(config: HomeLayoutConfig) {
+        layoutConfig = config
+        applySectionVisibility(lastRenderedPrivateMode ?: false)
+    }
 
     fun applyTokens(next: ResolvedThemeTokens) {
         tokens = next
@@ -141,7 +153,33 @@ class HomeView @JvmOverloads constructor(
             }
         }
 
+        applySectionVisibility(isPrivate)
         topSitesAdapter.submitList(topSites)
+    }
+
+    private fun applySectionVisibility(isPrivate: Boolean) {
+        binding.homeBrandRow.visibility = if (layoutConfig.showWordmark) View.VISIBLE else View.GONE
+        binding.homeQuickChips.visibility = if (layoutConfig.showQuickChips) View.VISIBLE else View.GONE
+        val showTopSitesNow = !isPrivate && layoutConfig.showTopSites
+        binding.homeTopSitesSection.visibility = if (showTopSitesNow) View.VISIBLE else View.GONE
+        val hasUpper = layoutConfig.showWordmark || layoutConfig.showQuickChips || isPrivate
+        binding.homeSectionDivider.visibility = if (showTopSitesNow && hasUpper) View.VISIBLE else View.GONE
+
+        val density = resources.displayMetrics.density
+        val topPadPx = if (!layoutConfig.showWordmark && !isPrivate) (16f * density).toInt() else 0
+        binding.homeQuickChips.setPadding(
+            binding.homeQuickChips.paddingLeft,
+            topPadPx,
+            binding.homeQuickChips.paddingRight,
+            binding.homeQuickChips.paddingBottom,
+        )
+        (binding.homePrivateNotice.layoutParams as? MarginLayoutParams)?.let { lp ->
+            val desiredTopMargin = if (!layoutConfig.showWordmark) (16f * density).toInt() else 0
+            if (lp.topMargin != desiredTopMargin) {
+                lp.topMargin = desiredTopMargin
+                binding.homePrivateNotice.layoutParams = lp
+            }
+        }
     }
 
     fun submitTopSites(topSites: List<TopSite>) {

@@ -2708,6 +2708,7 @@ class BrowserActivity :
             dynamicToolbarController.isEnabled = prefs.hideToolbarOnScroll
         }
         binding.browserToolbar.swipeToSwitchTabsEnabled = prefs.urlBarSwipeToSwitchTabs
+        binding.homeView.applyLayoutConfig(prefs.homeLayoutConfig)
         pullToRefreshPrefEnabled = prefs.pullToRefreshEnabled
         updateSwipeRefreshEnabled()
     }

@@ -317,6 +317,13 @@
     <string name="settings_section_unavailable">This settings section is not available yet</string>
     <string name="settings_group_general">General</string>
     <string name="settings_group_appearance">Appearance</string>
+    <string name="settings_group_home_page">Home page</string>
+    <string name="pref_home_show_wordmark_title">Show brand header</string>
+    <string name="pref_home_show_wordmark_summary">Display the Corsac logo and wordmark on the new tab page</string>
+    <string name="pref_home_show_quick_chips_title">Show quick action chips</string>
+    <string name="pref_home_show_quick_chips_summary">Display Bookmarks, History, Downloads, and Extensions shortcuts</string>
+    <string name="pref_home_show_top_sites_title">Show Top sites grid</string>
+    <string name="pref_home_show_top_sites_summary">Display pinned and frequently visited site shortcuts</string>
     <string name="pref_homepage_title">Homepage</string>
     <string name="pref_homepage_dialog_title">Homepage URL</string>
     <string name="pref_restore_tabs_title">Restore tabs on startup</string>

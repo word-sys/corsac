@@ -89,4 +89,31 @@
 
     </PreferenceCategory>
 
+    <PreferenceCategory
+        app:iconSpaceReserved="false"
+        app:title="@string/settings_group_home_page">
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="pref_home_show_wordmark"
+            app:summary="@string/pref_home_show_wordmark_summary"
+            app:title="@string/pref_home_show_wordmark_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="pref_home_show_quick_chips"
+            app:summary="@string/pref_home_show_quick_chips_summary"
+            app:title="@string/pref_home_show_quick_chips_title" />
+
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="pref_home_show_top_sites"
+            app:summary="@string/pref_home_show_top_sites_summary"
+            app:title="@string/pref_home_show_top_sites_title" />
+
+    </PreferenceCategory>
+
 </androidx.preference.PreferenceScreen>

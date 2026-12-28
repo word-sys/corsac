@@ -272,6 +272,9 @@ class BackupRepository(
         put("uiShapeStyle", preferences.uiShapeStyle.prefValue)
         put("toolbarDensity", preferences.toolbarDensity.prefValue)
         put("showCardBorders", preferences.showCardBorders)
+        put("homeShowWordmark", preferences.homeShowWordmark)
+        put("homeShowQuickChips", preferences.homeShowQuickChips)
+        put("homeShowTopSites", preferences.homeShowTopSites)
     }
 
     private fun decodePreferences(obj: JSONObject): Int {
@@ -373,6 +376,9 @@ class BackupRepository(
                 applied++
             }
         }
+        if (obj.has("homeShowWordmark")) { preferences.homeShowWordmark = obj.optBoolean("homeShowWordmark"); applied++ }
+        if (obj.has("homeShowQuickChips")) { preferences.homeShowQuickChips = obj.optBoolean("homeShowQuickChips"); applied++ }
+        if (obj.has("homeShowTopSites")) { preferences.homeShowTopSites = obj.optBoolean("homeShowTopSites"); applied++ }
         return applied
     }
 

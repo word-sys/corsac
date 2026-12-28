@@ -4,6 +4,7 @@ package io.github.word_sys.corsac.storage
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.preference.PreferenceManager
+import io.github.word_sys.corsac.ui.home.HomeLayoutConfig
 import io.github.word_sys.corsac.ui.settings.ToolbarDensity
 import io.github.word_sys.corsac.ui.settings.UiShapeStyle
 import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
@@ -217,6 +218,31 @@ class CorsacPreferences(context: Context) {
             shapeStyle = uiShapeStyle,
             toolbarDensity = toolbarDensity,
             showBorders = showCardBorders,
+        )
+
+    var homeShowWordmark: Boolean
+        get() = prefs.getBoolean(KEY_HOME_SHOW_WORDMARK, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_HOME_SHOW_WORDMARK, value).apply()
+        }
+
+    var homeShowQuickChips: Boolean
+        get() = prefs.getBoolean(KEY_HOME_SHOW_QUICK_CHIPS, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_HOME_SHOW_QUICK_CHIPS, value).apply()
+        }
+
+    var homeShowTopSites: Boolean
+        get() = prefs.getBoolean(KEY_HOME_SHOW_TOP_SITES, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_HOME_SHOW_TOP_SITES, value).apply()
+        }
+
+    val homeLayoutConfig: HomeLayoutConfig
+        get() = HomeLayoutConfig(
+            showWordmark = homeShowWordmark,
+            showQuickChips = homeShowQuickChips,
+            showTopSites = homeShowTopSites,
         )
 
     var imageLoadingPolicy: String
@@ -737,6 +763,9 @@ class CorsacPreferences(context: Context) {
         const val KEY_HIDE_TOOLBAR_ON_SCROLL = "pref_hide_toolbar_on_scroll"
         const val KEY_URL_BAR_SWIPE_TABS = "pref_url_bar_swipe_tabs"
         const val KEY_PULL_TO_REFRESH = "pref_pull_to_refresh"
+        const val KEY_HOME_SHOW_WORDMARK = "pref_home_show_wordmark"
+        const val KEY_HOME_SHOW_QUICK_CHIPS = "pref_home_show_quick_chips"
+        const val KEY_HOME_SHOW_TOP_SITES = "pref_home_show_top_sites"
         const val KEY_SEARCH_SUGGESTIONS = "pref_search_suggestions"
         const val KEY_SEARCH_SUGGESTIONS_PRIVATE = "pref_search_suggestions_private"
         const val KEY_TRACKING_PROTECTION = "pref_tracking_protection"
@@ -806,6 +835,9 @@ class CorsacPreferences(context: Context) {
             KEY_URL_BAR_SWIPE_TABS,
             KEY_PULL_TO_REFRESH,
             KEY_PRIVATE_FLAG_SECURE,
+            KEY_HOME_SHOW_WORDMARK,
+            KEY_HOME_SHOW_QUICK_CHIPS,
+            KEY_HOME_SHOW_TOP_SITES,
         )
         const val MIN_FONT_SIZE_PERCENT = 75
         const val MAX_FONT_SIZE_PERCENT = 200
