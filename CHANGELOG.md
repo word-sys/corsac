@@ -9,6 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-29
+
+### Added
+
+#### Theme Studio, Curated Palettes & Multi-Shape UI
+- **5 New Curated Built-In Palettes (10 Total):** Added WCAG-AA-verified **Nord**, **Catppuccin Mocha**, **Solarized Dark**, **Gruvbox Dark**, and **Slate Blue** alongside Follow system, Ultra-Sharp Light, Ultra-Sharp Dark, AMOLED Pure Black, and Classic Gray.
+- **Pure-XML Theme Studio (`ThemeStudioFragment`):** Added a live Theme Gallery & Custom Theme Studio accessible from Settings → Appearance & general with an interactive mini-browser preview card, preset/custom swatch carousel, RGB/HSL/hex token editor with live WCAG contrast warning badge, duplicate/delete/reset, and SAF JSON export/import.
+- **Opt-In Runtime Shapes & Toolbar Density (`CorsacDrawableFactory`):** Added **`UiShapeStyle`** (`Sharp 0dp` default, `Subtle 4dp`, `Rounded 10dp`, `Pill 18dp`), **`ToolbarDensity`** (`Compact` / `Standard` / `Comfortable`), and **Show card borders** toggle applied live across toolbars, chips, cards, popups, dialogs, and switches via `ThemeApplier` and `ResolvedThemeTokens`.
+- **Encrypted Backup Sync:** Extended `.corsac-backup` export/import (`BackupRepository`) with `customThemes`, `appTheme`, `uiShapeStyle`, `toolbarDensity`, `showCardBorders`, and `about:home` layout toggles while staying backward-compatible with `v0.3.x` archives.
+
+#### Daily-Driver UX & Real-Time Downloads
+- **Horizontal URL Bar Swipe Tab Switching:** Swipe left/right on the address bar to move between open tabs in the same privacy mode (toggleable in Appearance settings, default on).
+- **Long-Press Back/Forward Session History Sheet:** Added per-tab history snapshots (`SessionHistoryDelegate` + `TabHistoryPopup`) to jump directly across back/forward entries from the overflow menu.
+- **Tab Tray Live Search & Container Badges:** Added a toggleable live search bar in `TabTrayFragment` (auto-shown at `>= 4` tabs) and themed container chips showing `ALL (N)` and per-container counts.
+- **Customizable `about:home` Layout:** Added independent Appearance toggles to show/hide the brand wordmark, quick action chips, and Top Sites grid while keeping zero-Gecko cold start.
+- **Real-Time Download Progress & Controls:** Inserted `RUNNING` rows immediately on download start with live throttled progress (`downloadedBytes`, `totalBytes`, speed), inline **Pause / Resume** (HTTP `Range` `206` with clean restart fallback) and **Cancel** buttons in `DownloadsFragment`, active system `DownloadManager` polling, and ongoing silent progress notifications with Pause/Resume/Cancel actions (`DownloadNotificationController` + `DownloadActionReceiver`).
+- **Engine Diagnostics & Speedometer 3.1 Runner:** Added read-only `Engine Diagnostics` dialog in Settings and reusable `scripts/bench-speedometer.sh` (with single-tab isolation, warmup, and cooldown).
+
+### Improved
+
+#### Cross-Language LTO + Per-ABI Cross-PGO Engine (`engine-esr153-ddb95fa1bb32-v0.4.0`)
+- **LLVM 21 Toolchain Match:** Pinned **Rust `1.94.1`** alongside **Mozilla Clang `21.1.8`** so both compilers emit matching LLVM `21.1.8` bitcode.
+- **True Cross-Language LTO & Per-ABI Cross-PGO:** Upgraded `mozconfig`, `mozconfig-arm64`, and `scripts/build-geckoview-pgo.sh` to `--enable-lto=cross` (`thin`) and per-ABI `--enable-profile-generate=cross` / `--enable-profile-use=cross` covering both C++ and Rust (Stylo CSS + WebRender).
+- **Native Device PGO Profiles:**
+  - `arm64-v8a` (Galaxy S10+): `18` `.profraw` files, `483,781` functions (`7,044` Rust), `57.46B` executed counts, `391 KiB` jarlog; `libxul.so` shrunk **`-5.12 MiB`** uncompressed (`159.49 → 147.22 MiB`), hash-mismatch warnings dropped `20,221 → 94` (**`-99.54%`**).
+  - `armeabi-v7a` (Galaxy Note 4): `11` `.profraw` files, `482,655` functions (`16,733` Rust), `27.73B` executed counts, `391 KiB` jarlog; `libxul.so` shrunk **`-1.67 MiB`** uncompressed (`119.94 → 112.71 MiB`), hash-mismatch warnings dropped to `93`.
+- **Modern Isolation, SpiderMonkey GC & Shell Hot Paths:** Enabled `dom.ipc.processCount = 4`, `dom.ipc.processPrelaunch.enabled = true`, `fission.webContentIsolationStrategy = 1` (unlocking Spectre-free isolated content), `gc_parallel_marking`, `self_hosted_cache`, `baselinejit.offthread_compilation_strategy = 3`, `64/128/32 MiB` caches, WebRender buffer-age reuse, and Canvas2D cache capping on legacy 3 GB devices; optimized `ThemeController` (`ThreadLocal<TypedValue>`), `BrowserToolbarView`, and `HomeView` hot paths, and refreshed `app/src/main/baseline-prof.txt`.
+- **Verified Speedometer 3.1 Wins vs. Firefox on Both Devices:**
+  - **Galaxy S10+ (`arm64-v8a`):** **`8.32`** median (`8.32 / 8.33 / 7.86`) vs. Firefox `162.0.2` live **`7.79`** (**`+0.53` / `+6.8%`**; **`+1.33` / `+19.0%`** vs. `v0.3.1`'s `6.99`); cold start median **`265 ms`**; `idle-home` **`50.46 MiB` PSS**.
+  - **Galaxy Note 4 (`armeabi-v7a`, Android 6.0.1):** **`2.02`** median (`2.02 / 2.01 / 2.03`) vs. Firefox `143.0.4` **`1.91`** (**`+0.11` / `+5.7%`**; **`+0.05` / `+2.5%`** vs. `v0.3.1`'s `1.97`); cold start median **`357 ms`**; `1-tab` **`267.66 MiB` PSS** (**`-164.82 MiB` / `-38.1%`** vs. `v0.3.1`).
+
+### Fixed
+- **AMOLED & Active Palette Propagation:** Replaced hardcoded `R.style.Theme_Corsac` in all 5 full-screen `DialogFragment`s (`Extensions`, `TabTray`, `Bookmarks`, `History`, `Downloads`), bottom sheets, popups, and dialogs with active palette styling and system bar tinting — pixel-verified `(0, 0, 0)` on both S10+ and Note 4.
+- **Extensions Menu Button Sizing & Visual Alignment:** Replaced mismatched `TextView`/`Button` controls in `fragment_extensions.xml` with equal-height, equal-baseline buttons (`INSTALL .XPI` and `BROWSE ADD-ONS (AMO)`: exact `154 px` == `154 px` on S10+, `176 px` == `176 px` on Note 4, `0 px` delta) and normalized row/overflow menu spacing and WCAG contrast across all themes.
+- **High-DPI Drawable Double-Scaling (`CorsacDrawableFactory`):** Switched cache-hit and cache-miss paths to `state.newDrawable().mutate()` (without `Resources`) to prevent Android from multiplying already-scaled pixel stroke widths and corner radii by `densityDpi / 160` (`2.625×` on S10+, `4×` on `xxxhdpi`) and prevent `setSize()` callers from mutating cached `ConstantState` entries.
+- **Website Color Scheme Cold-Start Reset:** Worked around upstream `GeckoRuntimeSettings.Builder.build()` omitting `mPreferredColorScheme` by calling `settings.setPreferredColorScheme(...)` after `builder.build()` in `GeckoRuntimeManager.buildRuntimeSettings(...)`. Verified `Dark` and `Light` persist across `am force-stop` and cold reopen on Android 6.0.1.
+
 ## [0.3.1] - 2026-12-27
 
 ### Fixed
@@ -153,7 +190,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Stability & quality gates:** `LeakWatch` `24/24` collected (`0` leaks), background idle CPU `0%` in `top`/`dumpsys cpuinfo` (`~0.24%` of 8 cores via `/proc/stat`), debug `StrictMode` clean, `8/8` API 23 instrumentation smoke tests, `179/179` unit tests, `0` `lintRelease` errors, and SPDX/hygiene checks (`162/162` OK).
 - **Reproducible release & rebase tooling:** `scripts/rebase-esr.sh` (with `--dry-run`), `scripts/bump-version.sh`, env-var-only release signing, `scripts/build-release.sh` (with v1/v2 `apksigner verify` and `SHA256SUMS`), and `scripts/generate-mpl-source-manifest.sh`.
 
-[Unreleased]: https://github.com/word-sys/corsac/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/word-sys/corsac/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/word-sys/corsac/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/word-sys/corsac/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/word-sys/corsac/compare/v0.2.1...v0.3.0
+[0.2.1]: https://github.com/word-sys/corsac/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/word-sys/corsac/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/word-sys/corsac/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/word-sys/corsac/releases/tag/v0.1.0

@@ -802,3 +802,14 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 | Theme Studio & `Pill 18dp` / `Rounded 10dp` on API 23 | **PASS** | Clean rendering with zero clipping/outline artifacts on Android 6.0.1 |
 | Website color scheme persistence | **PASS** | `Dark` & `Light` both persisted across `am force-stop` and cold reopen (`PREFERS_DARK=true` / `PREFERS_LIGHT=true`) |
 | Logcat audit (`8,127` lines) | **PASS** | `FATAL_EXCEPTION=0`, `CORSAC_ANDROID_RUNTIME=0`, `CORSAC_NATIVE_SIGNALS=0`, `API23_R8_LINKAGE_ERRORS=0`, `MISSING_OMNI_ASSETS=0`, `LMKD_OR_OOM_CORSAC=0` |
+
+### Final `v0.4.0` Release Verification (`0.4.0-esr153`, `versionCode = 7`)
+
+- **Pipeline:** `./scripts/build-release.sh --abi=all` (`unsigned` staging pass prior to interactive release signing)
+- **Hygiene & Audits:** `check-repo-hygiene: OK`, `check-license-headers: OK (226 files checked)`, `audit-xml-api23: OK`
+- **Engine Audits (both ABIs):** `audit-aar: PASS`, `audit-symbols: PASS` (`11` libs each), `audit-dex-api23: PASS` (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded)
+- **Unit Tests & Lint:** `:app:testDebugUnitTest` **`332/332` passed** (`67` suites, `0` failures, `0` errors, `0` skipped); `:app:lintRelease` **`0` errors**
+- **Staged Unsigned APKs (`dist/`):**
+  - `corsac-0.4.0-esr153-armeabi-v7a-release.apk`: **`81,514,038 B` (`77.74 MiB`)**, `DEX_COUNT=1` (`4,067` classes), `BASELINE_PROFILE=PRESENT (3012 B)`, `audit-apk: PASS` (`SHA-256: eefc34fbf45402546655f1817e43dfe73e8b43ff990c5f79daf125aa734b43b8`)
+  - `corsac-0.4.0-esr153-arm64-v8a-release.apk`: **`84,154,312 B` (`80.26 MiB`)**, `DEX_COUNT=1` (`4,067` classes), `BASELINE_PROFILE=PRESENT (3012 B)`, `ELF64_16KB_ALIGNMENT=PASS`, `audit-apk: PASS` (`SHA-256: 821f6c15c023c85fbae929975e86b3abd0609e7891d4ef0472fea3e39d7d35cb`)
+- **MPL-2.0 & Checksums:** `dist/MPL-2.0-SOURCE-OFFER.txt` (`15` patches, `SHA-256: 7cd824a3bc2397b65431dfef6d67d10d4383483ede14237f263401faf0a81f8c`), `dist/SHA256SUMS`: verified **`OK`**.

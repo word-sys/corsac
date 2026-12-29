@@ -23,18 +23,20 @@
 
 Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0esr_RELEASE`, supported upstream through September 2027) with a compact, classic Android XML Views shell built specifically to stay fast and lean on memory-constrained hardware such as the Samsung Galaxy Note 4 (`SM-N910C`, 3 GB RAM, Android 6.0.1).
 
-- **Custom API 23 Engine:** Upstream `esr153` is kept out of Git (`upstream/gecko/`, gitignored) and patched via an ordered 15-patch `MPL-2.0` stack ([patches/series](patches/series)) covering API 24–26+ Java/NDK/Rust guards, WebRender/GPU compatibility on Android 6.0.1, runtime memory defaults, and trimmed `omni.ja` assets (`-2.64 MiB` / `-23.1%`), compiled with **Clang 21 C++ PGO + ThinLTO + `-O3` + Rust `opt-level=3`**.
-- **Zero-Bloat Shell:** Standalone Android XML Views (`ViewBinding`, `RecyclerView`, `Room`, `PreferenceFragmentCompat`) with strict **`0dp` ultra-sharp styling** (`0dp` corners/elevation, `1dp` dividers, `miter`/`square` icons, selectable **Ultra-Sharp Light**, **Ultra-Sharp Dark**, **AMOLED Pure Black**, **Classic Gray**, and **Follow system** themes, and crisp `110–180 ms` motion tokens).
+- **Custom API 23 Engine:** Upstream `esr153` is kept out of Git (`upstream/gecko/`, gitignored) and patched via an ordered 15-patch `MPL-2.0` stack ([patches/series](patches/series)) covering API 24–26+ Java/NDK/Rust guards, WebRender/GPU compatibility on Android 6.0.1, runtime memory defaults, and trimmed `omni.ja` assets (`-2.64 MiB` / `-23.1%`), compiled with **Clang `21.1.8` + Rust `1.94.1` (matching LLVM `21.1.8`) true Cross-Language LTO (`--enable-lto=cross`) and per-ABI Cross-PGO (`--enable-profile-use=cross`, `-O3`, Rust `opt-level=3`)**.
+- **Zero-Bloat Shell & Theme Studio:** Standalone Android XML Views (`ViewBinding`, `RecyclerView`, `Room`, `PreferenceFragmentCompat`) with strict **`0dp` Ultra-Sharp** as the default, **10 curated built-in palettes** (Light, Dark, AMOLED Pure Black, Classic Gray, Nord, Catppuccin Mocha, Solarized Dark, Gruvbox Dark, Slate Blue, Follow system), a pure-XML **Theme Studio** with live preview & WCAG contrast guard, opt-in corner shapes (`Sharp 0dp`, `Subtle 4dp`, `Rounded 10dp`, `Pill 18dp`), toolbar density (`Compact` / `Standard` / `Comfortable`), and crisp `110–180 ms` motion tokens.
 - **Zero Telemetry & Zero GMS:** No Jetpack Compose, no `android-components`, no Fenix code, no Glean/Nimbus/Pocket/FxA/WebAuthn-FIDO2, no Google Play Services, and no Firebase.
 - **Dual-ABI Per-ABI Builds:** Separate lean APKs for both **32-bit `armeabi-v7a`** (legacy/3 GB RAM devices) and **64-bit `arm64-v8a`** (16 KB ELF page-aligned for Android 15+ and modern devices).
 
 ## Features
 
 ### Browser Chrome & Navigation
-- **Configurable Dynamic Toolbar:** Switch between **Top** and **Bottom** toolbar placement with scroll-hiding behavior that keeps `position: fixed` web bars aligned cleanly.
+- **Configurable Dynamic Toolbar & Gestures:** Switch between **Top** and **Bottom** toolbar placement with scroll-hiding behavior, horizontal **URL bar swipe** tab switching, and **long-press Back/Forward** per-tab session history jumps (`TabHistoryPopup`).
+- **Customizable `about:home` & Theme Studio:** Toggle brand wordmark, quick action chips, and Top Sites grid independently while keeping zero-Gecko cold start; customize colors, shapes (`0dp`–`18dp`), density, and card borders live in **Theme Studio** with encrypted `.corsac-backup` sync.
 - **AwesomeScreen:** Fast URL/search overlay with `Top Sites`, `Bookmarks`, and `History` panels, live search suggestions, custom search engines, and a `Paste & Go` chip.
 - **Custom Tabs & OAuth:** Custom Tabs service and activity supporting `https://` and custom-scheme OAuth redirects.
 - **Local & Incoming File Support:** Safely open supported `file://` and `content://` documents (`html`, `xhtml`, `txt`, `xml`, `svg`, images, and inline PDFs via PDF.js) in new tabs, with strict private app-storage path blocking and API 23 runtime permission handling.
+- **Real-Time Downloads:** Live `RUNNING` progress rows (byte count, transfer speed, progress bar) with inline **Pause / Resume** (HTTP `Range` `206` with clean fallback) and **Cancel** buttons plus silent ongoing progress notifications with Pause/Resume/Cancel actions.
 - **Page Tools:** Find in Page, Request Desktop Site, Add to Home Screen, and Save as PDF / Print.
 
 ### Native WebExtensions (`.xpi` & AMO)
@@ -46,7 +48,7 @@ Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0es
 ### Memory-Aware Tabs, Containers & Private Browsing
 - **Tab Containers & Auto-Sleep:** Lightweight containers (`Personal`, `Work`, `Social`, `Shopping`, `Disposable`, and custom containers) backed by `GeckoSessionSettings.contextId` isolation, plus configurable idle tab auto-sleep (`Off` / `15m` / `1h` / `6h`) and Data-Saver web-font/image controls.
 - `TabStore` and `SessionPool` with a dynamic warm-session cap (`3` → `2` warm sessions on 3 GB devices when extensions are active), `onTrimMemory` suspension/restore, and persistent session restore (`tabs.json`).
-- Full-screen grid `TabTrayFragment` with tab thumbnails, Normal/Private switch, and Undo Close.
+- Full-screen grid `TabTrayFragment` with live tab search, container filter chips with count badges (`ALL (N)`), tab thumbnails, Normal/Private switch, `SLEEP` badges, and Undo Close.
 - Isolated Private Browsing context with a persistent close-all notification and zero disk persistence of tabs, history, or site permission overrides.
 
 ### Privacy, Site Permissions & Reader Mode
@@ -62,37 +64,34 @@ Corsac pairs a modern **Firefox ESR 153** `GeckoView` engine (`FIREFOX_153_9_0es
 | Key | Value |
 | :--- | :--- |
 | Application ID | `io.github.word_sys.corsac` |
-| Current Release | `0.3.1-esr153` (`versionCode = 6`) |
+| Current Release | `0.4.0-esr153` (`versionCode = 7`) |
 | License | `MPL-2.0` ([LICENSE](LICENSE)) |
 | Engine Base | Firefox ESR 153 (`FIREFOX_153_9_0esr_RELEASE`, commit `ddb95fa1bb32`) |
 | Android SDK | `minSdk 23` / `targetSdk 34` / `compileSdk 35` |
 | Target ABIs | `armeabi-v7a` (`arm-linux-androideabi`) &middot; `arm64-v8a` (`aarch64-linux-android`, 16 KB ELF aligned) |
-| Build Toolchains | Android NDK `r29` · Rust `1.96.1` · JDK `17` |
+| Build Toolchains | Android NDK `r29` · Mozilla Clang `21.1.8` · Rust `1.94.1` (LLVM `21.1.8`) · JDK `17` |
 | Reference Hardware | Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`) &middot; Samsung Galaxy S10+ (`SM-G975F`, Android `12` / API `31`, `arm64-v8a`) |
-| UI Stack | Pure Android XML Views, `ViewBinding`, `RecyclerView`, `Room`, `0dp` Ultra-Sharp design |
+| UI Stack | Pure Android XML Views, `ViewBinding`, `RecyclerView`, `Room`, `0dp` Ultra-Sharp default + opt-in Theme Studio |
 
-## Verified Benchmarks (Galaxy Note 4, `SM-N910C`, Android 6.0.1 / API 23)
+## Verified `v0.4.0` Benchmarks (Galaxy S10+ & Galaxy Note 4)
 
-Measured on the `v0.1.0-esr153` reference device (Exynos 5433 8-core, Mali-T760, 3 GB RAM, `armeabi-v7a`, Android `6.0.1` / API `23`):
+Measured on R8-minified, non-debuggable per-ABI release APKs built with **Cross-Language LTO (`thin`) + native per-ABI Cross-PGO (`-O3`, Rust `opt-level=3`)**:
 
-| Metric | Verified Result | Details |
+| Metric | Galaxy S10+ (`arm64-v8a`, Android 12) | Galaxy Note 4 (`armeabi-v7a`, Android 6.0.1 / API 23) |
 | :--- | :--- | :--- |
-| Cold start (signed R8 release APK) | **`397 ms`** median | `386 / 397 / 432 ms` `TotalTime` (`406 ms` `WaitTime`) |
-| Cold start (`releaseDebuggable`, `about:home`) | `522 ms` median | `90.7 MB` parent-only RSS, `0` Gecko child processes |
-| RAM — `idle-home` PSS (`cap = 2`) | `313.87 MiB` | `321,405 KB` (`4` processes) |
-| RAM — `1-tab` PSS (`cap = 2`) | `393.18 MiB` | `402,618 KB` (`4` processes) |
-| RAM — `5-tabs` PSS (`cap = 2`) | `391.76 MiB` | `401,163 KB` (`5` processes) |
-| RAM — `10-tabs` PSS (`cap = 2`) | `388.40 MiB` | `397,722 KB` (`5` processes) |
-| RAM — `with-extensions` PSS | `405.87 MiB` | `415,609 KB` (`uBlock Origin` + `Dark Reader`, `5` processes, `0` OOM/`lmkd` kills) |
-| Background idle CPU (`onStop()`) | **`0%`** | `top` / `dumpsys cpuinfo`; `~0.24%` of 8 cores via `/proc/<pid>/stat` |
-| Memory leak stress test (`LeakWatch`) | **`PASS`** | `24/24` closed tabs collected, `0` leak suspects |
-| R8 release APK size (`armeabi-v7a`, `v0.1.0`, `useLegacyPackaging = false`) | `137.76 MiB` signed | `144,452,020 B` (`v1` + `v2` signatures; `137.69 MiB` / `144,376,705 B` unsigned) |
-| R8 release APK size (`v0.2.1`, compressed `.so` downloads) | **`76.42 MiB`** / **`79.78 MiB`** | Unsigned: `80,131,821 B` (`armeabi-v7a`, `-44.5%`) &middot; `83,652,167 B` (`arm64-v8a`, `-54.8%`, `16 KB` aligned) |
-| Installed `/data/app` flash (`v0.1.0`, `useLegacyPackaging = false`) | `140.10 MiB` | `v0.2.1` enables `useLegacyPackaging = true` for smaller downloads (`~+65 MiB` extracted flash on API 23) |
-| Verified WebExtensions | **`PASS`** | **uBlock Origin** (`1.78.0` / `1.78.2` from AMO), **Dark Reader** (`4.9.138` from AMO), **Decentraleyes** (`3.0.3` local `.xpi` SAF sideload + clean uninstall); Private Browsing opt-in isolation verified |
-| Automated & Release QA | **`PASS`** | `18/18` Note 4 RC scenarios `PASS`, `MPL-2.0` source-offer (`16/16` checksums) `PASS`, `179/179` unit tests `PASS`, `8/8` Note 4 instrumentation tests `PASS`, `lintRelease` `0` errors |
+| **Speedometer 3.1** (3 runs, clean 1-tab) | **`8.32`** median (`8.32 / 8.33 / 7.86`, `121.17 ms` geomean) | **`2.02`** median (`2.02 / 2.01 / 2.03`, `497.94 ms` geomean) |
+| **vs. Firefox** | **`+0.53` (`+6.8%`)** vs. live Firefox `162.0.2` (`7.79` median) | **`+0.11` (`+5.7%`)** vs. Firefox `143.0.4` (`1.91`) |
+| **vs. Corsac `v0.3.1`** | **`+1.33` (`+19.0%`)** vs. `6.99` | **`+0.05` (`+2.5%`)** vs. `1.97` |
+| **Cold start** (`about:home`, 5 runs) | **`265 ms`** median (`252–279 ms`) | **`357 ms`** median (`355–357 ms`, 1 `am start` outlier) |
+| **RAM — `idle-home` PSS** (1 proc) | **`50.46 MiB`** (`51,670 KB`) | **`61.84 MiB`** (`63,322 KB`, `1,487.58 MiB` free) |
+| **RAM — `1-tab` PSS** (`example.com`) | `525.17 MiB` (`6` procs, Fission + prelaunch) | **`267.66 MiB`** (`4` procs, **`-38.1%`** vs. `v0.3.1`, `1,226.35 MiB` free) |
+| **RAM — `5-tabs` PSS** *(incl. PDF.js, Gemini)* | `1,675.79 MiB` (`11` procs) | `681.43 MiB` (`5` procs, `892.92 MiB` free) |
+| **APK size** (unsigned, compressed `.so`) | **`80.26 MiB`** (`84,154,864 B`, `ELF64_16KB_ALIGNMENT=PASS`) | **`77.74 MiB`** (`81,514,038 B`, `lib/arm/` `125.62 MiB` extracted) |
+| **AMOLED / Theme Studio / Extensions QA** | **`PASS`** (`#000000` on all 5 dialogs, `154 px == 154 px` buttons) | **`PASS`** (`#000000` on all 5 dialogs, `176 px == 176 px` buttons) |
+| **IME / WebGL2 / PDF.js / Reader / Downloads** | **`PASS`** (`Mali-G51` WebGL2, live progress + notifications) | **`PASS`** (Patch `0015` `contenteditable` + Gemini IME, IDN guard, `prefers-color-scheme` persistence) |
+| **Logcat & Automated Gates** | **`0` crashes / `0` R8 / `0` `lmkd`** (`36,989` lines) | **`0` crashes / `0` API 23 errors / `0` `lmkd`** (`8,127` lines) · `332/332` unit tests · `0` `lintRelease` errors |
 
-See [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), [docs/RELEASE_QA_v0.1.0.md](docs/RELEASE_QA_v0.1.0.md), and [docs/EXTENSIONS_QA.md](docs/EXTENSIONS_QA.md) for full logs and methodology.
+*Earlier `v0.1.0`–`v0.3.1` baselines (including `0%` background idle CPU, `LeakWatch` `24/24` zero-leak pass, and uBlock Origin / Dark Reader / Decentraleyes verification) remain recorded in [docs/PERFORMANCE_REPORT.md](docs/PERFORMANCE_REPORT.md), [docs/RELEASE_QA_v0.1.0.md](docs/RELEASE_QA_v0.1.0.md), and [docs/EXTENSIONS_QA.md](docs/EXTENSIONS_QA.md).*
 
 ## Installing a Release APK (`adb install`)
 
@@ -105,20 +104,20 @@ Verify checksums before installing:
 ```bash
 sha256sum -c SHA256SUMS
 # Optional signature check:
-apksigner verify --verbose --print-certs corsac-0.3.1-esr153-arm64-v8a-release.apk
+apksigner verify --verbose --print-certs corsac-0.4.0-esr153-arm64-v8a-release.apk
 ```
 
 Install over ADB:
 
 ```bash
 # Modern 64-bit device (fresh install)
-adb install corsac-0.3.1-esr153-arm64-v8a-release.apk
+adb install corsac-0.4.0-esr153-arm64-v8a-release.apk
 
 # Legacy 32-bit device (fresh install)
-adb install corsac-0.3.1-esr153-armeabi-v7a-release.apk
+adb install corsac-0.4.0-esr153-armeabi-v7a-release.apk
 
 # In-place upgrade of an existing release install (same signing key)
-adb install -r corsac-0.3.1-esr153-arm64-v8a-release.apk
+adb install -r corsac-0.4.0-esr153-arm64-v8a-release.apk
 ```
 
 > **Note:** Switching from a debug build to a signed release build requires `adb uninstall io.github.word_sys.corsac` first because the signing keys differ.
