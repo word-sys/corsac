@@ -9,6 +9,9 @@ import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.graphics.ColorUtils
 import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import io.github.word_sys.corsac.storage.CorsacPreferences
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -297,5 +300,30 @@ class ThemeControllerTest {
                 assertNotEquals("$palette accent differs from bg", bg, accent)
             }
         }
+    }
+
+    @Test
+    fun runtimeSettingsBuilderPreservesSavedWebColorSchemeAfterBuild() {
+        val manager = GeckoRuntimeManager(context)
+        val prefs = CorsacPreferences(context)
+        val configFile = File(context.cacheDir, "test-config.yaml")
+
+        ThemeController.setWebColorScheme(context, ColorSchemeMode.DARK)
+        assertEquals(
+            GeckoRuntimeSettings.COLOR_SCHEME_DARK,
+            manager.buildRuntimeSettings(prefs, configFile).preferredColorScheme,
+        )
+
+        ThemeController.setWebColorScheme(context, ColorSchemeMode.LIGHT)
+        assertEquals(
+            GeckoRuntimeSettings.COLOR_SCHEME_LIGHT,
+            manager.buildRuntimeSettings(prefs, configFile).preferredColorScheme,
+        )
+
+        ThemeController.setWebColorScheme(context, ColorSchemeMode.FOLLOW_SYSTEM)
+        assertEquals(
+            GeckoRuntimeSettings.COLOR_SCHEME_SYSTEM,
+            manager.buildRuntimeSettings(prefs, configFile).preferredColorScheme,
+        )
     }
 }

@@ -195,31 +195,6 @@ class GeckoRuntimeManager(context: Context) {
         val runtime = synchronized(lock) {
             runtimeInstance?.let { return@synchronized it }
             val prefs = attachedPreferences ?: CorsacPreferences(appContext)
-            val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
-            val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
-            val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
-            val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
-            val sb = mapSafeBrowsing(prefs.safeBrowsingEnabled, prefs.safeBrowsingRealTimeEnabled)
-            val defaultBlockingSettings = ContentBlocking.Settings.Builder()
-                .antiTracking(tp.antiTracking)
-                .strictSocialTrackingProtection(tp.strictSocialTrackingProtection)
-                .cookiePurging(tp.cookiePurging)
-                .safeBrowsing(sb.categories)
-                .safeBrowsingGlobalCacheEnabled(sb.globalCacheEnabled)
-                .safeBrowsingRealTimeEnabled(sb.realTimeEnabled)
-                .cookieBehavior(cookieBehavior)
-                .cookieBehaviorPrivateMode(cookieBehavior)
-                .queryParameterStrippingEnabled(qpsNormal)
-                .queryParameterStrippingPrivateBrowsingEnabled(qpsPrivate)
-                .queryParameterStrippingStripList(DEFAULT_QUERY_STRIP_LIST)
-                .bounceTrackingProtectionMode(btpMode)
-                .enhancedTrackingProtectionLevel(tp.etpLevel)
-                .enhancedTrackingProtectionCategory(tp.etpCategory)
-                .build()
-                .apply {
-                    setSafeBrowsingV5Enabled(sb.v5Enabled)
-                }
-
             val (trrMode, trrUri) = resolveEffectiveDohConfig(prefs)
             val configFile = ensureRuntimeConfigFile(
                 sendDoNotTrack = prefs.sendDoNotTrackEnabled,
@@ -233,34 +208,7 @@ class GeckoRuntimeManager(context: Context) {
                 proxyConfig = prefs.proxyConfig,
                 performanceMode = prefs.enginePerformanceMode,
             )
-            val builder = GeckoRuntimeSettings.Builder()
-                .configFilePath(configFile.absolutePath)
-                .javaScriptEnabled(true)
-                .extensionsProcessEnabled(true)
-                .extensionsWebAPIEnabled(true)
-                .contentBlocking(defaultBlockingSettings)
-                .allowInsecureConnections(mapHttpsOnlyMode(prefs.httpsOnlyMode))
-                .trustedRecursiveResolverMode(trrMode)
-                .globalPrivacyControlEnabled(prefs.globalPrivacyControlEnabled)
-                .preferredColorScheme(ThemeController.resolveGeckoColorScheme(appContext))
-                .automaticFontSizeAdjustment(prefs.automaticFontSizing)
-                .consoleOutput(BuildConfig.DEBUG)
-                .remoteDebuggingEnabled(prefs.remoteDebuggingEnabled)
-                .aboutConfigEnabled(true)
-            if (trrUri.isNotEmpty()) {
-                builder.trustedRecursiveResolverUri(trrUri)
-            }
-            if (!prefs.automaticFontSizing) {
-                builder.fontSizeFactor(prefs.fontSizeFactor)
-            }
-            val settings = builder.build()
-            val excludedDomains = prefs.dohExcludedDomains
-            if (excludedDomains.isNotEmpty()) {
-                settings.setTrustedRecursiveResolverExcludedDomains(excludedDomains)
-            }
-            val (fppNormal, fppPrivate) = mapFingerprintingProtection(prefs.fingerprintingProtectionMode)
-            settings.setFingerprintingProtection(fppNormal)
-            settings.setFingerprintingProtectionPrivateBrowsing(fppPrivate)
+            val settings = buildRuntimeSettings(prefs, configFile, trrMode, trrUri)
 
             GeckoRuntime.create(appContext, settings).also {
                 runtimeInstance = it
@@ -269,6 +217,69 @@ class GeckoRuntimeManager(context: Context) {
         }
         created?.let { onRuntimeCreated?.invoke(it) }
         return runtime
+    }
+
+    internal fun buildRuntimeSettings(
+        prefs: CorsacPreferences,
+        configFile: File,
+        trrMode: Int = resolveEffectiveDohConfig(prefs).first,
+        trrUri: String = resolveEffectiveDohConfig(prefs).second,
+    ): GeckoRuntimeSettings {
+        val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
+        val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
+        val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
+        val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
+        val sb = mapSafeBrowsing(prefs.safeBrowsingEnabled, prefs.safeBrowsingRealTimeEnabled)
+        val defaultBlockingSettings = ContentBlocking.Settings.Builder()
+            .antiTracking(tp.antiTracking)
+            .strictSocialTrackingProtection(tp.strictSocialTrackingProtection)
+            .cookiePurging(tp.cookiePurging)
+            .safeBrowsing(sb.categories)
+            .safeBrowsingGlobalCacheEnabled(sb.globalCacheEnabled)
+            .safeBrowsingRealTimeEnabled(sb.realTimeEnabled)
+            .cookieBehavior(cookieBehavior)
+            .cookieBehaviorPrivateMode(cookieBehavior)
+            .queryParameterStrippingEnabled(qpsNormal)
+            .queryParameterStrippingPrivateBrowsingEnabled(qpsPrivate)
+            .queryParameterStrippingStripList(DEFAULT_QUERY_STRIP_LIST)
+            .bounceTrackingProtectionMode(btpMode)
+            .enhancedTrackingProtectionLevel(tp.etpLevel)
+            .enhancedTrackingProtectionCategory(tp.etpCategory)
+            .build()
+            .apply {
+                setSafeBrowsingV5Enabled(sb.v5Enabled)
+            }
+
+        val builder = GeckoRuntimeSettings.Builder()
+            .configFilePath(configFile.absolutePath)
+            .javaScriptEnabled(true)
+            .extensionsProcessEnabled(true)
+            .extensionsWebAPIEnabled(true)
+            .contentBlocking(defaultBlockingSettings)
+            .allowInsecureConnections(mapHttpsOnlyMode(prefs.httpsOnlyMode))
+            .trustedRecursiveResolverMode(trrMode)
+            .globalPrivacyControlEnabled(prefs.globalPrivacyControlEnabled)
+            .automaticFontSizeAdjustment(prefs.automaticFontSizing)
+            .consoleOutput(BuildConfig.DEBUG)
+            .remoteDebuggingEnabled(prefs.remoteDebuggingEnabled)
+            .aboutConfigEnabled(true)
+        if (trrUri.isNotEmpty()) {
+            builder.trustedRecursiveResolverUri(trrUri)
+        }
+        if (!prefs.automaticFontSizing) {
+            builder.fontSizeFactor(prefs.fontSizeFactor)
+        }
+        val settings = builder.build()
+        // Work around upstream GeckoRuntimeSettings.updateSettings() omitting mPreferredColorScheme in Builder.build().
+        settings.setPreferredColorScheme(ThemeController.resolveGeckoColorScheme(appContext))
+        val excludedDomains = prefs.dohExcludedDomains
+        if (excludedDomains.isNotEmpty()) {
+            settings.setTrustedRecursiveResolverExcludedDomains(excludedDomains)
+        }
+        val (fppNormal, fppPrivate) = mapFingerprintingProtection(prefs.fingerprintingProtectionMode)
+        settings.setFingerprintingProtection(fppNormal)
+        settings.setFingerprintingProtectionPrivateBrowsing(fppPrivate)
+        return settings
     }
 
     fun updateSettings(

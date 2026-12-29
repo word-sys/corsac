@@ -731,3 +731,74 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 | Gemini prompt IME | **PASS** | `mInputShown=true`, typed `CorsacQA` cleanly into `Ask Gemini` prompt with zero crash |
 | Extensions / AMO smoke check | **PASS** | `Browse Add-ons (AMO)` loaded `addons.mozilla.org/en-GB/firefox/` (`Add-ons for Firefox Android`) cleanly |
 | Logcat audit (`36,989` lines) | **PASS** | `FATAL_EXCEPTION=0`, `CORSAC_ANDROID_RUNTIME=0`, `CORSAC_NATIVE_SIGNALS=0`, `R8_REFLECTION_ERRORS=0`, `LMKD_OR_OOM_CORSAC=0` |
+
+## v0.4.0 — Galaxy Note 4 (`armeabi-v7a`, Android 6.0.1 / API 23) Full Release QA & Benchmarks
+
+- **Date (UTC):** `2026-12-28`
+- **Device:** Samsung Galaxy Note 4 (`SM-N910C`, Android `6.0.1` / API `23`, `armeabi-v7a`, `1440×2560` `640dpi` `xxxhdpi`, serial `4100fe9fe4b813f3`)
+- **Build Under Test:** Non-debuggable, R8-minified, resource-shrunk `armeabi-v7a` release APK (`versionName = 0.3.1-esr153`, `versionCode = 6`, debug-signed QA copy `81,580,457 B`, `v1`+`v2`+`v3` verified, `primaryCpuAbi=armeabi-v7a`) with the `v0.4.0` native Cross-LTO + Cross-PGO `armeabi-v7a` engine AAR (`engine-esr153-ddb95fa1bb32-v0.4.0`).
+
+### Website Color Scheme Persistence Fix Caught on Device
+
+- **Root cause:** Upstream `GeckoRuntimeSettings.updateSettings()` (called by `GeckoRuntimeSettings.Builder.build()`) omits `mPreferredColorScheme`, silently resetting it back to `COLOR_SCHEME_SYSTEM (-1)` on every cold start so pages followed the device theme after force-stop and reopen.
+- **Fix:** Extracted `GeckoRuntimeManager.buildRuntimeSettings(...)` and applied `settings.setPreferredColorScheme(ThemeController.resolveGeckoColorScheme(appContext))` **after** `builder.build()` (zero engine recompile needed for either ABI). Added regression test `runtimeSettingsBuilderPreservesSavedWebColorSchemeAfterBuild` (`67` suites, `332/332` tests passed).
+- **Live Note 4 verification (Android 6.0.1, no OS dark mode):**
+  - Select **Dark** → `am force-stop` → cold launch: **`PREFERS_DARK=true PREFERS_LIGHT=false`**
+  - Select **Light** → `am force-stop` → cold launch: **`PREFERS_DARK=false PREFERS_LIGHT=true`**
+
+### `armeabi-v7a` Release APK Composition & Installed Footprint
+
+| Section | Compressed (B) | Uncompressed (B) | APK MiB |
+| :--- | ---: | ---: | ---: |
+| `lib/` (`11` `armeabi-v7a` libs) | `69,362,339` | `131,717,976` | `66.15` |
+| `classes*.dex` (`DEX_COUNT=1`, `4,067` classes) | `1,990,691` | `4,519,608` | `1.90` |
+| `res/` | `347,739` | `707,517` | `0.33` |
+| `assets/` | `9,219,226` | `9,302,387` | `8.79` |
+| `other` | `515,122` | `560,114` | `0.49` |
+| **`TOTAL APK`** *(unsigned)* | **`81,514,038`** | — | **`77.74`** |
+
+- **Audits:** `audit-apk: PASS`, `minSdkVersion=23`, `LIB_ABIS=armeabi-v7a`, `DEX_COUNT=1` (`4,067` classes), `BASELINE_PROFILE=PRESENT (3012 B)`.
+- **Installed `/data/app` Footprint:** `base.apk` `77.80 MiB` (`81,580,457 B`) + `lib/arm/` **`125.62 MiB`** (`131,717,976 B`, `libxul.so` **`118,183,060 B` / `112.71 MiB`** — `-1.67 MiB` vs. `v0.3.1`'s `127.29 MiB` and `-3.60 MiB` vs. `v0.3.0`'s `129.22 MiB`).
+
+### Speedometer 3.1 Benchmarks (`SM-N910C`, `scripts/bench-speedometer.sh --runs 3`)
+
+| Build | Runs (Score) | Median Score | Mean Score | Median Geomean | Delta vs Firefox `143.0.4` (`1.91`) | Delta vs `v0.3.1` (`1.97`) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| **Corsac (`v0.4.0` engine)** | `2.02 / 2.01 / 2.03` | **`2.02`** | **`2.02`** | **`497.94 ms`** | **`+0.11` (`+5.7%`)** | **`+0.05` (`+2.5%`)** |
+| Corsac `v0.3.1` *(prior ref)* | — | `1.97` | — | — | `+0.06` (`+3.1%`) | `0.00` |
+| Firefox `143.0.4` *(prior ref)* | — | `1.91` | — | — | `0.00` | `-0.06` (`-3.0%`) |
+
+- **Slowest suites (median run):** `TodoMVC-jQuery=1961.0ms`, `NewsSite-Next=1106.0ms`, `React-Stockcharts-SVG=1099.5ms`, `NewsSite-Nuxt=989.6ms`, `Perf-Dashboard=768.7ms`.
+
+### Cold-Start & Memory Benchmarks (`SM-N910C`, Android 6.0.1 / API 23)
+
+- **Cold Start (`scripts/bench-cold-start.sh`, `about:home`, 5 runs):**
+  - `TotalTime`: **`median=357 ms`** (runs: `356 / 355 / 3389 / 357 / 357 ms`; Run 3 was an `am start` outlier while `ThisTime=296ms` / `WaitTime=303ms`) — matches `v0.3.1`'s `356 ms` median (`-34 ms` vs. `v0.3.0`'s `391 ms`).
+  - `WaitTime`: **`min=303 median=364 max=364 ms`**.
+- **Memory (`scripts/bench-memory.sh`):**
+
+| Scenario | Processes | Total PSS | Total RSS | Max VSZ | Device Free RAM |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `idle-home` (`about:home`) | `1` | **`63,322 KB` (`61.84 MiB`)** | **`74,412 KB` (`72.67 MiB`)** | `1,173,252 KB` (`1,145.75 MiB`) | `1,523,283 KB` (`1,487.58 MiB`) |
+| `1-tab` (`example.com`) | `4` | **`274,079 KB` (`267.66 MiB`)** | **`468,820 KB` (`457.83 MiB`)** | `1,684,264 KB` (`1,644.79 MiB`) | **`1,255,786 KB` (`1,226.35 MiB`)** |
+| `5-tabs` *(incl. Wikipedia, PDF.js, IDN, Gemini)* | `5` | `697,787 KB` (`681.43 MiB`) | `1,195,936 KB` (`1,167.91 MiB`) | `1,747,036 KB` (`1,706.09 MiB`) | `914,352 KB` (`892.92 MiB`) |
+
+*(Note: `1-tab` PSS dropped `-164.82 MiB` / `-38.1%` vs. `v0.3.1`'s `432.48 MiB`, with `1,226.35 MiB` free RAM.)*
+
+### Android 6.0.1 / API 23 Visual, UX, Engine & Logcat QA
+
+| Check | Result | Evidence |
+| :--- | :--- | :--- |
+| `640dpi` (`4.0×`) tab counter & hairline borders | **PASS** | Crisp `[ 1 ]`/`[ 5 ]` badge and `1dp` URL bar border verified visually on `note4-home-initial.png` |
+| Patch `0015` `contenteditable` IME | **PASS** | `mInputShown=true`, `Patch15OK` rendered cleanly, `0` `NoSuchFieldError` / `contentMimeTypes` errors |
+| Live `gemini.google.com/app` IME | **PASS** | `mInputShown=true`, `CorsacAPI23OK` entered cleanly with zero crash |
+| IDN homograph guard | **PASS** | `https://xn--80ak6aa92e.com/` displayed `www.xn--80ak6aa92e.com` + `Lookalike domain warning` |
+| Inline PDF.js | **PASS** | `compressed.tracemonkey-pldi-09.pdf` rendered cleanly on Light theme |
+| Reader Mode | **PASS** | Toolbar icon appeared on Wikipedia *Corsac fox*, entered clean reader view, exited cleanly |
+| Horizontal URL bar swipe | **PASS** | Switched cleanly across all 5 open tabs |
+| Live download progress & API 23 notification | **PASS** | Runtime storage prompt verified; `category=progress actions=2 flags=0xa` notification posted; `corsac-note4-qa.bin` finished `Completed · 2.0 MB · 127.0.0.1` |
+| `AMOLED Pure Black` across all 5 `DialogFragment`s | **PASS** | Pixel-verified `(0, 0, 0)` on `BrowserActivity` toolbar, `Extensions`, `TabTray`, `Bookmarks`, `History`, and `Downloads` |
+| `Extensions` bottom-bar button heights | **PASS** | Exact equal bounds: `INSTALL .XPI` `[32,2352][704,2528]` (`176 px`) == `BROWSE ADD-ONS (AMO)` `[736,2352][1408,2528]` (`176 px`, `0 px` delta; minor `640dpi` truncation note: label ellipsizes as `BROWSE ADD-ONS (A...`) |
+| Theme Studio & `Pill 18dp` / `Rounded 10dp` on API 23 | **PASS** | Clean rendering with zero clipping/outline artifacts on Android 6.0.1 |
+| Website color scheme persistence | **PASS** | `Dark` & `Light` both persisted across `am force-stop` and cold reopen (`PREFERS_DARK=true` / `PREFERS_LIGHT=true`) |
+| Logcat audit (`8,127` lines) | **PASS** | `FATAL_EXCEPTION=0`, `CORSAC_ANDROID_RUNTIME=0`, `CORSAC_NATIVE_SIGNALS=0`, `API23_R8_LINKAGE_ERRORS=0`, `MISSING_OMNI_ASSETS=0`, `LMKD_OR_OOM_CORSAC=0` |
