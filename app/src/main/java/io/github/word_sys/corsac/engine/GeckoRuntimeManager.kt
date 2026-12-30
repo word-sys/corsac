@@ -10,6 +10,7 @@ import android.os.Looper
 import io.github.word_sys.corsac.BuildConfig
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.ProxyConfig
+import io.github.word_sys.corsac.storage.SitePreferencesStore
 import io.github.word_sys.corsac.tabs.SessionPool
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import java.io.File
@@ -368,6 +369,32 @@ class GeckoRuntimeManager(context: Context) {
             blocking.setQueryParameterStrippingStripList(DEFAULT_QUERY_STRIP_LIST)
         }
         bounceTrackingProtectionMode?.let { blocking.setBounceTrackingProtectionMode(it) }
+    }
+
+    fun applySiteZoomPercent(
+        zoomPercent: Int,
+        prefs: CorsacPreferences,
+        systemFontScale: Float,
+    ) {
+        val settings = runtimeInstance?.settings ?: return
+        val clampedZoom = SitePreferencesStore.clampZoomPercent(zoomPercent)
+        if (clampedZoom == SitePreferencesStore.DEFAULT_ZOOM_PERCENT) {
+            settings.setAutomaticFontSizeAdjustment(prefs.automaticFontSizing)
+            if (!prefs.automaticFontSizing) {
+                settings.setFontSizeFactor(prefs.fontSizeFactor)
+            }
+        } else {
+            val factor = computeEffectiveFontScale(
+                zoomPercent = clampedZoom,
+                automaticFontSizing = prefs.automaticFontSizing,
+                baseFontSizeFactor = prefs.fontSizeFactor,
+                systemFontScale = systemFontScale,
+            )
+            if (settings.getAutomaticFontSizeAdjustment()) {
+                settings.setAutomaticFontSizeAdjustment(false)
+            }
+            settings.setFontSizeFactor(factor)
+        }
     }
 
     fun applyPrivacyPreferences(prefs: CorsacPreferences) {
@@ -1303,5 +1330,23 @@ class GeckoRuntimeManager(context: Context) {
         private var runtimeInstance: GeckoRuntime? = null
 
         fun isAnyRuntimeInitialized(): Boolean = runtimeInstance != null
+
+        fun computeEffectiveFontScale(
+            zoomPercent: Int,
+            automaticFontSizing: Boolean,
+            baseFontSizeFactor: Float,
+            systemFontScale: Float,
+        ): Float {
+            val clampedZoom = SitePreferencesStore.clampZoomPercent(zoomPercent)
+            if (clampedZoom == SitePreferencesStore.DEFAULT_ZOOM_PERCENT) {
+                return baseFontSizeFactor
+            }
+            val base = if (automaticFontSizing) {
+                systemFontScale.coerceIn(0.5f, 2.0f)
+            } else {
+                baseFontSizeFactor
+            }
+            return (base * (clampedZoom / 100f)).coerceIn(0.5f, 3.0f)
+        }
     }
 }

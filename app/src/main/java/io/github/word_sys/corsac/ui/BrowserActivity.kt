@@ -428,6 +428,23 @@ class BrowserActivity :
             )
         }
 
+        override fun onApplySitePreferences(session: GeckoSession, url: String) {
+            val app = CorsacApplication.from(this@BrowserActivity)
+            val isPrivate = session.settings.usePrivateMode
+            val uaOverride = app.sitePreferencesStore.getEffectiveUserAgent(url, isPrivate)
+            if (session.settings.userAgentOverride != uaOverride) {
+                session.settings.userAgentOverride = uaOverride
+            }
+            if (activeSession?.session === session) {
+                val zoomPercent = app.sitePreferencesStore.getZoomPercent(url, isPrivate)
+                app.runtimeManager.applySiteZoomPercent(
+                    zoomPercent = zoomPercent,
+                    prefs = app.preferences,
+                    systemFontScale = resources.configuration.fontScale,
+                )
+            }
+        }
+
         override fun onNewSession(openerTabId: String, uri: String): GeckoResult<GeckoSession> {
             val created = tabManager.openChildTabForNewSession(openerTabId, uri)
             // Defer selecting the child tab until Gecko opens the returned unopened session.
@@ -691,6 +708,17 @@ class BrowserActivity :
                     javascriptEnabled = session.session.settings.allowJavascript,
                     onToggleJavascript = { enabled ->
                         toggleJavascriptForSession(session, enabled)
+                    },
+                    zoomPercent = app.sitePreferencesStore.getZoomPercent(session.state.url, session.isPrivate),
+                    onZoomChanged = { nextZoom ->
+                        updateZoomForSession(session, nextZoom)
+                    },
+                    userAgentSelection = app.sitePreferencesStore.getUserAgentSelection(
+                        session.state.url,
+                        session.isPrivate,
+                    ),
+                    onUserAgentChanged = { selection ->
+                        updateUserAgentForSession(session, selection)
                     },
                 )
             }
@@ -1656,8 +1684,20 @@ class BrowserActivity :
             }
             binding.geckoView.setSession(session.session)
         }
+        val app = CorsacApplication.from(this)
+        val activeUrl = session.state.url
+        if (activeUrl.isNotBlank()) {
+            session.setUserAgentOverride(
+                app.sitePreferencesStore.getEffectiveUserAgent(activeUrl, session.isPrivate),
+            )
+            app.runtimeManager.applySiteZoomPercent(
+                zoomPercent = app.sitePreferencesStore.getZoomPercent(activeUrl, session.isPrivate),
+                prefs = app.preferences,
+                systemFontScale = resources.configuration.fontScale,
+            )
+        }
         binding.browserToolbar.render(session.state)
-        CorsacApplication.from(this).extensionManager.setActiveTabSession(session)
+        app.extensionManager.setActiveTabSession(session)
     }
 
     private fun openTabTray() {
@@ -3070,15 +3110,61 @@ class BrowserActivity :
     }
 
     private fun clearSiteDataForHost(host: String) {
+        val currentSession = activeSession
+        if (currentSession?.isPrivate == true) return
+        val app = CorsacApplication.from(this@BrowserActivity)
+        val hostFlags = ClearDataOptions.DEFAULT_HOST_CLEAR_FLAGS or StorageController.ClearFlags.SITE_SETTINGS
         lifecycleScope.launch {
             runCatching {
-                CorsacApplication.from(this@BrowserActivity).siteDataCleaner.clearHost(host)
+                app.siteDataCleaner.clearHost(host, hostFlags)
             }.onSuccess {
                 if (isDestroyed) return@onSuccess
+                activeSession?.setUserAgentOverride(null)
+                app.runtimeManager.applySiteZoomPercent(
+                    zoomPercent = io.github.word_sys.corsac.storage.SitePreferencesStore.DEFAULT_ZOOM_PERCENT,
+                    prefs = app.preferences,
+                    systemFontScale = resources.configuration.fontScale,
+                )
                 showSnackbar(getString(R.string.security_site_data_cleared, host))
                 activeSession?.reload()
             }
         }
+    }
+
+    private fun updateZoomForSession(session: CorsacSession, zoomPercent: Int) {
+        val app = CorsacApplication.from(this)
+        val url = session.state.url
+        val isPrivate = session.isPrivate
+        app.runtimeManager.applySiteZoomPercent(
+            zoomPercent = zoomPercent,
+            prefs = app.preferences,
+            systemFontScale = resources.configuration.fontScale,
+        )
+        lifecycleScope.launch {
+            app.sitePreferencesStore.setZoomPercent(
+                url = url,
+                percent = zoomPercent,
+                isPrivate = isPrivate,
+            )
+        }
+    }
+
+    private fun updateUserAgentForSession(
+        session: CorsacSession,
+        selection: io.github.word_sys.corsac.storage.SitePreferencesStore.UserAgentSelection,
+    ) {
+        val app = CorsacApplication.from(this)
+        val url = session.state.url
+        val isPrivate = session.isPrivate
+        session.setUserAgentOverride(selection.effectiveUserAgent())
+        lifecycleScope.launch {
+            app.sitePreferencesStore.setUserAgentSelection(
+                url = url,
+                selection = selection,
+                isPrivate = isPrivate,
+            )
+        }
+        session.reload(bypassCache = true)
     }
 
     private fun toggleJavascriptForSession(session: CorsacSession, enabled: Boolean) {

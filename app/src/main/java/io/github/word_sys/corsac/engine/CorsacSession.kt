@@ -304,6 +304,13 @@ open class CorsacSession(
         updateState { it.copy(isDesktopMode = enabled) }
     }
 
+    open fun setUserAgentOverride(userAgent: String?) {
+        if (session.settings.userAgentOverride == userAgent) return
+        session.settings.userAgentOverride = userAgent
+    }
+
+    fun userAgentOverride(): String? = session.settings.userAgentOverride
+
     open fun restoreState(serializedState: String): Boolean {
         val parsed = GeckoSession.SessionState.fromString(serializedState) ?: return false
         session.restoreState(parsed)

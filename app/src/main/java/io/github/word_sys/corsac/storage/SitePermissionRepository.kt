@@ -68,6 +68,21 @@ class SitePermissionRepository(
         dao.delete(normalizedOrigin, normalizedType) > 0
     }
 
+    suspend fun deletePermissionsWithPrefix(
+        origin: String,
+        prefix: String,
+    ): Int = withContext(ioDispatcher) {
+        val normalizedOrigin = normalizeOrigin(origin) ?: return@withContext 0
+        if (prefix.isEmpty()) return@withContext 0
+        val matching = dao.listForOrigin(normalizedOrigin)
+            .filter { it.permissionType.startsWith(prefix) }
+        var deleted = 0
+        for (entity in matching) {
+            deleted += dao.delete(normalizedOrigin, entity.permissionType)
+        }
+        deleted
+    }
+
     suspend fun deleteOrigin(origin: String): Int = withContext(ioDispatcher) {
         val normalizedOrigin = normalizeOrigin(origin) ?: return@withContext 0
         dao.deleteOrigin(normalizedOrigin)

@@ -3,10 +3,11 @@ package io.github.word_sys.corsac.ui.toolbar
 
 import android.app.Activity
 import android.content.res.ColorStateList
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.View
+import android.widget.EditText
+import android.widget.FrameLayout
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
@@ -20,6 +21,9 @@ import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.storage.SiteJavaScriptStore
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
+import io.github.word_sys.corsac.storage.SitePreferencesStore
+import io.github.word_sys.corsac.storage.SitePreferencesStore.UserAgentPreset
+import io.github.word_sys.corsac.storage.SitePreferencesStore.UserAgentSelection
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.settings.SitePermissionsSettingsFragment
 import io.github.word_sys.corsac.util.IdnUrlGuard
@@ -78,6 +82,10 @@ object SecurityInfoDialog {
         onRevokeHttpsOnlyBypass: ((String) -> Unit)? = null,
         javascriptEnabled: Boolean = true,
         onToggleJavascript: ((Boolean) -> Unit)? = null,
+        zoomPercent: Int = SitePreferencesStore.DEFAULT_ZOOM_PERCENT,
+        onZoomChanged: ((Int) -> Unit)? = null,
+        userAgentSelection: UserAgentSelection = UserAgentSelection(UserAgentPreset.DEFAULT),
+        onUserAgentChanged: ((UserAgentSelection) -> Unit)? = null,
     ): AlertDialog? {
         if (activity.isFinishing || activity.isDestroyed) return null
 
@@ -221,7 +229,7 @@ object SecurityInfoDialog {
         val hasWebHost = !isLocal && !uri.host.isNullOrBlank()
         if (hasWebHost) {
             binding.securityTrackingRow.visibility = View.VISIBLE
-            binding.securityClearSiteData.visibility = View.VISIBLE
+            binding.securityClearSiteData.visibility = if (state.isPrivate) View.GONE else View.VISIBLE
             binding.securityTrackingSwitch.isChecked = trackingProtectionEnabled
             binding.securityTrackingSwitch.setOnCheckedChangeListener { _, isChecked ->
                 onToggleTrackingProtection(isChecked)
@@ -235,9 +243,120 @@ object SecurityInfoDialog {
             } else {
                 binding.securityJavascriptRow.visibility = View.GONE
             }
+            if (onZoomChanged != null) {
+                val density = activity.resources.displayMetrics.density
+                val strokePx = tokens.strokeWidthPx(density).coerceAtLeast(1)
+                binding.securityZoomRow.visibility = View.VISIBLE
+                binding.securityZoomLabel.setTextColor(tokens.textPrimary)
+                binding.securityZoomValue.setTextColor(tokens.textPrimary)
+                binding.securityZoomReset.setTextColor(tokens.accent)
+                listOf(binding.securityZoomDecrease, binding.securityZoomIncrease).forEach { btn ->
+                    btn.setTextColor(tokens.textPrimary)
+                    btn.background = CorsacDrawableFactory.surface(
+                        context = activity,
+                        fillColor = tokens.surface,
+                        strokeColor = tokens.divider,
+                        shapeStyle = tokens.shapeStyle,
+                        slot = ShapeSlot.SMALL,
+                        strokeWidthPx = strokePx,
+                    )
+                }
+                var currentZoom = SitePreferencesStore.clampZoomPercent(zoomPercent)
+                fun updateZoomUi() {
+                    binding.securityZoomValue.text = activity.getString(R.string.security_zoom_value, currentZoom)
+                    val canDec = currentZoom > SitePreferencesStore.MIN_ZOOM_PERCENT
+                    val canInc = currentZoom < SitePreferencesStore.MAX_ZOOM_PERCENT
+                    val canReset = currentZoom != SitePreferencesStore.DEFAULT_ZOOM_PERCENT
+                    binding.securityZoomDecrease.isEnabled = canDec
+                    binding.securityZoomDecrease.alpha = if (canDec) 1f else 0.4f
+                    binding.securityZoomIncrease.isEnabled = canInc
+                    binding.securityZoomIncrease.alpha = if (canInc) 1f else 0.4f
+                    binding.securityZoomReset.isEnabled = canReset
+                    binding.securityZoomReset.alpha = if (canReset) 1f else 0.4f
+                }
+                updateZoomUi()
+                binding.securityZoomDecrease.setOnClickListener {
+                    val next = SitePreferencesStore.clampZoomPercent(currentZoom - SitePreferencesStore.ZOOM_STEP_PERCENT)
+                    if (next != currentZoom) {
+                        currentZoom = next
+                        updateZoomUi()
+                        onZoomChanged(next)
+                    }
+                }
+                binding.securityZoomIncrease.setOnClickListener {
+                    val next = SitePreferencesStore.clampZoomPercent(currentZoom + SitePreferencesStore.ZOOM_STEP_PERCENT)
+                    if (next != currentZoom) {
+                        currentZoom = next
+                        updateZoomUi()
+                        onZoomChanged(next)
+                    }
+                }
+                binding.securityZoomReset.setOnClickListener {
+                    if (currentZoom != SitePreferencesStore.DEFAULT_ZOOM_PERCENT) {
+                        currentZoom = SitePreferencesStore.DEFAULT_ZOOM_PERCENT
+                        updateZoomUi()
+                        onZoomChanged(currentZoom)
+                    }
+                }
+            } else {
+                binding.securityZoomRow.visibility = View.GONE
+            }
+            if (onUserAgentChanged != null) {
+                val density = activity.resources.displayMetrics.density
+                val strokePx = tokens.strokeWidthPx(density).coerceAtLeast(1)
+                var currentSelection = userAgentSelection
+                binding.securityUaRow.visibility = View.VISIBLE
+                binding.securityUaLabel.setTextColor(tokens.textPrimary)
+                binding.securityUaSelector.setTextColor(tokens.textPrimary)
+                binding.securityUaSelector.background = CorsacDrawableFactory.surface(
+                    context = activity,
+                    fillColor = tokens.surface,
+                    strokeColor = tokens.divider,
+                    shapeStyle = tokens.shapeStyle,
+                    slot = ShapeSlot.SMALL,
+                    strokeWidthPx = strokePx,
+                )
+                binding.securityUaSelector.text = formatUserAgentLabel(activity, currentSelection)
+                binding.securityUaSelector.setOnClickListener {
+                    val presets = arrayOf(
+                        UserAgentPreset.DEFAULT,
+                        UserAgentPreset.DESKTOP_LINUX,
+                        UserAgentPreset.CHROME_ANDROID,
+                        UserAgentPreset.SAFARI_IOS,
+                        UserAgentPreset.CUSTOM,
+                    )
+                    val labels = presets.map { preset ->
+                        presetTitle(activity, preset)
+                    }.toTypedArray()
+                    val picker = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
+                        .setTitle(R.string.security_ua_label)
+                        .setItems(labels) { _, which ->
+                            val chosen = presets[which]
+                            if (chosen == UserAgentPreset.CUSTOM) {
+                                showCustomUserAgentDialog(activity, currentSelection, tokens) { next ->
+                                    currentSelection = next
+                                    binding.securityUaSelector.text = formatUserAgentLabel(activity, currentSelection)
+                                    onUserAgentChanged(next)
+                                }
+                            } else {
+                                currentSelection = UserAgentSelection(chosen)
+                                binding.securityUaSelector.text = formatUserAgentLabel(activity, currentSelection)
+                                onUserAgentChanged(currentSelection)
+                            }
+                        }
+                        .setNegativeButton(R.string.action_cancel, null)
+                        .create()
+                    ThemeApplier.applyDialogChrome(picker, activity, tokens)
+                    picker.show()
+                }
+            } else {
+                binding.securityUaRow.visibility = View.GONE
+            }
         } else {
             binding.securityTrackingRow.visibility = View.GONE
             binding.securityJavascriptRow.visibility = View.GONE
+            binding.securityZoomRow.visibility = View.GONE
+            binding.securityUaRow.visibility = View.GONE
             binding.securityClearSiteData.visibility = View.GONE
         }
 
@@ -249,7 +368,16 @@ object SecurityInfoDialog {
 
         binding.securityClearSiteData.setOnClickListener {
             dialog.dismiss()
-            onClearSiteData(host)
+            val confirm = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
+                .setTitle(R.string.security_clear_site_data_title)
+                .setMessage(activity.getString(R.string.security_clear_site_data_message, displayHost))
+                .setPositiveButton(R.string.security_clear_site_data_confirm) { _, _ ->
+                    onClearSiteData(host)
+                }
+                .setNegativeButton(R.string.action_cancel, null)
+                .create()
+            ThemeApplier.applyDialogChrome(confirm, activity, tokens)
+            confirm.show()
         }
 
         when (httpsOnlyState) {
@@ -296,7 +424,10 @@ object SecurityInfoDialog {
                 val overrides = runCatching {
                     permissionRepository.listForOrigin(normalizedOrigin)
                 }.getOrDefault(emptyList())
-                    .filter { it.permissionType != SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT }
+                    .filter {
+                        it.permissionType != SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT &&
+                            !SitePreferencesStore.isPreferencePermissionType(it.permissionType)
+                    }
                 if (activity.isFinishing || activity.isDestroyed) return
                 binding.securityPermissionsList.removeAllViews()
                 if (overrides.isEmpty()) {
@@ -369,6 +500,67 @@ object SecurityInfoDialog {
 
         dialog.show()
         return dialog
+    }
+
+    private fun presetTitle(activity: Activity, preset: UserAgentPreset): String = when (preset) {
+        UserAgentPreset.DEFAULT -> activity.getString(R.string.security_ua_preset_default)
+        UserAgentPreset.DESKTOP_LINUX -> activity.getString(R.string.security_ua_preset_desktop_linux)
+        UserAgentPreset.CHROME_ANDROID -> activity.getString(R.string.security_ua_preset_chrome_android)
+        UserAgentPreset.SAFARI_IOS -> activity.getString(R.string.security_ua_preset_safari_ios)
+        UserAgentPreset.CUSTOM -> activity.getString(R.string.security_ua_preset_custom)
+    }
+
+    private fun formatUserAgentLabel(activity: Activity, selection: UserAgentSelection): String =
+        when (selection.preset) {
+            UserAgentPreset.CUSTOM -> activity.getString(R.string.security_ua_preset_custom).removeSuffix("…")
+            else -> presetTitle(activity, selection.preset)
+        }
+
+    private fun showCustomUserAgentDialog(
+        activity: Activity,
+        currentSelection: UserAgentSelection,
+        tokens: io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens,
+        onApply: (UserAgentSelection) -> Unit,
+    ) {
+        val density = activity.resources.displayMetrics.density
+        val padH = (20 * density).toInt()
+        val padV = (8 * density).toInt()
+        val container = FrameLayout(activity).apply {
+            setPadding(padH, padV, padH, padV)
+        }
+        val input = EditText(activity).apply {
+            setSingleLine(true)
+            hint = activity.getString(R.string.security_ua_custom_hint)
+            setText(currentSelection.customUserAgent.orEmpty())
+            setTextColor(tokens.textPrimary)
+            setHintTextColor(tokens.textSecondary)
+            background = CorsacDrawableFactory.surface(
+                context = activity,
+                fillColor = tokens.surface,
+                strokeColor = tokens.divider,
+                shapeStyle = tokens.shapeStyle,
+                slot = ShapeSlot.SMALL,
+                strokeWidthPx = tokens.strokeWidthPx(density).coerceAtLeast(1),
+            )
+            setPadding((10 * density).toInt(), (8 * density).toInt(), (10 * density).toInt(), (8 * density).toInt())
+        }
+        container.addView(input)
+
+        val customDialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.security_ua_custom_dialog_title)
+            .setView(container)
+            .setPositiveButton(R.string.security_ua_custom_apply) { _, _ ->
+                val sanitized = SitePreferencesStore.sanitizeUserAgent(input.text?.toString())
+                if (sanitized != null) {
+                    onApply(UserAgentSelection(UserAgentPreset.CUSTOM, sanitized))
+                } else {
+                    onApply(UserAgentSelection(UserAgentPreset.DEFAULT))
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        ThemeApplier.applyDialogChrome(customDialog, activity, tokens)
+        customDialog.show()
     }
 
     private fun extractCommonName(dn: String): String {

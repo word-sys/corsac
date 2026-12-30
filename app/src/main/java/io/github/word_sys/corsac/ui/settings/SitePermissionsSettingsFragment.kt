@@ -17,6 +17,7 @@ import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.SiteJavaScriptStore
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
+import io.github.word_sys.corsac.storage.SitePreferencesStore
 import io.github.word_sys.corsac.storage.entity.SitePermissionEntity
 import kotlinx.coroutines.launch
 
@@ -55,6 +56,7 @@ class SitePermissionsSettingsFragment :
         val repo = repository()
         viewLifecycleOwner.lifecycleScope.launch {
             val saved = runCatching { repo.listAll() }.getOrDefault(emptyList())
+                .filterNot { SitePreferencesStore.isPreferencePermissionType(it.permissionType) }
             if (!isAdded || view == null) return@launch
             group.removeAll()
             val context = requireContext()
@@ -160,9 +162,11 @@ class SitePermissionsSettingsFragment :
             .setPositiveButton(R.string.custom_engine_delete_action) { _, _ ->
                 val repo = repository()
                 val jsStore = (context.applicationContext as? CorsacApplication)?.siteJavaScriptStore
+                val prefsStore = (context.applicationContext as? CorsacApplication)?.sitePreferencesStore
                 viewLifecycleOwner.lifecycleScope.launch {
                     repo.clearAll()
                     jsStore?.clearAll()
+                    prefsStore?.clearAll()
                     if (isAdded && view != null) {
                         Toast.makeText(
                             requireContext(),

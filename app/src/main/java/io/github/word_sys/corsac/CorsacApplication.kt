@@ -32,6 +32,7 @@ import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.storage.SiteDataCleaner
 import io.github.word_sys.corsac.storage.SiteJavaScriptStore
 import io.github.word_sys.corsac.storage.SitePermissionRepository
+import io.github.word_sys.corsac.storage.SitePreferencesStore
 import io.github.word_sys.corsac.storage.ThemeStore
 import io.github.word_sys.corsac.tabs.MemoryPressureManager
 import io.github.word_sys.corsac.tabs.PrivateTimeoutController
@@ -64,6 +65,9 @@ class CorsacApplication : Application() {
     }
     val siteJavaScriptStore: SiteJavaScriptStore by lazy {
         SiteJavaScriptStore(sitePermissionRepository)
+    }
+    val sitePreferencesStore: SitePreferencesStore by lazy {
+        SitePreferencesStore(sitePermissionRepository)
     }
     val httpsOnlyBypassStore: HttpsOnlyBypassStore = HttpsOnlyBypassStore()
     val faviconCache: FaviconCache by lazy {
@@ -135,6 +139,7 @@ class CorsacApplication : Application() {
             manager.onPrivateContextCleared = {
                 httpsOnlyBypassStore.clearPrivate()
                 siteJavaScriptStore.clearPrivate()
+                sitePreferencesStore.clearPrivate()
             }
             memoryPressureManager.tabStoreProvider = { manager.tabStore }
             memoryPressureManager.sessionPoolProvider = { manager.sessionPool }
@@ -297,6 +302,7 @@ class CorsacApplication : Application() {
                     runCatching { IncomingFileHandler.cleanupStaleFiles(cacheDir) }
                     runCatching { database.openHelper.readableDatabase }
                     runCatching { siteJavaScriptStore.preload() }
+                    runCatching { sitePreferencesStore.preload() }
                     runCatching { faviconCache.sweepDiskCache() }
                     runCatching {
                         if (tabManagerInitialized) {
@@ -318,10 +324,12 @@ class CorsacApplication : Application() {
         if (host == null) {
             httpsOnlyBypassStore.clearAll()
             siteJavaScriptStore.clearAll()
+            sitePreferencesStore.clearAll()
             sitePermissionRepository.clearAll()
         } else {
             httpsOnlyBypassStore.clearHost(host)
             siteJavaScriptStore.clearHost(host)
+            sitePreferencesStore.clearHost(host)
             sitePermissionRepository.deleteForHost(host)
         }
     }

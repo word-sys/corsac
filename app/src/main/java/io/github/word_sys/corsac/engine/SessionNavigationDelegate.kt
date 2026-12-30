@@ -24,6 +24,7 @@ class SessionNavigationDelegate(
         fun onNewSession(openerTabId: String, uri: String): GeckoResult<GeckoSession>? = null
         fun onLocationChanged(url: String, hasUserGesture: Boolean) {}
         fun onResolveAllowJavascript(url: String): Boolean? = null
+        fun onApplySitePreferences(session: GeckoSession, url: String) {}
     }
 
     override fun onLocationChange(
@@ -38,6 +39,7 @@ class SessionNavigationDelegate(
                 listenerProvider()?.onResolveAllowJavascript(url)?.let { allowed ->
                     session.settings.allowJavascript = allowed
                 }
+                listenerProvider()?.onApplySitePreferences(session, url)
             }
             updateState { state ->
                 if (isDataUri && state.isReaderActive) {
@@ -78,6 +80,7 @@ class SessionNavigationDelegate(
                 listenerProvider()?.onResolveAllowJavascript(request.uri)?.let { allowed ->
                     session.settings.allowJavascript = allowed
                 }
+                listenerProvider()?.onApplySitePreferences(session, request.uri)
             }
             return GeckoResult.fromValue(AllowOrDeny.ALLOW)
         }
