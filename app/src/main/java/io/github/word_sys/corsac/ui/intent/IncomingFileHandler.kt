@@ -25,6 +25,11 @@ object IncomingFileHandler {
     const val STAGED_DIR_NAME = "opened_files"
     const val MAX_STAGED_FILE_BYTES = 64L * 1024L * 1024L
     const val DEFAULT_STALE_AGE_MS = 24L * 60L * 60L * 1000L
+    val PROTECTED_CACHE_SUBDIRS: Set<String> = setOf(
+        "shader-cache",
+        "com.android.opengl.shaders_cache",
+        "mozilla",
+    )
     private const val MAX_FILENAME_LENGTH = 120
     private const val DEFAULT_FILENAME_BASE = "document"
     private const val COPY_BUFFER_BYTES = 16 * 1024
@@ -437,12 +442,24 @@ object IncomingFileHandler {
         }
     }
 
+    fun isProtectedShaderCachePath(file: File): Boolean {
+        val paths = listOf(
+            collapseDotSegments(file.path),
+            canonicalizePath(file.path),
+        )
+        return paths.any { path ->
+            path.split('/').any { segment ->
+                segment.isNotEmpty() && segment.lowercase(Locale.ROOT) in PROTECTED_CACHE_SUBDIRS
+            }
+        }
+    }
+
     fun cleanupStaleFiles(cacheDir: File, maxAgeMs: Long = DEFAULT_STALE_AGE_MS, nowMs: Long = System.currentTimeMillis()) {
         val rootDir = File(cacheDir, STAGED_DIR_NAME)
         if (!rootDir.exists() || !rootDir.isDirectory) return
         val cutoff = nowMs - maxAgeMs
         rootDir.listFiles()?.forEach { child ->
-            if (child.lastModified() <= cutoff) {
+            if (!isProtectedShaderCachePath(child) && child.lastModified() <= cutoff) {
                 runCatching { child.deleteRecursively() }
             }
         }
@@ -456,8 +473,10 @@ object IncomingFileHandler {
         val rootCanonical = canonicalizePath(File(cacheDir, STAGED_DIR_NAME).path)
         val fileCanonical = canonicalizePath(path)
         if (!isPathWithinAnyRoot(fileCanonical, listOf(rootCanonical))) return
+        if (isProtectedShaderCachePath(File(fileCanonical))) return
         val parentDir = File(fileCanonical).parentFile ?: return
         val parentCanonical = canonicalizePath(parentDir.path)
+        if (isProtectedShaderCachePath(parentDir)) return
         if (parentCanonical != rootCanonical && isPathWithinAnyRoot(parentCanonical, listOf(rootCanonical))) {
             runCatching { parentDir.deleteRecursively() }
         }

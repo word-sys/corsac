@@ -905,3 +905,19 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - Key flags: `--runs <N>`, `--swipes <N>`, `--swipe-ms <ms>`, `--settle-ms <ms>`, `--port <port>`, `--load-wait <seconds>`, `--package <pkg>`, `--activity <comp>`, `-s|--serial <id>`, `--json-out <path>`, `--dry-run`.
 - **`scripts/bench-cold-link.sh`** — Serves a local page over `adb reverse` using host monotonic timestamps (avoiding host/device clock skew) and `PerformanceObserver` (`first-contentful-paint`, with `requestAnimationFrame` fallback), launches cold `ACTION_VIEW` intents after `am force-stop`, and reports `min`/`median`/`max` across runs for `ColdLaunchToFCP`, `LaunchToHttpReq`, `PageFCP`, and `ActivityTotalTime`.
   - Key flags: `--runs <N>`, `--port <port>`, `--timeout <seconds>`, `--cooldown <seconds>`, `--package <pkg>`, `--activity <comp>`, `--clean-primary`, `-s|--serial <id>`, `--json-out <path>`, `--dry-run`.
+
+## Engine Runtime Audit — SpiderMonkey Nursery, Shader Cache, `SurfaceControl` & APZ Scroll
+
+- **SpiderMonkey Nursery (`javascript.options.mem.nursery.max_kb`):**
+  - Validated upper bound in ESR 153 `js/src/gc/Scheduling.cpp:48`: `MaxNurseryBytesParam = 128 MiB` (`131072` KiB).
+  - Raised `MODERN_HIGH_RAM_TUNING.jsNurseryMaxKb` from `65536` (`64 MiB`) to **`131072` (`128 MiB`)** for 64-bit `> 3.2 GiB` RAM devices.
+  - Preserved tight ceilings on constrained devices: `ULTRA_LOW_RAM_TUNING` (`8192` KiB), `LEGACY_LOW_RAM_TUNING` (`16384` KiB), `BALANCED_TUNING` (`32768` KiB).
+- **WebRender & GLES Shader Cache Preservation (`cacheDir` Audit):**
+  - Verified ESR 153 stores compiled WebRender shader binaries under `<profile-cache>/shader-cache` (`gfx/webrender_bindings/src/program_cache.rs:80`).
+  - Audited all 7 app `cacheDir` consumers (`IncomingFileHandler`, `FaviconCache`, `PrintPdfHelper`, `ExtensionInstaller`, `TabThumbnailManager`, `SessionPromptDelegate`, `CorsacDownloadManager`): every cleanup stays scoped to its own dedicated subdirectory and never wipes `cacheDir`.
+  - Added explicit `IncomingFileHandler.PROTECTED_CACHE_SUBDIRS` (`shader-cache`, `com.android.opengl.shaders_cache`, `mozilla`) and `isProtectedShaderCachePath(...)` guards to `cleanupStaleFiles(...)` and `cleanupStagedFileForUrl(...)` as defense in depth.
+- **Android `SurfaceControl` Compositor Finding:**
+  - Verified in ESR 153 `gfx/webrender_bindings/RenderCompositor.cpp:250-257`: `MOZ_WIDGET_ANDROID` always selects `RenderCompositorEGL`; `gfx.webrender.compositor` is a desktop NativeLayer compositor pref (no-op on Android). GeckoView's `SurfaceControlManager` (`widget/android/nsWindow.cpp:1467`) already manages Android `SurfaceControl` automatically on API 29+.
+- **APZ Scroll & Fling Audit:**
+  - Explicitly emitted `apz.overscroll.enabled: true` (`StaticPrefList.yaml:779`) while keeping GeckoView's calibrated Android OverScroller fling curve (`geckoview-prefs.js:44`, `apz.fling_friction = 0.004`, `apz.android.chrome_fling_physics.* = 0.015 / 0.35 / 0.1`) across 60 Hz and 90/120 Hz displays.
+  - Live `scripts/bench-scroll-jank.sh` and nursery A/B benchmark captures on Galaxy S10+ (`SM-G975F`) are pending USB debugging authorization.

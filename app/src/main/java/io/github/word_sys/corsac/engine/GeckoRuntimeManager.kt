@@ -763,7 +763,7 @@ class GeckoRuntimeManager(context: Context) {
             jsGcParallelMarkingThresholdMb = 8,
             jsGcMaxParallelMarkingThreads = 2,
             jsNurseryMinKb = 1024,
-            jsNurseryMaxKb = 65536,
+            jsNurseryMaxKb = 131072,
             styloThreads = -1,
             canvasAcceleratedCacheSizeMb = 256,
             canvasAcceleratedCacheItems = 8192,
@@ -990,6 +990,7 @@ class GeckoRuntimeManager(context: Context) {
                 "  gfx.webrender.max-partial-present-rects: ${gpuPolicy.webRenderMaxPartialPresentRects}\n" +
                 "  gfx.webrender.allow-partial-present-buffer-age: ${gpuPolicy.webRenderAllowPartialPresentBufferAge}\n" +
                 "  nglayout.initialpaint.delay: ${tuning.initialPaintDelayMs}\n" +
+                "  apz.overscroll.enabled: true\n" +
                 "  gfx.downloadable_fonts.enabled: ${!blockWebFonts}\n" +
                 "  permissions.default.image: $imageDefault\n" +
                 "  javascript.options.ion: $enableJit\n" +
