@@ -1134,3 +1134,14 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 | Low-storage guard check | **PASS** | `df /data`: `24.8G` size, `21.4G` free (no false low-storage trigger) |
 | WebExtensions (`uBlock Origin` + `Dark Reader`) | **PASS** | Installed `uBlock Origin 1.78.2` (`uBlock0@raymondhill.net`) and `Dark Reader 4.9.138` (`addon@darkreader.org`) via native confirmation dialogs; Wikipedia *Corsac fox* rendered cleanly in dark mode |
 | Final logcat audit (`7,971` lines) | **PASS** | `fatal_api23=0`, `content_mime_types=0`, `missing_asset=0`, `lmkd_real=0`, `killing_non_stop=0` |
+
+### Final `v0.5.0` Release Verification (`0.5.0-esr153`, `versionCode = 8`)
+
+- **Pipeline:** `./scripts/build-release.sh --abi=all` (`unsigned` staging pass prior to interactive release signing)
+- **Hygiene & Audits:** `check-repo-hygiene: OK`, `check-license-headers: OK (259 files checked)`, `audit-xml-api23: OK`
+- **Engine Audits (both ABIs):** `audit-aar: PASS` (`relr=relrhack-safe(7)` / `relrhack-safe(8)`), `audit-symbols: PASS` (`11` libs each), `audit-dex-api23: PASS` (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded)
+- **Unit Tests & Lint:** `:app:testDebugUnitTest` **`431/431` passed** (`85` suites, `0` failures, `0` errors, `0` skipped); `:app:lintRelease` **`0` errors** (`147` warnings); `0` Kotlin warnings
+- **Staged Unsigned APKs (`dist/`):**
+  - `corsac-0.5.0-esr153-armeabi-v7a-release.apk`: **`81,300,467 B` (`77.53 MiB`)**, `DEX_COUNT=1` (`4,158` classes), `BASELINE_PROFILE=PRESENT (3882 B)`, `audit-apk: PASS` (`SHA-256: a4a919af22acfec50bd2958c89d8c8ab4f026e6e6e449d7d298cd3135cc2f2a5`)
+  - `corsac-0.5.0-esr153-arm64-v8a-release.apk`: **`84,580,321 B` (`80.66 MiB`)**, `DEX_COUNT=1` (`4,158` classes), `BASELINE_PROFILE=PRESENT (3883 B)`, **`ELF64_16KB_ALIGNMENT=PASS`**, `audit-apk: PASS` (`SHA-256: af2a51d4c3f701c6d32398628838631100ea30897a26dd4d02b449e4bead736f`)
+- **MPL-2.0 & Checksums:** `dist/MPL-2.0-SOURCE-OFFER.txt` (`16` patches, `SHA-256: b13950b4a5becb1667d7708068ddb9ebf332acccb877b9f73c770d5bada32ab2`), `dist/SHA256SUMS`: verified **`OK`**.

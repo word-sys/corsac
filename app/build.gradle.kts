@@ -57,8 +57,8 @@ android {
         applicationId = "io.github.word_sys.corsac"
         minSdk = 23
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.4.0-esr153"
+        versionCode = 8
+        versionName = "0.5.0-esr153"
 
         buildConfigField("String", "ESR_COMMIT", "\"${escapeBuildConfigString(esrCommit)}\"")
         buildConfigField("String", "ESR_TAG", "\"${escapeBuildConfigString(esrTag)}\"")

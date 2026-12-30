@@ -9,6 +9,43 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
+### Added
+
+#### Universal GPU Compatibility & 2 GB RAM Tier
+- **Patch `0016` & `GpuCompatibilityDetector`:** Added automatic GPU classification across legacy Adreno 3xx, Mali Midgard/Utgard, PowerVR, Vivante, Tegra, and modern GPUs, paired with a **Graphics compatibility** override selector in Settings → Advanced and live GPU, AV1, and RAM-tier readouts in `Engine Diagnostics`.
+- **`ULTRA_LOW_RAM_TUNING` (2 GB Devices):** Added a dedicated tuning profile for devices with `<= 2.2 GiB` RAM capping warm content sessions to `1` and tightening JS nursery and image cache budgets.
+
+#### Reliability, Crash Recovery & Android 15/16 (`targetSdk = 35`)
+- **Tab Crash/Kill Recovery & Loop Guard:** Added graceful `onCrash`/`onKill` recovery with `SessionRestoreGuard` crash-loop protection, a zero-telemetry local crash/OOM inspector (`LocalCrashInspector` using Android 11+ `ApplicationExitInfo`), and a low-storage download preflight guard.
+- **Android 15/16 Edge-to-Edge & Predictive Back:** Bumped `targetSdk` to `35` (preserving `minSdk = 23`), wired `WindowInsetsCompat` edge-to-edge padding across all activities and all 5 full-screen `DialogFragment`s, added `WindowInsetsAnimationCompat` IME glide for bottom-docked toolbars, and migrated back handling to `OnBackPressedDispatcher`.
+
+#### Daily-Driver Usability
+- **Background Media Playback:** Added opt-in background media playback with API-23-safe `MediaStyle` lock-screen notification controls (`BackgroundMediaController` + `MediaActionReceiver`).
+- **Offline Save Page:** Added **Save page offline** snapshot support (`SavePageHelper`) writing self-contained files to `Downloads` and reopening cleanly inside Corsac.
+- **Gestures, Tab Tray & Quick Menus:** Added vertical toolbar pull-to-tab-tray, Tab Counter long-press quick menu (`TabCounterMenuPopup`), horizontal Tab Tray swipe-to-close with Undo, gesture haptics, **Recently Closed Tabs** (last 10 normal tabs, zero Private tabs), and **Pin Tab** (exempt from auto-sleep, swipe-close, and Close All).
+- **Tablet & Hardware Keyboard Support:** Added desktop-class hardware keyboard shortcuts (`Ctrl+T/W/L/F/R/Tab`, `Alt+←/→`), split-screen/multi-window session preservation, and an opt-in pure-XML tablet tab strip (`sw600dp` / landscape).
+- **Reader, Selection & Per-Site Controls:** Added Reader Mode dark-palette auto-matching and estimated reading time (`~N min read`), floating web text-selection `"Search with <Engine>"` (`CorsacSelectionActionDelegate`), per-origin zoom memory with URL-bar override badge, per-origin custom User-Agent override, one-tap **Clear data for this site**, and AwesomeScreen one-tap search engine switcher chips.
+- **Benchmark Harness:** Added `scripts/bench-scroll-jank.sh` (`gfxinfo` frame percentiles) and `scripts/bench-cold-link.sh` (monotonic `ACTION_VIEW` cold-launch-to-FCP).
+
+### Improved
+
+#### Broadened Cross-PGO, LLD Layout & ExtTSP/MFS Engine (`engine-esr153-ddb95fa1bb32-v0.5.0`)
+- **Dual-ABI 16-Patch Rebuild:** Rebuilt both `armeabi-v7a` (`79,390,522 B`) and 16 KB ELF-aligned `arm64-v8a` (`82,669,775 B`) GeckoView AARs with broadened real-world Cross-PGO profiles (`16,725` `arm64-v8a` / `16,733` `armeabi-v7a` Rust functions profiled), safe LLD layout flags (`--icf=safe`, `-z keep-text-section-prefix`, `--pack-dyn-relocs=android`, `-O2`), ExtTSP block placement, `arm64-v8a` Machine Function Splitting, and an API 23 `DT_RELR` guard in `scripts/audit-aar.sh`.
+- **Runtime, Network & Shader Cache Hardening:** Added hardware `MediaCodec` AV1 decoder gating (disabling AV1 where software-only), zero-IPC process detection, `ACTION_VIEW` cold-link fast path, URL-bar-tap `warmUp()`, `setPriorityHint`, adaptive BFCache depth, HTTP 103 Early Hints with local-only touch-down preconnect, `128 MiB` SpiderMonkey nursery on high-RAM 64-bit devices, and explicit `shader-cache` protection in `cacheDir` cleanups.
+- **Startup, Flash I/O & ART Profile Tuning:** Added lazy per-tab `state_<id>.json` cold-start loading, unchanged-state `fsync` skip and coalesced `TabManager.persistAsync()`, non-blocking startup non-theme pref preloading, throttled `FaviconCache` sweeps with reused `GeckoWebExecutor`, `resourceConfigurations += listOf("en")`, and a refreshed ART Baseline Profile (`app/src/main/baseline-prof.txt`).
+- **Verified Three-Device Benchmarks:**
+  - **Galaxy S10+ (`arm64-v8a`, Android 12):** **`8.46`** Speedometer 3.1 median (`8.49 / 8.46 / 8.17`, peak iteration **`9.03`** — **`+0.14` / `+1.7%`** vs. `v0.4.0`'s `8.32` and **exact tie** with live Firefox `162.0.2`'s `8.46`), **`251 ms`** clean cold start, **`1,249.12 ms`** cold-link FCP, **`0.00%`** median scroll jank (`p50=8.0 ms`), `57.60 MiB` `idle-home` PSS.
+  - **Galaxy Note 4 (`armeabi-v7a`, Android 6.0.1 / API 23):** **`2.06`** Speedometer 3.1 median (`2.14 / 2.06 / 2.06`, **`+0.04` / `+2.0%`** vs. `v0.4.0`'s `2.02`), **`435 ms`** clean cold start (`-16.7%` vs. `v0.1.0`), **`445 ms`** restored cold start (`-23.7%` vs. `v0.1.0`), **`274.54 MiB`** `1-tab` PSS (`-30.2%` vs. `v0.1.0`), **`508.44 MiB`** with `uBlock Origin` + `Dark Reader` (13 tabs open).
+  - **Galaxy Tab A 9.7 (`SM-P550`, `Adreno 306`, 2 GB RAM, 4:3):** **100% glitch-free** rendering via automatic Software WebRender, **`206.91 MiB`** `1-tab` PSS (**`-43.5%`** vs. `v0.4.0`), **`361.42 MiB`** `3-tabs` PSS (**`-13.3%`** vs. `v0.4.0`), **`1,107 ms`** restored cold start (**`-7.8%`** vs. `v0.4.0`), **`5.92%`** median scroll jank (`p50=9.0 ms`), **`1.06`** Speedometer 3.1 median.
+
+### Fixed
+- **Adreno 3xx Tile Corruption (`SM-P550`):** Defaulted `LEGACY_ADRENO_3XX` to Software WebRender (`SWGL`) in `Auto` mode alongside `Patch 0016` (manual Hardware WebRender override preserved), eliminating solid-black tile corruption below the `512 px` picture-cache row boundary.
+- **Live OS Dark-Mode Sync & Multi-DPI Polish:** Synced live `Follow system` OS theme changes without restart, shortened `BROWSE ADD-ONS` so `640 dpi` (`Note 4`) `Extensions` buttons never ellipsize (`176 px == 176 px`), improved Theme Studio dark `SwitchCompat` contrast, and refined `sw600dp` 4:3 tablet spacing.
+- **Tab Stacking & UA/Desktop Conflict Fixes:** Fixed cold-start `EXTRA_OPEN_IN_ACTIVE_TAB` tab stacking in `TabManager.restoreOrCreateInitialTab()` / `BrowserActivity` and cleared conflicting custom User-Agent overrides when toggling `Request Desktop Site`.
+- **Deterministic CI & Autofill Verification:** Added shared `TestStateResetRule` eliminating cross-suite Robolectric state leakage, and verified live **Bitwarden** Autofill on Galaxy S10+ (`docs/AUTOFILL_QA.md`).
+
 ## [0.4.0] - 2026-12-29
 
 ### Added
