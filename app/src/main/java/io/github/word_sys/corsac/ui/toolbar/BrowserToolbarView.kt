@@ -7,6 +7,7 @@ import android.animation.ObjectAnimator
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.LayerDrawable
@@ -27,12 +28,14 @@ import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.drawable.DrawableCompat
 import androidx.core.widget.ImageViewCompat
+import androidx.recyclerview.widget.LinearLayoutManager
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewBrowserToolbarBinding
 import io.github.word_sys.corsac.databinding.ViewToolbarProgressBinding
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabModel
+import io.github.word_sys.corsac.ui.tabs.TabStripAdapter
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
@@ -74,6 +77,16 @@ class BrowserToolbarView @JvmOverloads constructor(
     var onTabsLongClicked: (() -> Unit)? = null
     var onPinnedExtensionClicked: (() -> Unit)? = null
     var onMenuClicked: (() -> Unit)? = null
+    var onStripTabSelected: ((TabModel) -> Unit)? = null
+    var onStripTabClosed: ((TabModel) -> Unit)? = null
+    var onStripNewTabClicked: (() -> Unit)? = null
+    var resolveStripContainer: ((String?) -> TabContainer?)? = null
+
+    val isTabStripVisible: Boolean
+        get() = binding.tabStripRow.visibility == View.VISIBLE
+
+    private var tabStripAdapter: TabStripAdapter? = null
+    private var lastStripActiveTabId: String? = null
 
     private var isPrivateMode = false
     private var hasAppliedPrivateMode = false
@@ -139,6 +152,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
         binding.btnPinnedExtension.setOnClickListener { onPinnedExtensionClicked?.invoke() }
         binding.btnMenu.setOnClickListener { onMenuClicked?.invoke() }
+        binding.btnTabStripAdd.setOnClickListener { onStripNewTabClicked?.invoke() }
 
         setPrivateMode(false)
     }
@@ -464,6 +478,57 @@ class BrowserToolbarView @JvmOverloads constructor(
             .start()
     }
 
+    fun setTabStripVisible(visible: Boolean) {
+        val targetVisibility = if (visible) View.VISIBLE else View.GONE
+        if (binding.tabStripRow.visibility == targetVisibility &&
+            binding.tabStripDivider.visibility == targetVisibility
+        ) {
+            return
+        }
+        if (visible) {
+            ensureTabStripAdapter()
+        }
+        binding.tabStripRow.visibility = targetVisibility
+        binding.tabStripDivider.visibility = targetVisibility
+    }
+
+    fun updateTabStrip(tabs: List<TabModel>, activeTabId: String?, isPrivate: Boolean) {
+        if (!isTabStripVisible) return
+        val stripAdapter = ensureTabStripAdapter()
+        val filtered = tabs
+            .filter { it.isPrivate == isPrivate }
+            .sortedByDescending { it.isPinned }
+        stripAdapter.setPrivacyMode(isPrivate)
+        stripAdapter.setActiveTabId(activeTabId)
+        val activeChanged = activeTabId != lastStripActiveTabId
+        lastStripActiveTabId = activeTabId
+        stripAdapter.submitList(filtered) {
+            if (activeChanged && activeTabId != null && isTabStripVisible) {
+                val activeIndex = filtered.indexOfFirst { it.id == activeTabId }
+                if (activeIndex >= 0) {
+                    binding.tabStripRecycler.scrollToPosition(activeIndex)
+                }
+            }
+        }
+    }
+
+    private fun ensureTabStripAdapter(): TabStripAdapter {
+        tabStripAdapter?.let { return it }
+        val created = TabStripAdapter(
+            onSelectTab = { tab -> onStripTabSelected?.invoke(tab) },
+            onCloseTab = { tab -> onStripTabClosed?.invoke(tab) },
+            resolveContainer = { id -> resolveStripContainer?.invoke(id) },
+        )
+        created.setThemeTokens(tokens)
+        created.setPrivacyMode(isPrivateMode)
+        binding.tabStripRecycler.layoutManager =
+            LinearLayoutManager(context, LinearLayoutManager.HORIZONTAL, false)
+        binding.tabStripRecycler.itemAnimator = null
+        binding.tabStripRecycler.adapter = created
+        tabStripAdapter = created
+        return created
+    }
+
     fun setTabCount(count: Int) {
         val clamped = count.coerceAtLeast(1)
         if (lastTabCount == clamped) return
@@ -634,9 +699,14 @@ class BrowserToolbarView @JvmOverloads constructor(
         ImageViewCompat.setImageTintList(binding.btnReloadStop, primaryTintList)
         ImageViewCompat.setImageTintList(binding.btnMenu, primaryTintList)
         ImageViewCompat.setImageTintList(binding.btnReader, primaryTintList)
+        ImageViewCompat.setImageTintList(binding.btnTabStripAdd, primaryTintList)
         if (!hasPinnedExtensionBitmap) {
             ImageViewCompat.setImageTintList(binding.pinnedExtensionIcon, primaryTintList)
         }
+        binding.tabStripRow.setBackgroundColor(toolbarColor)
+        binding.tabStripDivider.setBackgroundColor(dividerColor)
+        tabStripAdapter?.setThemeTokens(tokens)
+        tabStripAdapter?.setPrivacyMode(isPrivate)
 
         binding.tabCounterText.setTextColor(primaryTint)
         val strokeWidth = resources.getDimensionPixelSize(R.dimen.tab_counter_stroke)
@@ -765,6 +835,20 @@ class BrowserToolbarView @JvmOverloads constructor(
         private const val PULL_MAX_DRAG_DP = 14f
         private const val PULL_DRAG_DAMPING = 0.25f
         private const val PULL_VERTICAL_BIAS = 1.25f
+        const val WIDE_VIEWPORT_MIN_DP = 600
+        const val MIN_SPLIT_TAB_STRIP_WIDTH_DP = 480
+
+        fun shouldShowTabStrip(
+            prefEnabled: Boolean,
+            screenWidthDp: Int,
+            smallestScreenWidthDp: Int,
+            orientation: Int,
+        ): Boolean {
+            if (!prefEnabled) return false
+            if (screenWidthDp in 1 until MIN_SPLIT_TAB_STRIP_WIDTH_DP) return false
+            return smallestScreenWidthDp >= WIDE_VIEWPORT_MIN_DP ||
+                (screenWidthDp >= WIDE_VIEWPORT_MIN_DP && orientation == Configuration.ORIENTATION_LANDSCAPE)
+        }
 
         fun isValidPullDirection(dy: Float, position: ToolbarPosition): Boolean = when (position) {
             ToolbarPosition.TOP -> dy > 0f

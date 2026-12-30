@@ -616,6 +616,25 @@ class BrowserActivity :
         binding.browserToolbar.onTabsClicked = { openTabTray() }
         binding.browserToolbar.onTabsLongClicked = { showTabCounterMenu() }
         binding.browserToolbar.onPullOpenTabTray = { openTabTray() }
+        binding.browserToolbar.onStripTabSelected = { tab ->
+            if (::tabManager.isInitialized) {
+                tabManager.selectTab(tab.id)
+            }
+        }
+        binding.browserToolbar.onStripTabClosed = { tab ->
+            if (::tabManager.isInitialized) {
+                handleCloseTab(tab.id, fromTray = false)
+            }
+        }
+        binding.browserToolbar.onStripNewTabClicked = {
+            if (::tabManager.isInitialized) {
+                val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
+                onNewTab(isPrivate)
+            }
+        }
+        binding.browserToolbar.resolveStripContainer = { id ->
+            if (id.isNullOrBlank()) null else CorsacApplication.from(this).containerStore.findById(id)
+        }
         binding.browserToolbar.onPinnedExtensionClicked = {
             pinnedExtensionAction?.takeIf { it.enabled }?.rawAction?.click()
         }
@@ -833,9 +852,26 @@ class BrowserActivity :
             ?.takeIf { GeckoRuntimeManager.isAnyRuntimeInitialized() }
             ?.runtimeManager
             ?.onConfigurationChanged(newConfig)
+        updateTabStripVisibility(newConfig)
+        ViewCompat.requestApplyInsets(binding.browserRoot)
         binding.browserToolbar.post {
             if (!isDestroyed) {
+                toolbarPositionController.refreshContentMargins()
                 dynamicToolbarController.onToolbarPositionChanged()
+                findInPageController?.onToolbarPositionChanged()
+            }
+        }
+    }
+
+    override fun onMultiWindowModeChanged(isInMultiWindowMode: Boolean, newConfig: Configuration) {
+        super.onMultiWindowModeChanged(isInMultiWindowMode, newConfig)
+        updateTabStripVisibility(newConfig)
+        ViewCompat.requestApplyInsets(binding.browserRoot)
+        binding.browserToolbar.post {
+            if (!isDestroyed) {
+                toolbarPositionController.refreshContentMargins()
+                dynamicToolbarController.onToolbarPositionChanged()
+                findInPageController?.onToolbarPositionChanged()
             }
         }
     }
@@ -1023,44 +1059,59 @@ class BrowserActivity :
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
-        if (event.action == KeyEvent.ACTION_DOWN) {
-            if (event.isCtrlPressed) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_L -> {
-                        ensureAwesomeScreenController().show(currentTabState().url)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_T -> {
-                        openUrlInSession(configuredHomepageUrl(), isPrivate = false)
-                        return true
-                    }
-                    KeyEvent.KEYCODE_W -> {
-                        activeTabId?.let { handleCloseTab(it, fromTray = false) }
-                        return true
-                    }
-                    KeyEvent.KEYCODE_F -> {
-                        onOpenFindInPage?.invoke()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_R -> {
-                        activeSession?.reload(bypassCache = event.isShiftPressed)
-                        return true
+        val shortcut = resolveKeyboardShortcut(event) ?: return super.dispatchKeyEvent(event)
+        when (shortcut) {
+            KeyboardShortcut.FOCUS_URL_BAR -> {
+                ensureAwesomeScreenController().show(currentTabState().url)
+                return true
+            }
+            KeyboardShortcut.NEW_TAB -> {
+                openUrlInSession(configuredHomepageUrl(), isPrivate = false)
+                return true
+            }
+            KeyboardShortcut.REOPEN_CLOSED_TAB -> {
+                if (::tabManager.isInitialized) {
+                    if (tabManager.pendingUndoBatch() != null) {
+                        tabManager.undoClose()
+                    } else {
+                        tabManager.reopenRecentlyClosedTab()
                     }
                 }
-            } else if (event.isAltPressed) {
-                when (event.keyCode) {
-                    KeyEvent.KEYCODE_DPAD_LEFT -> {
-                        activeSession?.takeIf { it.state.canGoBack }?.goBack()
-                        return true
-                    }
-                    KeyEvent.KEYCODE_DPAD_RIGHT -> {
-                        activeSession?.takeIf { it.state.canGoForward }?.goForward()
-                        return true
-                    }
-                }
+                return true
+            }
+            KeyboardShortcut.CLOSE_TAB -> {
+                activeTabId?.let { handleCloseTab(it, fromTray = false) }
+                return true
+            }
+            KeyboardShortcut.FIND_IN_PAGE -> {
+                onOpenFindInPage?.invoke()
+                return true
+            }
+            KeyboardShortcut.RELOAD -> {
+                activeSession?.reload(bypassCache = false)
+                return true
+            }
+            KeyboardShortcut.RELOAD_BYPASS_CACHE -> {
+                activeSession?.reload(bypassCache = true)
+                return true
+            }
+            KeyboardShortcut.NEXT_TAB -> {
+                switchTabBySwipe(direction = 1, wrap = true)
+                return true
+            }
+            KeyboardShortcut.PREV_TAB -> {
+                switchTabBySwipe(direction = -1, wrap = true)
+                return true
+            }
+            KeyboardShortcut.GO_BACK -> {
+                activeSession?.takeIf { it.state.canGoBack }?.goBack()
+                return true
+            }
+            KeyboardShortcut.GO_FORWARD -> {
+                activeSession?.takeIf { it.state.canGoForward }?.goForward()
+                return true
             }
         }
-        return super.dispatchKeyEvent(event)
     }
 
     internal fun shouldInterceptBackNavigation(): Boolean {
@@ -1215,6 +1266,7 @@ class BrowserActivity :
         val showPrivateCount = snapshot.activeTab?.isPrivate == true
         val count = snapshot.tabs.count { it.isPrivate == showPrivateCount }
         binding.browserToolbar.setTabCount(count)
+        binding.browserToolbar.updateTabStrip(snapshot.tabs, snapshot.activeTabId, showPrivateCount)
     }
 
     private fun currentTabState(): TabState {
@@ -3082,18 +3134,49 @@ class BrowserActivity :
         }
         binding.browserToolbar.swipeToSwitchTabsEnabled = prefs.urlBarSwipeToSwitchTabs
         binding.browserToolbar.pullToTabTrayEnabled = prefs.toolbarPullToTabTrayEnabled
+        updateTabStripVisibility()
         homeView?.applyLayoutConfig(prefs.homeLayoutConfig)
         pullToRefreshPrefEnabled = prefs.pullToRefreshEnabled
         updateSwipeRefreshEnabled()
     }
 
-    private fun switchTabBySwipe(direction: Int): Boolean {
+    private fun updateTabStripVisibility(config: Configuration = resources.configuration) {
+        val prefs = CorsacApplication.from(this).preferences
+        val shouldShow = BrowserToolbarView.shouldShowTabStrip(
+            prefEnabled = prefs.tabletTabStripEnabled,
+            screenWidthDp = config.screenWidthDp,
+            smallestScreenWidthDp = config.smallestScreenWidthDp,
+            orientation = config.orientation,
+        )
+        val wasVisible = binding.browserToolbar.isTabStripVisible
+        binding.browserToolbar.setTabStripVisible(shouldShow)
+        if (shouldShow && ::tabManager.isInitialized) {
+            val snapshot = tabManager.tabStore.snapshot()
+            binding.browserToolbar.updateTabStrip(
+                tabs = snapshot.tabs,
+                activeTabId = snapshot.activeTabId,
+                isPrivate = snapshot.activeTab?.isPrivate == true,
+            )
+        }
+        if (wasVisible != shouldShow) {
+            binding.browserToolbar.post {
+                if (!isDestroyed) {
+                    toolbarPositionController.refreshContentMargins()
+                    dynamicToolbarController.onToolbarPositionChanged()
+                    findInPageController?.onToolbarPositionChanged()
+                }
+            }
+        }
+    }
+
+    private fun switchTabBySwipe(direction: Int, wrap: Boolean = false): Boolean {
         if (!::tabManager.isInitialized) return false
         val snapshot = tabManager.tabStore.snapshot()
         val targetId = BrowserToolbarView.resolveAdjacentTabId(
             tabs = snapshot.tabs,
             activeTabId = snapshot.activeTabId,
             direction = direction,
+            wrap = wrap,
         ) ?: return false
         tabManager.selectTab(targetId)
         return true
@@ -3223,7 +3306,57 @@ class BrowserActivity :
         ThemeManager.setMode(this, mode, CorsacApplication.from(this).runtimeManager)
     }
 
+    enum class KeyboardShortcut {
+        FOCUS_URL_BAR,
+        NEW_TAB,
+        REOPEN_CLOSED_TAB,
+        CLOSE_TAB,
+        FIND_IN_PAGE,
+        RELOAD,
+        RELOAD_BYPASS_CACHE,
+        NEXT_TAB,
+        PREV_TAB,
+        GO_BACK,
+        GO_FORWARD,
+    }
+
     companion object {
+        fun resolveKeyboardShortcut(event: KeyEvent): KeyboardShortcut? {
+            if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return null
+            val ctrl = event.isCtrlPressed
+            val alt = event.isAltPressed
+            if (!ctrl && !alt) return null
+            if (ctrl && alt) return null
+            return if (ctrl) {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_L -> KeyboardShortcut.FOCUS_URL_BAR
+                    KeyEvent.KEYCODE_T -> if (event.isShiftPressed) {
+                        KeyboardShortcut.REOPEN_CLOSED_TAB
+                    } else {
+                        KeyboardShortcut.NEW_TAB
+                    }
+                    KeyEvent.KEYCODE_W -> KeyboardShortcut.CLOSE_TAB
+                    KeyEvent.KEYCODE_F -> KeyboardShortcut.FIND_IN_PAGE
+                    KeyEvent.KEYCODE_R -> if (event.isShiftPressed) {
+                        KeyboardShortcut.RELOAD_BYPASS_CACHE
+                    } else {
+                        KeyboardShortcut.RELOAD
+                    }
+                    KeyEvent.KEYCODE_TAB -> if (event.isShiftPressed) {
+                        KeyboardShortcut.PREV_TAB
+                    } else {
+                        KeyboardShortcut.NEXT_TAB
+                    }
+                    else -> null
+                }
+            } else {
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_DPAD_LEFT -> KeyboardShortcut.GO_BACK
+                    KeyEvent.KEYCODE_DPAD_RIGHT -> KeyboardShortcut.GO_FORWARD
+                    else -> null
+                }
+            }
+        }
         enum class ExternalLinkTarget {
             NEW_TAB,
             ACTIVE_TAB,

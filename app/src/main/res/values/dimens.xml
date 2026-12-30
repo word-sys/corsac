@@ -2,6 +2,7 @@
 <!-- SPDX-License-Identifier: MPL-2.0 -->
 <resources>
     <dimen name="toolbar_height">52dp</dimen>
+    <dimen name="tab_strip_height">36dp</dimen>
     <dimen name="url_bar_height">36dp</dimen>
     <dimen name="url_bar_corner_radius">0dp</dimen>
     <dimen name="chrome_hairline">1dp</dimen>

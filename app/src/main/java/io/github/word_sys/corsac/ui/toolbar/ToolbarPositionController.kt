@@ -48,10 +48,22 @@ class ToolbarPositionController(
         updateContentMargins()
     }
 
+    fun refreshContentMargins() {
+        updateContentMargins()
+    }
+
     fun toolbarHeightPx(): Int =
         toolbar.height.takeIf { it > 0 }
-            ?: (toolbar.resources.getDimensionPixelSize(R.dimen.toolbar_height) +
-                toolbar.resources.getDimensionPixelSize(R.dimen.progress_bar_height))
+            ?: run {
+                val base = toolbar.resources.getDimensionPixelSize(R.dimen.toolbar_height) +
+                    toolbar.resources.getDimensionPixelSize(R.dimen.progress_bar_height)
+                if (toolbar.isTabStripVisible) {
+                    base + toolbar.resources.getDimensionPixelSize(R.dimen.tab_strip_height) +
+                        toolbar.resources.getDimensionPixelSize(R.dimen.chrome_hairline)
+                } else {
+                    base
+                }
+            }
 
     fun anchorSnackbar(snackbar: Snackbar): Snackbar {
         snackbar.anchorView = if (position == ToolbarPosition.BOTTOM) toolbar else null

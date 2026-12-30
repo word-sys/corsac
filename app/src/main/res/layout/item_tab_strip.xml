@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/tab_strip_item_root"
+    android:layout_width="wrap_content"
+    android:layout_height="30dp"
+    android:layout_marginEnd="4dp"
+    android:clickable="true"
+    android:focusable="true"
+    android:gravity="center_vertical"
+    android:minWidth="104dp"
+    android:orientation="horizontal"
+    android:paddingStart="8dp"
+    android:paddingEnd="2dp">
+
+    <View
+        android:id="@+id/tab_strip_container_dot"
+        android:layout_width="4dp"
+        android:layout_height="14dp"
+        android:layout_marginEnd="5dp"
+        android:visibility="gone" />
+
+    <ImageView
+        android:id="@+id/tab_strip_pin_icon"
+        android:layout_width="12dp"
+        android:layout_height="12dp"
+        android:layout_marginEnd="4dp"
+        android:contentDescription="@string/tab_card_pinned"
+        android:visibility="gone"
+        app:srcCompat="@drawable/ic_pin" />
+
+    <TextView
+        android:id="@+id/tab_strip_title"
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:ellipsize="end"
+        android:maxWidth="128dp"
+        android:singleLine="true"
+        android:textSize="12sp" />
+
+    <ImageButton
+        android:id="@+id/tab_strip_close"
+        android:layout_width="28dp"
+        android:layout_height="28dp"
+        android:background="@drawable/bg_sharp_ripple"
+        android:contentDescription="@string/cd_close_tab"
+        android:padding="7dp"
+        android:scaleType="centerInside"
+        app:srcCompat="@drawable/ic_close" />
+</LinearLayout>

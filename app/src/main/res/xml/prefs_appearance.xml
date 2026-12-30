@@ -80,6 +80,13 @@
             app:summary="@string/pref_toolbar_pull_tab_tray_summary"
             app:title="@string/pref_toolbar_pull_tab_tray_title" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="pref_tablet_tab_strip"
+            app:summary="@string/pref_tablet_tab_strip_summary"
+            app:title="@string/pref_tablet_tab_strip_title" />
+
         <ListPreference
             app:entries="@array/pref_app_theme_entries"
             app:entryValues="@array/pref_app_theme_values"

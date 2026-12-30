@@ -181,6 +181,7 @@
     <string name="tab_counter_menu_close_tab">Close current tab</string>
     <string name="tab_counter_menu_reopen_closed">Reopen last closed tab</string>
     <string name="cd_new_tab">New tab</string>
+    <string name="cd_tab_strip_new_tab">New tab</string>
     <string name="cd_close_tab">Close tab</string>
     <string name="cd_close_tab_tray">Close tab tray</string>
     <string name="cd_tab_suspended">Tab suspended to save memory</string>
@@ -373,6 +374,8 @@
     <string name="pref_url_bar_swipe_tabs_summary">Swipe left or right on the address bar to move between open tabs</string>
     <string name="pref_toolbar_pull_tab_tray_title">Pull toolbar to open tabs</string>
     <string name="pref_toolbar_pull_tab_tray_summary">Pull down on a top toolbar, or up on a bottom toolbar, to open the tab tray</string>
+    <string name="pref_tablet_tab_strip_title">Show tab strip on wide screens</string>
+    <string name="pref_tablet_tab_strip_summary">Display a compact horizontal tab bar on tablets and wide viewports</string>
     <string name="pref_app_theme_title">App theme</string>
     <string name="theme_preset_light">Ultra-Sharp Light</string>
     <string name="theme_preset_dark">Ultra-Sharp Dark</string>

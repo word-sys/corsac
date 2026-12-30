@@ -49,9 +49,10 @@
 
         <activity
             android:name=".ui.BrowserActivity"
-            android:configChanges="keyboard|keyboardHidden|mcc|mnc|orientation|screenSize|locale|layoutDirection|smallestScreenSize|screenLayout"
+            android:configChanges="keyboard|keyboardHidden|mcc|mnc|orientation|screenSize|density|locale|layoutDirection|smallestScreenSize|screenLayout"
             android:exported="true"
             android:launchMode="singleTask"
+            android:resizeableActivity="true"
             android:windowSoftInputMode="adjustResize">
 
             <intent-filter>
@@ -155,8 +156,9 @@
         <activity
             android:name=".ui.customtabs.CustomTabActivity"
             android:autoRemoveFromRecents="false"
-            android:configChanges="keyboard|keyboardHidden|mcc|mnc|orientation|screenSize|locale|layoutDirection|smallestScreenSize|screenLayout"
+            android:configChanges="keyboard|keyboardHidden|mcc|mnc|orientation|screenSize|density|locale|layoutDirection|smallestScreenSize|screenLayout"
             android:exported="true"
+            android:resizeableActivity="true"
             android:taskAffinity=""
             android:windowSoftInputMode="adjustResize" />
 
