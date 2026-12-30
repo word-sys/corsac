@@ -171,6 +171,18 @@ class AdvancedSettingsFragment :
                 true
             }
 
+        findPreference<ListPreference>(CorsacPreferences.KEY_GRAPHICS_COMPAT_MODE)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistGraphicsCompatibilityModePref(mode)
+                Toast.makeText(
+                    requireContext(),
+                    R.string.pref_restart_required_notice,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                true
+            }
+
         findPreference<Preference>(KEY_ENGINE_DIAGNOSTICS)?.setOnPreferenceClickListener {
             EngineDiagnosticsDialog.show(requireActivity())
             true

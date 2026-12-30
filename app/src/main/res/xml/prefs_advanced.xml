@@ -40,6 +40,15 @@
             app:title="@string/pref_engine_performance_mode_title"
             app:useSimpleSummaryProvider="true" />
 
+        <ListPreference
+            app:defaultValue="auto"
+            app:entries="@array/pref_graphics_compat_mode_entries"
+            app:entryValues="@array/pref_graphics_compat_mode_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_graphics_compat_mode"
+            app:title="@string/pref_graphics_compat_mode_title"
+            app:useSimpleSummaryProvider="true" />
+
         <Preference
             app:iconSpaceReserved="false"
             app:key="pref_engine_diagnostics"

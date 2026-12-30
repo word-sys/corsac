@@ -183,6 +183,16 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putString(KEY_ENGINE_PERFORMANCE_MODE, normalizeEnginePerformanceMode(value)).apply()
         }
 
+    var graphicsCompatibilityMode: String
+        get() = normalizeGraphicsCompatibilityMode(
+            prefs.getString(KEY_GRAPHICS_COMPAT_MODE, GRAPHICS_MODE_AUTO),
+        )
+        set(value) {
+            prefs.edit()
+                .putString(KEY_GRAPHICS_COMPAT_MODE, normalizeGraphicsCompatibilityMode(value))
+                .apply()
+        }
+
     var appThemeValue: String?
         get() = prefs.getString(KEY_APP_THEME, null)?.takeIf { it.isNotBlank() }
         set(value) {
@@ -742,6 +752,10 @@ class CorsacPreferences(context: Context) {
         const val PERF_MODE_MAX_SPEED = "max_speed"
         const val PERF_MODE_LOW_MEMORY = "low_memory"
         const val PERF_MODE_ULTRA_LOW_MEMORY = "ultra_low_memory"
+        const val KEY_GRAPHICS_COMPAT_MODE = "pref_graphics_compat_mode"
+        const val GRAPHICS_MODE_AUTO = "auto"
+        const val GRAPHICS_MODE_HARDWARE = "hardware"
+        const val GRAPHICS_MODE_SOFTWARE = "software"
         const val KEY_IMAGE_LOADING_POLICY = "pref_image_loading_policy"
 
         fun normalizeEnginePerformanceMode(raw: String?): String = when (raw) {
@@ -750,6 +764,12 @@ class CorsacPreferences(context: Context) {
             PERF_MODE_LOW_MEMORY -> PERF_MODE_LOW_MEMORY
             PERF_MODE_ULTRA_LOW_MEMORY -> PERF_MODE_ULTRA_LOW_MEMORY
             else -> PERF_MODE_AUTO
+        }
+
+        fun normalizeGraphicsCompatibilityMode(raw: String?): String = when (raw) {
+            GRAPHICS_MODE_HARDWARE -> GRAPHICS_MODE_HARDWARE
+            GRAPHICS_MODE_SOFTWARE -> GRAPHICS_MODE_SOFTWARE
+            else -> GRAPHICS_MODE_AUTO
         }
         const val IMAGES_ALLOW_ALL = "allow_all"
         const val IMAGES_FIRST_PARTY = "first_party"

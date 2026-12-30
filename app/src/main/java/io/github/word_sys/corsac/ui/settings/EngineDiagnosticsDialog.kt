@@ -5,7 +5,7 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.media.MediaCodecList
 import android.os.Build
 import android.view.LayoutInflater
 import android.view.View
@@ -17,6 +17,9 @@ import io.github.word_sys.corsac.BuildConfig
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogEngineDiagnosticsBinding
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import io.github.word_sys.corsac.engine.GpuCompatibilityDetector
+import io.github.word_sys.corsac.engine.GpuInfo
+import io.github.word_sys.corsac.engine.GpuProfile
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import java.util.Locale
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -45,17 +48,62 @@ object EngineDiagnosticsDialog {
         targetAbi: String = BuildConfig.TARGET_ABI,
         esrTag: String = BuildConfig.ESR_TAG,
         esrCommit: String = BuildConfig.ESR_COMMIT,
+        gpuInfo: GpuInfo? = null,
+        hasHardwareAv1Decoder: Boolean? = null,
     ): DiagnosticsSnapshot {
         val modeLabel = when (prefs.enginePerformanceMode) {
             CorsacPreferences.PERF_MODE_MAX_SPEED -> "Maximum speed"
             CorsacPreferences.PERF_MODE_BALANCED -> "Balanced"
+            CorsacPreferences.PERF_MODE_ULTRA_LOW_MEMORY -> "Ultra-Low memory"
             CorsacPreferences.PERF_MODE_LOW_MEMORY -> "Low memory"
             else -> "Auto (device-adaptive)"
         }
         val profileLabel = when (tuning) {
             GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING -> "Modern High-RAM"
             GeckoRuntimeManager.BALANCED_TUNING -> "Balanced"
+            GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING -> "Ultra-Low 2 GB"
             else -> "Legacy Low-RAM"
+        }
+        val ramTierLabel = when (tuning) {
+            GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING -> "Ultra-Low 2 GB"
+            GeckoRuntimeManager.BALANCED_TUNING -> "Balanced"
+            GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING -> "Modern"
+            else -> "Legacy 3 GB"
+        }
+        val graphicsModeLabel = when (prefs.graphicsCompatibilityMode) {
+            CorsacPreferences.GRAPHICS_MODE_HARDWARE -> "Hardware WebRender"
+            CorsacPreferences.GRAPHICS_MODE_SOFTWARE -> "Software WebRender Safe Mode"
+            else -> "Auto"
+        }
+        val effectiveGpuProfile = gpuInfo?.profile ?: GpuProfile.MODERN_GPU
+        val gpuPolicy = GpuCompatibilityDetector.resolvePolicy(
+            profile = effectiveGpuProfile,
+            tuning = tuning,
+            graphicsMode = prefs.graphicsCompatibilityMode,
+        )
+        val gpuClassLabel = when (effectiveGpuProfile) {
+            GpuProfile.LEGACY_ADRENO_3XX -> "Legacy Adreno 3xx"
+            GpuProfile.LEGACY_MALI_MIDGARD -> "Legacy Mali Midgard"
+            GpuProfile.SWGL_FALLBACK_GPU -> "Software WebRender Fallback"
+            GpuProfile.SAMSUNG_XCLIPSE -> "Samsung Xclipse"
+            GpuProfile.MODERN_GPU -> "Modern GPU"
+        }
+        val gpuDriverValue = if (gpuInfo != null && gpuInfo.probed && gpuInfo.renderer.isNotEmpty()) {
+            val vendor = gpuInfo.vendor.ifEmpty { "Unknown" }
+            val version = gpuInfo.version.ifEmpty { "GLES unknown" }
+            "$vendor · ${gpuInfo.renderer} · $version"
+        } else {
+            "Not yet probed"
+        }
+        val activeBackendLabel = if (gpuPolicy.forceSoftwareWebRender) {
+            "Software WebRender"
+        } else {
+            "Hardware WebRender"
+        }
+        val av1StatusLabel = when (hasHardwareAv1Decoder) {
+            true -> "Hardware decoder available"
+            false -> "Unavailable (software only)"
+            null -> "Unknown"
         }
         val buildStamp = "Mode: $modeLabel ($profileLabel)\n" +
             "Engine: $esrTag (${esrCommit.take(12)})\n" +
@@ -97,8 +145,8 @@ object EngineDiagnosticsDialog {
 
         val backdropOn = tuning.backdropFilterEnabled && !prefs.reduceVisualEffectsEnabled
         val scrollAnimOn = tuning.scrollDrivenAnimationsEnabled && !prefs.reduceVisualEffectsEnabled
-        val webRenderLabel = "Buffer age: ${onOff(tuning.webRenderAllowPartialPresentBufferAge)} · " +
-            "Precache: ${onOff(tuning.webRenderPrecacheShaders)} · " +
+        val webRenderLabel = "Buffer age: ${onOff(gpuPolicy.webRenderAllowPartialPresentBufferAge)} · " +
+            "Precache: ${onOff(gpuPolicy.webRenderPrecacheShaders)} · " +
             "Backdrop: ${onOff(backdropOn)} · " +
             "Scroll anim: ${onOff(scrollAnimOn)}"
 
@@ -118,6 +166,7 @@ object EngineDiagnosticsDialog {
         } else {
             "Single-threaded"
         }
+        val canvasModeLabel = if (gpuPolicy.canvasAccelerated) "Accelerated" else "Safe fallback (CPU)"
 
         val rows = listOf(
             DiagnosticRow(
@@ -127,8 +176,23 @@ object EngineDiagnosticsDialog {
             ),
             DiagnosticRow(
                 label = "Device Memory Class",
-                value = memClass,
+                value = "$memClass · Tier: $ramTierLabel",
                 highlight = !isLowRamDevice && totalRamMb > 3276L,
+            ),
+            DiagnosticRow(
+                label = "GPU & GLES Driver",
+                value = gpuDriverValue,
+                highlight = gpuInfo?.probed == true && gpuInfo.renderer.isNotEmpty(),
+            ),
+            DiagnosticRow(
+                label = "Graphics Mode & GPU Class",
+                value = "$graphicsModeLabel -> $activeBackendLabel · $gpuClassLabel",
+                highlight = !gpuPolicy.forceSoftwareWebRender,
+            ),
+            DiagnosticRow(
+                label = "Hardware AV1 Decoder",
+                value = av1StatusLabel,
+                highlight = hasHardwareAv1Decoder == true,
             ),
             DiagnosticRow(
                 label = "Active Tuning Profile",
@@ -159,7 +223,7 @@ object EngineDiagnosticsDialog {
             DiagnosticRow(
                 label = "WebRender & Visuals",
                 value = webRenderLabel,
-                highlight = tuning.webRenderAllowPartialPresentBufferAge,
+                highlight = gpuPolicy.webRenderAllowPartialPresentBufferAge,
             ),
             DiagnosticRow(
                 label = "Memory & Disk Caches",
@@ -168,8 +232,8 @@ object EngineDiagnosticsDialog {
             ),
             DiagnosticRow(
                 label = "Canvas2D & Stylo",
-                value = "Accelerated ${tuning.canvasAcceleratedCacheSizeMb} MiB (${tuning.canvasAcceleratedCacheItems} items) · Stylo: $styloLabel",
-                highlight = tuning.canvasAcceleratedCacheSizeMb >= 256,
+                value = "$canvasModeLabel ${tuning.canvasAcceleratedCacheSizeMb} MiB (${tuning.canvasAcceleratedCacheItems} items) · Stylo: $styloLabel",
+                highlight = gpuPolicy.canvasAccelerated && tuning.canvasAcceleratedCacheSizeMb >= 256,
             ),
             DiagnosticRow(
                 label = "Network & DNS",
@@ -207,11 +271,16 @@ object EngineDiagnosticsDialog {
             am.getMemoryInfo(memInfo)
         }
         val tuning = GeckoRuntimeManager.resolveDeviceTuningProfile(activity, prefs.enginePerformanceMode)
+        val gpuInfo = GpuCompatibilityDetector.getInMemoryCached()
+            ?: GpuCompatibilityDetector.detectOrLoad(activity)
+        val hasHardwareAv1 = detectHardwareAv1Decoder()
         val snapshot = buildSnapshot(
             prefs = prefs,
             tuning = tuning,
             totalMemBytes = memInfo.totalMem,
             isLowRamDevice = am?.isLowRamDevice ?: true,
+            gpuInfo = gpuInfo,
+            hasHardwareAv1Decoder = hasHardwareAv1,
         )
 
         val density = activity.resources.displayMetrics.density
@@ -289,6 +358,29 @@ object EngineDiagnosticsDialog {
         ThemeApplier.applyDialogChrome(dialog, activity, tokens)
         dialog.show()
         return dialog
+    }
+
+    internal fun detectHardwareAv1Decoder(): Boolean = runCatching {
+        val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
+        codecs.any { info ->
+            if (info.isEncoder) return@any false
+            val supportsAv1 = info.supportedTypes.any { it.equals("video/av01", ignoreCase = true) }
+            if (!supportsAv1) return@any false
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                !info.isSoftwareOnly
+            } else {
+                !isLikelySoftwareCodecName(info.name)
+            }
+        }
+    }.getOrDefault(false)
+
+    private fun isLikelySoftwareCodecName(name: String): Boolean {
+        val lower = name.lowercase(Locale.US)
+        return lower.startsWith("omx.google.") ||
+            lower.startsWith("c2.android.") ||
+            lower.startsWith("omx.ffmpeg.") ||
+            lower.startsWith("c2.ffmpeg.") ||
+            lower.contains(".sw.")
     }
 
     private fun onOff(enabled: Boolean): String = if (enabled) "On" else "Off"

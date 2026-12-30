@@ -252,6 +252,17 @@
         <item>low_memory</item>
     </string-array>
 
+    <string-array name="pref_graphics_compat_mode_entries">
+        <item>Auto (per-GPU safe defaults)</item>
+        <item>Hardware WebRender</item>
+        <item>Software WebRender Safe Mode</item>
+    </string-array>
+    <string-array name="pref_graphics_compat_mode_values">
+        <item>auto</item>
+        <item>hardware</item>
+        <item>software</item>
+    </string-array>
+
     <string-array name="pref_proxy_mode_entries">
         <item>Direct / System (default)</item>
         <item>Orbot SOCKS5 (127.0.0.1:9050)</item>

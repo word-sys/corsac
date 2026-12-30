@@ -10,6 +10,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLES20
 import android.os.Build
 import android.os.Looper
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import java.util.Locale
 import java.util.concurrent.Executors
 
@@ -31,6 +32,7 @@ data class GpuInfo(
 
 data class GpuRuntimePolicy(
     val forceSoftwareWebRender: Boolean,
+    val forceHardwareWebRender: Boolean = false,
     val webRenderOptimizedShaders: Boolean,
     val webRenderPrecacheShaders: Boolean,
     val disableProgramBinaryDisk: Boolean,
@@ -91,58 +93,88 @@ object GpuCompatibilityDetector {
     fun resolvePolicy(
         profile: GpuProfile,
         tuning: GeckoRuntimeManager.EngineTuningProfile,
-    ): GpuRuntimePolicy = when (profile) {
-        GpuProfile.LEGACY_ADRENO_3XX -> GpuRuntimePolicy(
-            forceSoftwareWebRender = false,
-            webRenderOptimizedShaders = false,
-            webRenderPrecacheShaders = false,
-            disableProgramBinaryDisk = true,
-            webRenderMaxPartialPresentRects = 0,
-            webRenderAllowPartialPresentBufferAge = false,
-            canvasAccelerated = false,
-            canvasAcceleratedAsyncPresent = false,
-        )
-        GpuProfile.LEGACY_MALI_MIDGARD -> GpuRuntimePolicy(
-            forceSoftwareWebRender = false,
-            webRenderOptimizedShaders = false,
-            webRenderPrecacheShaders = false,
-            disableProgramBinaryDisk = false,
-            webRenderMaxPartialPresentRects = 0,
-            webRenderAllowPartialPresentBufferAge = false,
-            canvasAccelerated = true,
-            canvasAcceleratedAsyncPresent = false,
-        )
-        GpuProfile.SWGL_FALLBACK_GPU -> GpuRuntimePolicy(
-            forceSoftwareWebRender = true,
-            webRenderOptimizedShaders = false,
-            webRenderPrecacheShaders = false,
-            disableProgramBinaryDisk = true,
-            webRenderMaxPartialPresentRects = 0,
-            webRenderAllowPartialPresentBufferAge = false,
-            canvasAccelerated = false,
-            canvasAcceleratedAsyncPresent = false,
-        )
-        // Disable eager shader precache on Samsung Xclipse per upstream Bug 2007127.
-        GpuProfile.SAMSUNG_XCLIPSE -> GpuRuntimePolicy(
-            forceSoftwareWebRender = false,
-            webRenderOptimizedShaders = tuning.webRenderOptimizedShaders,
-            webRenderPrecacheShaders = false,
-            disableProgramBinaryDisk = false,
-            webRenderMaxPartialPresentRects = tuning.webRenderMaxPartialPresentRects,
-            webRenderAllowPartialPresentBufferAge = tuning.webRenderAllowPartialPresentBufferAge,
-            canvasAccelerated = true,
-            canvasAcceleratedAsyncPresent = true,
-        )
-        GpuProfile.MODERN_GPU -> GpuRuntimePolicy(
-            forceSoftwareWebRender = false,
-            webRenderOptimizedShaders = tuning.webRenderOptimizedShaders,
-            webRenderPrecacheShaders = tuning.webRenderPrecacheShaders,
-            disableProgramBinaryDisk = false,
-            webRenderMaxPartialPresentRects = tuning.webRenderMaxPartialPresentRects,
-            webRenderAllowPartialPresentBufferAge = tuning.webRenderAllowPartialPresentBufferAge,
-            canvasAccelerated = true,
-            canvasAcceleratedAsyncPresent = true,
-        )
+        graphicsMode: String = CorsacPreferences.GRAPHICS_MODE_AUTO,
+    ): GpuRuntimePolicy {
+        val normalizedMode = CorsacPreferences.normalizeGraphicsCompatibilityMode(graphicsMode)
+        if (normalizedMode == CorsacPreferences.GRAPHICS_MODE_SOFTWARE) {
+            return GpuRuntimePolicy(
+                forceSoftwareWebRender = true,
+                forceHardwareWebRender = false,
+                webRenderOptimizedShaders = false,
+                webRenderPrecacheShaders = false,
+                disableProgramBinaryDisk = true,
+                webRenderMaxPartialPresentRects = 0,
+                webRenderAllowPartialPresentBufferAge = false,
+                canvasAccelerated = false,
+                canvasAcceleratedAsyncPresent = false,
+            )
+        }
+        val autoPolicy = when (profile) {
+            GpuProfile.LEGACY_ADRENO_3XX -> GpuRuntimePolicy(
+                forceSoftwareWebRender = false,
+                forceHardwareWebRender = false,
+                webRenderOptimizedShaders = false,
+                webRenderPrecacheShaders = false,
+                disableProgramBinaryDisk = true,
+                webRenderMaxPartialPresentRects = 0,
+                webRenderAllowPartialPresentBufferAge = false,
+                canvasAccelerated = false,
+                canvasAcceleratedAsyncPresent = false,
+            )
+            GpuProfile.LEGACY_MALI_MIDGARD -> GpuRuntimePolicy(
+                forceSoftwareWebRender = false,
+                forceHardwareWebRender = false,
+                webRenderOptimizedShaders = false,
+                webRenderPrecacheShaders = false,
+                disableProgramBinaryDisk = false,
+                webRenderMaxPartialPresentRects = 0,
+                webRenderAllowPartialPresentBufferAge = false,
+                canvasAccelerated = true,
+                canvasAcceleratedAsyncPresent = false,
+            )
+            GpuProfile.SWGL_FALLBACK_GPU -> GpuRuntimePolicy(
+                forceSoftwareWebRender = true,
+                forceHardwareWebRender = false,
+                webRenderOptimizedShaders = false,
+                webRenderPrecacheShaders = false,
+                disableProgramBinaryDisk = true,
+                webRenderMaxPartialPresentRects = 0,
+                webRenderAllowPartialPresentBufferAge = false,
+                canvasAccelerated = false,
+                canvasAcceleratedAsyncPresent = false,
+            )
+            // Disable eager shader precache on Samsung Xclipse per upstream Bug 2007127.
+            GpuProfile.SAMSUNG_XCLIPSE -> GpuRuntimePolicy(
+                forceSoftwareWebRender = false,
+                forceHardwareWebRender = false,
+                webRenderOptimizedShaders = tuning.webRenderOptimizedShaders,
+                webRenderPrecacheShaders = false,
+                disableProgramBinaryDisk = false,
+                webRenderMaxPartialPresentRects = tuning.webRenderMaxPartialPresentRects,
+                webRenderAllowPartialPresentBufferAge = tuning.webRenderAllowPartialPresentBufferAge,
+                canvasAccelerated = true,
+                canvasAcceleratedAsyncPresent = true,
+            )
+            GpuProfile.MODERN_GPU -> GpuRuntimePolicy(
+                forceSoftwareWebRender = false,
+                forceHardwareWebRender = false,
+                webRenderOptimizedShaders = tuning.webRenderOptimizedShaders,
+                webRenderPrecacheShaders = tuning.webRenderPrecacheShaders,
+                disableProgramBinaryDisk = false,
+                webRenderMaxPartialPresentRects = tuning.webRenderMaxPartialPresentRects,
+                webRenderAllowPartialPresentBufferAge = tuning.webRenderAllowPartialPresentBufferAge,
+                canvasAccelerated = true,
+                canvasAcceleratedAsyncPresent = true,
+            )
+        }
+        return if (normalizedMode == CorsacPreferences.GRAPHICS_MODE_HARDWARE) {
+            autoPolicy.copy(
+                forceSoftwareWebRender = false,
+                forceHardwareWebRender = true,
+            )
+        } else {
+            autoPolicy
+        }
     }
 
     fun getInMemoryCached(fingerprint: String = Build.FINGERPRINT.orEmpty()): GpuInfo? {

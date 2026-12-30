@@ -145,6 +145,7 @@ class GeckoRuntimeManager(context: Context) {
             key == CorsacPreferences.KEY_IMAGE_LOADING_POLICY ||
             key == CorsacPreferences.KEY_REDUCE_VISUAL_EFFECTS ||
             key == CorsacPreferences.KEY_ENGINE_PERFORMANCE_MODE ||
+            key == CorsacPreferences.KEY_GRAPHICS_COMPAT_MODE ||
             key == CorsacPreferences.KEY_HARDENED_JS_NO_JIT ||
             key == CorsacPreferences.KEY_PROXY_MODE ||
             key == CorsacPreferences.KEY_PROXY_HOST ||
@@ -208,6 +209,7 @@ class GeckoRuntimeManager(context: Context) {
                 hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
                 proxyConfig = prefs.proxyConfig,
                 performanceMode = prefs.enginePerformanceMode,
+                graphicsCompatibilityMode = prefs.graphicsCompatibilityMode,
             )
             val settings = buildRuntimeSettings(prefs, configFile, trrMode, trrUri)
 
@@ -403,6 +405,7 @@ class GeckoRuntimeManager(context: Context) {
             hardenedJsNoJit = prefs.hardenedJsNoJitEnabled,
             proxyConfig = prefs.proxyConfig,
             performanceMode = prefs.enginePerformanceMode,
+            graphicsCompatibilityMode = prefs.graphicsCompatibilityMode,
         )
     }
 
@@ -418,6 +421,7 @@ class GeckoRuntimeManager(context: Context) {
         hardenedJsNoJit: Boolean = prefs.hardenedJsNoJitEnabled,
         proxyConfig: ProxyConfig = prefs.proxyConfig,
         performanceMode: String = prefs.enginePerformanceMode,
+        graphicsCompatibilityMode: String = prefs.graphicsCompatibilityMode,
     ) {
         ensureRuntimeConfigFile(
             sendDoNotTrack = sendDoNotTrack,
@@ -430,6 +434,7 @@ class GeckoRuntimeManager(context: Context) {
             hardenedJsNoJit = hardenedJsNoJit,
             proxyConfig = proxyConfig,
             performanceMode = performanceMode,
+            graphicsCompatibilityMode = graphicsCompatibilityMode,
         )
     }
 
@@ -465,6 +470,13 @@ class GeckoRuntimeManager(context: Context) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), performanceMode = mode)
     }
 
+    fun persistGraphicsCompatibilityModePref(mode: String) {
+        persistRuntimeConfigPrefs(
+            attachedPreferences ?: CorsacPreferences(appContext),
+            graphicsCompatibilityMode = mode,
+        )
+    }
+
     fun persistHardenedJsNoJitPref(enabled: Boolean) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), hardenedJsNoJit = enabled)
     }
@@ -484,6 +496,7 @@ class GeckoRuntimeManager(context: Context) {
         hardenedJsNoJit: Boolean,
         proxyConfig: ProxyConfig,
         performanceMode: String,
+        graphicsCompatibilityMode: String = CorsacPreferences.GRAPHICS_MODE_AUTO,
     ): File {
         val tuning = resolveDeviceTuningProfile(appContext, performanceMode)
         val cachedGpu = GpuCompatibilityDetector.getInMemoryCached()
@@ -500,6 +513,7 @@ class GeckoRuntimeManager(context: Context) {
                 hardenedJsNoJit = hardenedJsNoJit,
                 proxyConfig = proxyConfig,
                 gpuProfile = cachedGpu.profile,
+                graphicsCompatibilityMode = graphicsCompatibilityMode,
             )
             val cachedFile = cachedConfigFile
             if (cachedFile != null && cachedConfigYaml == fastYaml) {
@@ -520,6 +534,7 @@ class GeckoRuntimeManager(context: Context) {
                 hardenedJsNoJit = hardenedJsNoJit,
                 proxyConfig = proxyConfig,
                 gpuProfile = gpuProfile,
+                graphicsCompatibilityMode = graphicsCompatibilityMode,
             )
             val cachedFile = cachedConfigFile
             if (cachedFile != null && cachedConfigYaml == yaml) {
@@ -809,6 +824,7 @@ class GeckoRuntimeManager(context: Context) {
             hardenedJsNoJit: Boolean = false,
             proxyConfig: ProxyConfig = ProxyConfig.DIRECT,
             gpuProfile: GpuProfile = GpuProfile.MODERN_GPU,
+            graphicsCompatibilityMode: String = CorsacPreferences.GRAPHICS_MODE_AUTO,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
@@ -816,12 +832,18 @@ class GeckoRuntimeManager(context: Context) {
             val enableBackdropFilter = tuning.backdropFilterEnabled && !reduceVisualEffects
             val enableScrollDrivenAnimations = tuning.scrollDrivenAnimationsEnabled && !reduceVisualEffects
             val enableJit = !hardenedJsNoJit
-            val gpuPolicy = GpuCompatibilityDetector.resolvePolicy(gpuProfile, tuning)
+            val gpuPolicy = GpuCompatibilityDetector.resolvePolicy(
+                profile = gpuProfile,
+                tuning = tuning,
+                graphicsMode = graphicsCompatibilityMode,
+            )
             val proxyBlock = buildProxyYamlBlock(proxyConfig)
-            val softwareWebRenderLine = if (gpuPolicy.forceSoftwareWebRender) {
-                "  gfx.webrender.software: true\n"
-            } else {
-                ""
+            val webRenderModeLine = when {
+                gpuPolicy.forceHardwareWebRender ->
+                    "  gfx.webrender.all: true\n  gfx.webrender.software: false\n"
+                gpuPolicy.forceSoftwareWebRender ->
+                    "  gfx.webrender.software: true\n"
+                else -> ""
             }
             val programBinaryDiskLine = if (gpuPolicy.disableProgramBinaryDisk) {
                 "  gfx.webrender.program-binary-disk: false\n"
@@ -849,7 +871,7 @@ class GeckoRuntimeManager(context: Context) {
                 "  layout.css.backdrop-filter.enabled: $enableBackdropFilter\n" +
                 "  layout.css.scroll-driven-animations.enabled: $enableScrollDrivenAnimations\n" +
                 "  network.http.http3.enable: true\n" +
-                softwareWebRenderLine +
+                webRenderModeLine +
                 programBinaryDiskLine +
                 "  gfx.webrender.use-optimized-shaders: ${gpuPolicy.webRenderOptimizedShaders}\n" +
                 "  gfx.webrender.precache-shaders: ${gpuPolicy.webRenderPrecacheShaders}\n" +
