@@ -84,6 +84,7 @@
             android:background="@drawable/bg_url_box_selector"
             android:hint="@string/bookmarks_search_hint"
             android:imeOptions="actionSearch"
+            android:importantForAutofill="no"
             android:inputType="text"
             android:paddingStart="@dimen/spacing_sm"
             android:paddingEnd="@dimen/spacing_sm"
