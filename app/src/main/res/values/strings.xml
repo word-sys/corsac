@@ -168,6 +168,11 @@
     <string name="tab_tray_normal">Tabs</string>
     <string name="tab_tray_private">Private</string>
     <string name="tab_tray_close_all">Close all tabs</string>
+    <string name="tab_tray_close_all_unpinned">Close all unpinned tabs</string>
+    <string name="tab_tray_recently_closed">Recently closed</string>
+    <string name="tab_tray_recently_closed_count">Recently closed (%1$d)</string>
+    <string name="tab_tray_recently_closed_empty">No recently closed tabs</string>
+    <string name="tab_tray_recently_closed_clear">Clear</string>
     <string name="tab_tray_empty_normal">No open tabs</string>
     <string name="tab_tray_empty_private">No private tabs</string>
     <string name="cd_search_tabs">Search tabs</string>
@@ -179,6 +184,8 @@
     <string name="cd_close_tab">Close tab</string>
     <string name="cd_close_tab_tray">Close tab tray</string>
     <string name="cd_tab_suspended">Tab suspended to save memory</string>
+    <string name="cd_pin_tab">Pin tab</string>
+    <string name="cd_unpin_tab">Unpin tab</string>
     <string name="tab_untitled">New tab</string>
     <string name="tab_closed_single">Tab closed</string>
     <string name="tab_closed_multiple">%1$d tabs closed</string>
@@ -560,6 +567,7 @@
     <string name="context_copy_clean_link">Copy clean link</string>
     <string name="toast_copied_clean">Clean link copied</string>
     <string name="tab_card_sleeping">SLEEP</string>
+    <string name="tab_card_pinned">PIN</string>
     <string name="pref_idle_tab_sleep_title">Auto-sleep inactive tabs</string>
     <string name="settings_group_data_saver">Data saver &amp; lite mode</string>
     <string name="pref_block_web_fonts_title">Block downloadable web fonts</string>

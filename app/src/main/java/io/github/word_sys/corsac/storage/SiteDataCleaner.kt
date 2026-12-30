@@ -71,14 +71,16 @@ class SiteDataCleaner(
     suspend fun clearAll(options: ClearDataOptions) {
         if (options.openTabs) {
             withContext(mainDispatcher) {
-                tabManager.closeAllTabs(isPrivate = false)
+                tabManager.closeAllTabs(isPrivate = false, includePinned = true)
                 tabManager.commitPendingUndo()
+                tabManager.clearRecentlyClosedTabs()
                 tabManager.closePrivateTabsImmediately()
             }
             tabManager.clearSessionFiles()
         } else if (options.closedTabs) {
             withContext(mainDispatcher) {
                 tabManager.commitPendingUndo()
+                tabManager.clearRecentlyClosedTabs()
             }
         }
 

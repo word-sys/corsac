@@ -31,6 +31,7 @@ class TabTrayAdapter(
     private val onCloseTab: (TabModel) -> Unit,
     private val loadThumbnail: (TabModel, (Bitmap?) -> Unit) -> Unit,
     private val resolveContainer: (String?) -> TabContainer? = { null },
+    private val onTogglePinTab: ((TabModel) -> Unit)? = null,
 ) : ListAdapter<TabModel, TabTrayAdapter.TabViewHolder>(DIFF_CALLBACK) {
 
     private var activeTabId: String? = null
@@ -145,6 +146,45 @@ class TabTrayAdapter(
             binding.tabCardTitle.text = displayTitle
             binding.tabCardInitial.text = extractInitial(displayTitle, tab.url)
             binding.tabCardSuspended.visibility = if (tab.isSuspended) View.VISIBLE else View.GONE
+            if (!showingPrivate && !tab.isPrivate) {
+                binding.tabCardPin.visibility = View.VISIBLE
+                binding.tabCardPin.contentDescription = ctx.getString(
+                    if (tab.isPinned) R.string.cd_unpin_tab else R.string.cd_pin_tab,
+                )
+                ImageViewCompat.setImageTintList(
+                    binding.tabCardPin,
+                    ColorStateList.valueOf(if (tab.isPinned) accentColor else secondaryText),
+                )
+                binding.tabCardPin.alpha = if (tab.isPinned) 1f else 0.55f
+                binding.tabCardPin.setOnClickListener { onTogglePinTab?.invoke(tab) }
+                if (onTogglePinTab != null) {
+                    binding.tabCardRoot.setOnLongClickListener {
+                        onTogglePinTab.invoke(tab)
+                        true
+                    }
+                } else {
+                    binding.tabCardRoot.setOnLongClickListener(null)
+                }
+                if (tab.isPinned) {
+                    binding.tabCardPinBadge.setTextColor(tokens.onAccent)
+                    binding.tabCardPinBadge.background = CorsacDrawableFactory.surface(
+                        context = ctx,
+                        fillColor = accentColor,
+                        strokeColor = accentColor,
+                        shapeStyle = style.shapeStyle,
+                        slot = ShapeSlot.SMALL,
+                        strokeWidthPx = (1f * density).toInt().coerceAtLeast(1),
+                    )
+                    binding.tabCardPinBadge.visibility = View.VISIBLE
+                } else {
+                    binding.tabCardPinBadge.visibility = View.GONE
+                }
+            } else {
+                binding.tabCardPin.visibility = View.GONE
+                binding.tabCardPin.setOnClickListener(null)
+                binding.tabCardPinBadge.visibility = View.GONE
+                binding.tabCardRoot.setOnLongClickListener(null)
+            }
             if (tab.isSuspended) {
                 binding.tabCardSleepBadge.setTextColor(primaryText)
                 binding.tabCardSleepBadge.background = CorsacDrawableFactory.surface(

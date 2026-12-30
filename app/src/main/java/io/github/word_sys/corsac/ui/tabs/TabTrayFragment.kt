@@ -39,6 +39,7 @@ import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
 import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import io.github.word_sys.corsac.util.UrlClassifier
 import java.util.Locale
 
 class TabTrayFragment : DialogFragment() {
@@ -60,6 +61,10 @@ class TabTrayFragment : DialogFragment() {
         fun onClearContainerData(containerId: String) {}
         fun onOpenContainerPicker() {}
         fun onOpenManageContainers() {}
+        fun onTogglePinTab(tab: TabModel) {}
+        fun getRecentlyClosedTabs(): List<TabManager.RecentlyClosedTab> = emptyList()
+        fun onReopenRecentlyClosedTab(entry: TabManager.RecentlyClosedTab) {}
+        fun onClearRecentlyClosedTabs() {}
         fun requestPrivateUnlock(onUnlocked: () -> Unit) {
             onUnlocked()
         }
@@ -167,6 +172,9 @@ class TabTrayFragment : DialogFragment() {
             },
             resolveContainer = { id ->
                 if (id.isNullOrBlank()) null else containersById[id]
+            },
+            onTogglePinTab = { tab ->
+                callbacks?.onTogglePinTab(tab)
             },
         )
         adapter = trayAdapter
@@ -622,25 +630,38 @@ class TabTrayFragment : DialogFragment() {
             orientation = LinearLayout.VERTICAL
         }
 
-        fun addMenuItem(label: String, onClick: () -> Unit) {
+        fun addMenuItem(label: String, enabled: Boolean = true, onClick: () -> Unit) {
             list.addView(
                 TextView(ctx).apply {
                     text = label
-                    setTextColor(textColor)
+                    setTextColor(if (enabled) textColor else effectiveTokens.textSecondary)
+                    alpha = if (enabled) 1f else 0.4f
                     textSize = 14f
                     setPadding(padH, padV, padH, padV)
                     background = ContextCompat.getDrawable(ctx, R.drawable.bg_sharp_ripple)
-                    isClickable = true
-                    isFocusable = true
-                    setOnClickListener {
-                        menuPopup?.dismiss()
-                        onClick()
+                    isEnabled = enabled
+                    isClickable = enabled
+                    isFocusable = enabled
+                    if (enabled) {
+                        setOnClickListener {
+                            menuPopup?.dismiss()
+                            onClick()
+                        }
                     }
                 },
             )
         }
 
         if (!showingPrivate) {
+            val closedCount = callbacks?.getRecentlyClosedTabs()?.size ?: 0
+            val closedLabel = if (closedCount > 0) {
+                ctx.getString(R.string.tab_tray_recently_closed_count, closedCount)
+            } else {
+                ctx.getString(R.string.tab_tray_recently_closed)
+            }
+            addMenuItem(closedLabel, enabled = closedCount > 0) {
+                showRecentlyClosedDialog()
+            }
             addMenuItem(ctx.getString(R.string.tab_tray_new_container_tab)) {
                 dismissAllowingStateLoss()
                 callbacks?.onOpenContainerPicker()
@@ -652,10 +673,12 @@ class TabTrayFragment : DialogFragment() {
         }
 
         val activeFilter = if (showingPrivate) null else selectedContainerId
-        val hasVisibleTabs = currentSnapshot.tabs.any { tab ->
-            tab.isPrivate == showingPrivate && (activeFilter == null || tab.containerId == activeFilter)
+        val hasVisibleClosableTabs = currentSnapshot.tabs.any { tab ->
+            tab.isPrivate == showingPrivate &&
+                (showingPrivate || !tab.isPinned) &&
+                (activeFilter == null || tab.containerId == activeFilter)
         }
-        if (hasVisibleTabs) {
+        if (hasVisibleClosableTabs) {
             addMenuItem(ctx.getString(R.string.tab_tray_close_all)) {
                 confirmCloseAll()
             }
@@ -686,12 +709,52 @@ class TabTrayFragment : DialogFragment() {
         popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, x, y)
     }
 
+    private fun showRecentlyClosedDialog() {
+        val ctx = dialog?.context ?: requireContext()
+        val entries = callbacks?.getRecentlyClosedTabs().orEmpty()
+        val tokens = ThemeController.activeTokens(ctx)
+        if (entries.isEmpty()) {
+            val emptyDialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+                .setTitle(R.string.tab_tray_recently_closed)
+                .setMessage(R.string.tab_tray_recently_closed_empty)
+                .setNegativeButton(R.string.action_close, null)
+                .create()
+            ThemeApplier.applyDialogChrome(emptyDialog, ctx, tokens)
+            emptyDialog.show()
+            return
+        }
+        val labels = entries.map { entry ->
+            entry.title.trim().ifEmpty { UrlClassifier.formatDisplayUrl(entry.url).ifEmpty { entry.url } }
+        }.toTypedArray()
+        val listDialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.tab_tray_recently_closed)
+            .setItems(labels) { _, which ->
+                callbacks?.onReopenRecentlyClosedTab(entries[which])
+                dismissAllowingStateLoss()
+            }
+            .setNeutralButton(R.string.tab_tray_recently_closed_clear) { _, _ ->
+                callbacks?.onClearRecentlyClosedTabs()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        ThemeApplier.applyDialogChrome(listDialog, ctx, tokens)
+        listDialog.show()
+    }
+
     private fun confirmCloseAll() {
         val ctx = dialog?.context ?: requireContext()
         val activeFilter = if (showingPrivate) null else selectedContainerId
+        val hasPinnedVisible = !showingPrivate && currentSnapshot.tabs.any { tab ->
+            !tab.isPrivate && tab.isPinned && (activeFilter == null || tab.containerId == activeFilter)
+        }
+        val messageRes = if (hasPinnedVisible) {
+            R.string.tab_tray_close_all_unpinned
+        } else {
+            R.string.tab_tray_close_all
+        }
         val dialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
-            .setMessage(R.string.tab_tray_close_all)
-            .setPositiveButton(R.string.tab_tray_close_all) { _, _ ->
+            .setMessage(messageRes)
+            .setPositiveButton(messageRes) { _, _ ->
                 if (activeFilter != null) {
                     callbacks?.onCloseAllTabsInContainer(activeFilter)
                 } else {
@@ -730,7 +793,7 @@ class TabTrayFragment : DialogFragment() {
                     (needle.isEmpty() ||
                         tab.title.lowercase(Locale.ROOT).contains(needle) ||
                         tab.url.lowercase(Locale.ROOT).contains(needle))
-            }
+            }.sortedByDescending { it.isPinned }
         }
 
         fun newInstance(initialPrivate: Boolean = false): TabTrayFragment {

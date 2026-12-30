@@ -16,6 +16,7 @@ data class TabModel(
     val isSuspended: Boolean = false,
     val serializedState: String? = null,
     val containerId: String? = null,
+    val isPinned: Boolean = false,
 ) {
     fun effectiveContextId(): String? = when {
         isPrivate -> CorsacSession.PRIVATE_CONTEXT_ID

@@ -17,6 +17,7 @@ class TabCounterMenuPopup(private val context: Context) {
     data class State(
         val canCloseCurrentTab: Boolean = true,
         val canReopenClosedTab: Boolean = false,
+        val recentlyClosedCount: Int = 0,
     )
 
     interface Callbacks {
@@ -24,6 +25,7 @@ class TabCounterMenuPopup(private val context: Context) {
         fun onNewPrivateTab() {}
         fun onCloseCurrentTab() {}
         fun onReopenLastClosedTab() {}
+        fun onRecentlyClosed() {}
     }
 
     private var popupWindow: PopupWindow? = null
@@ -62,6 +64,18 @@ class TabCounterMenuPopup(private val context: Context) {
             if (state.canReopenClosedTab) tokens.textPrimary else tokens.textSecondary,
         )
 
+        val hasRecentlyClosed = state.recentlyClosedCount > 0
+        binding.tabCounterMenuRecentlyClosed.text = if (hasRecentlyClosed) {
+            context.getString(R.string.tab_tray_recently_closed_count, state.recentlyClosedCount)
+        } else {
+            context.getString(R.string.tab_tray_recently_closed)
+        }
+        binding.tabCounterMenuRecentlyClosed.isEnabled = hasRecentlyClosed
+        binding.tabCounterMenuRecentlyClosed.alpha = if (hasRecentlyClosed) 1f else 0.4f
+        binding.tabCounterMenuRecentlyClosed.setTextColor(
+            if (hasRecentlyClosed) tokens.textPrimary else tokens.textSecondary,
+        )
+
         fun bindAction(view: View, action: () -> Unit) {
             view.setOnClickListener {
                 dismiss()
@@ -76,6 +90,9 @@ class TabCounterMenuPopup(private val context: Context) {
         }
         if (state.canReopenClosedTab) {
             bindAction(binding.tabCounterMenuReopenClosed, callbacks::onReopenLastClosedTab)
+        }
+        if (hasRecentlyClosed) {
+            bindAction(binding.tabCounterMenuRecentlyClosed, callbacks::onRecentlyClosed)
         }
 
         val widthPx = (MENU_WIDTH_DP * density).toInt()

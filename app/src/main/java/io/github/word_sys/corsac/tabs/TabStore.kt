@@ -99,13 +99,13 @@ class TabStore {
         return removed
     }
 
-    fun removeAll(isPrivate: Boolean): List<TabModel> {
+    fun removeAll(isPrivate: Boolean, includePinned: Boolean = true): List<TabModel> {
         val removed = mutableListOf<TabModel>()
         val nextSnapshot = synchronized(lock) {
             val iterator = tabs.iterator()
             while (iterator.hasNext()) {
                 val tab = iterator.next()
-                if (tab.isPrivate == isPrivate) {
+                if (tab.isPrivate == isPrivate && (includePinned || !tab.isPinned)) {
                     removed.add(tab)
                     iterator.remove()
                 }

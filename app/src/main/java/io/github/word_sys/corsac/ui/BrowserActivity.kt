@@ -1667,6 +1667,21 @@ class BrowserActivity :
         showManageContainersDialog()
     }
 
+    override fun onTogglePinTab(tab: TabModel) {
+        tabManager.toggleTabPinned(tab.id)
+    }
+
+    override fun getRecentlyClosedTabs(): List<TabManager.RecentlyClosedTab> =
+        tabManager.recentlyClosedTabs()
+
+    override fun onReopenRecentlyClosedTab(entry: TabManager.RecentlyClosedTab) {
+        tabManager.reopenRecentlyClosedTab(entry.id)
+    }
+
+    override fun onClearRecentlyClosedTabs() {
+        tabManager.clearRecentlyClosedTabs()
+    }
+
     private fun resolveContainerForTab(tab: TabModel): TabContainer? {
         if (tab.isPrivate || tab.containerId.isNullOrBlank()) return null
         return CorsacApplication.from(this).containerStore.findById(tab.containerId)
@@ -3087,12 +3102,15 @@ class BrowserActivity :
     private fun showTabCounterMenu() {
         if (!::tabManager.isInitialized || isDestroyed || isFinishing) return
         val activeId = tabManager.tabStore.activeTab()?.id
+        val closedCount = tabManager.recentlyClosedTabs().size
+        val hasUndo = tabManager.pendingUndoBatch() != null
         tabCounterMenuPopup.show(
             anchor = binding.browserToolbar.binding.btnTabs,
             toolbarPosition = toolbarPositionController.position,
             state = TabCounterMenuPopup.State(
                 canCloseCurrentTab = activeId != null,
-                canReopenClosedTab = tabManager.pendingUndoBatch() != null,
+                canReopenClosedTab = hasUndo || closedCount > 0,
+                recentlyClosedCount = closedCount,
             ),
             callbacks = object : TabCounterMenuPopup.Callbacks {
                 override fun onNewTab() = openUrlInSession(configuredHomepageUrl(), isPrivate = false)
@@ -3101,11 +3119,49 @@ class BrowserActivity :
                     tabManager.tabStore.activeTab()?.id?.let { handleCloseTab(it, fromTray = false) }
                 }
                 override fun onReopenLastClosedTab() {
-                    tabManager.undoClose()
+                    if (tabManager.pendingUndoBatch() != null) {
+                        tabManager.undoClose()
+                    } else {
+                        tabManager.reopenRecentlyClosedTab()
+                    }
+                }
+                override fun onRecentlyClosed() {
+                    showRecentlyClosedTabsDialog()
                 }
             },
         )
         updateBackCallbackEnabled()
+    }
+
+    private fun showRecentlyClosedTabsDialog() {
+        if (!::tabManager.isInitialized || isDestroyed || isFinishing) return
+        val entries = tabManager.recentlyClosedTabs()
+        val tokens = ThemeController.activeTokens(this)
+        if (entries.isEmpty()) {
+            val emptyDialog = AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+                .setTitle(R.string.tab_tray_recently_closed)
+                .setMessage(R.string.tab_tray_recently_closed_empty)
+                .setNegativeButton(R.string.action_close, null)
+                .create()
+            ThemeApplier.applyDialogChrome(emptyDialog, this, tokens)
+            emptyDialog.show()
+            return
+        }
+        val labels = entries.map { entry ->
+            entry.title.trim().ifEmpty { UrlClassifier.formatDisplayUrl(entry.url).ifEmpty { entry.url } }
+        }.toTypedArray()
+        val listDialog = AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.tab_tray_recently_closed)
+            .setItems(labels) { _, which ->
+                tabManager.reopenRecentlyClosedTab(entries[which].id)
+            }
+            .setNeutralButton(R.string.tab_tray_recently_closed_clear) { _, _ ->
+                tabManager.clearRecentlyClosedTabs()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        ThemeApplier.applyDialogChrome(listDialog, this, tokens)
+        listDialog.show()
     }
 
     private fun applyToolbarPositionFromIntent(intent: Intent?) {

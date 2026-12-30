@@ -65,6 +65,17 @@
             app:srcCompat="@drawable/ic_tab_suspended" />
 
         <ImageButton
+            android:id="@+id/tab_card_pin"
+            android:layout_width="28dp"
+            android:layout_height="32dp"
+            android:background="@drawable/bg_sharp_ripple"
+            android:contentDescription="@string/cd_pin_tab"
+            android:padding="6dp"
+            android:scaleType="centerInside"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_pin" />
+
+        <ImageButton
             android:id="@+id/tab_card_close"
             android:layout_width="32dp"
             android:layout_height="32dp"
@@ -102,6 +113,23 @@
             android:layout_height="match_parent"
             android:contentDescription="@null"
             android:scaleType="centerCrop"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tab_card_pin_badge"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|end"
+            android:layout_margin="4dp"
+            android:includeFontPadding="false"
+            android:paddingStart="5dp"
+            android:paddingTop="2dp"
+            android:paddingEnd="5dp"
+            android:paddingBottom="2dp"
+            android:singleLine="true"
+            android:text="@string/tab_card_pinned"
+            android:textSize="9sp"
+            android:textStyle="bold"
             android:visibility="gone" />
 
         <TextView

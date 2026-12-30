@@ -97,12 +97,25 @@ class TabManager(
             get() = entries.size
     }
 
+    data class RecentlyClosedTab(
+        val id: String,
+        val url: String,
+        val title: String,
+        val isDesktopMode: Boolean = false,
+        val containerId: String? = null,
+        val isPinned: Boolean = false,
+        val serializedState: String? = null,
+        val closedAt: Long = System.currentTimeMillis(),
+    )
+
     data class NewSessionTab(
         val tab: TabModel,
         val session: CorsacSession,
     )
 
     private val undoLock = Any()
+    private val recentlyClosedLock = Any()
+    private val recentlyClosed = ArrayDeque<RecentlyClosedTab>(MAX_RECENTLY_CLOSED_TABS)
     private var pendingUndo: ClosedTabsBatch? = null
     private var cancelPendingExpiry: (() -> Unit)? = null
     private var restoredFromDisk = false
@@ -411,6 +424,7 @@ class TabManager(
         try {
             sessionPool.release(tabId, closeSession = true)
             tabStore.remove(tabId) ?: return null
+            recordRecentlyClosed(listOf(enrichedTab))
             storePendingUndo(batch)
         } finally {
             deferDisposableCleanup = false
@@ -419,12 +433,12 @@ class TabManager(
         return batch
     }
 
-    fun closeAllTabs(isPrivate: Boolean): ClosedTabsBatch? {
+    fun closeAllTabs(isPrivate: Boolean, includePinned: Boolean = false): ClosedTabsBatch? {
         commitPendingUndo()
         val snapshot = tabStore.snapshot()
         val entries = mutableListOf<ClosedTabEntry>()
         snapshot.tabs.forEachIndexed { index, tab ->
-            if (tab.isPrivate == isPrivate) {
+            if (tab.isPrivate == isPrivate && (includePinned || !tab.isPinned)) {
                 entries.add(ClosedTabEntry(enrichFromWarmSession(tab), index))
             }
         }
@@ -440,7 +454,8 @@ class TabManager(
             entries.forEach { entry ->
                 sessionPool.release(entry.tab.id, closeSession = true)
             }
-            tabStore.removeAll(isPrivate)
+            tabStore.removeAll(isPrivate, includePinned = includePinned)
+            recordRecentlyClosed(entries.map { it.tab })
             storePendingUndo(batch)
         } finally {
             deferDisposableCleanup = false
@@ -458,6 +473,10 @@ class TabManager(
             current
         }
 
+        val restoredIds = batch.entries.mapTo(HashSet(batch.entries.size)) { it.tab.id }
+        synchronized(recentlyClosedLock) {
+            recentlyClosed.removeAll { it.id in restoredIds }
+        }
         batch.entries.sortedBy { it.originalIndex }.forEach { entry ->
             tabStore.add(entry.tab, index = entry.originalIndex, select = false)
         }
@@ -467,6 +486,74 @@ class TabManager(
         val restored = tabStore.selectTab(targetId)
         persistAsync()
         return restored
+    }
+
+    fun recentlyClosedTabs(): List<RecentlyClosedTab> = synchronized(recentlyClosedLock) {
+        recentlyClosed.toList()
+    }
+
+    fun hasRecentlyClosedTabs(): Boolean = synchronized(recentlyClosedLock) {
+        recentlyClosed.isNotEmpty()
+    }
+
+    fun reopenRecentlyClosedTab(entryId: String? = null): TabModel? {
+        val entry = synchronized(recentlyClosedLock) {
+            if (recentlyClosed.isEmpty()) return null
+            if (entryId == null) {
+                recentlyClosed.removeFirst()
+            } else {
+                val match = recentlyClosed.firstOrNull { it.id == entryId } ?: return null
+                recentlyClosed.remove(match)
+                match
+            }
+        }
+        synchronized(undoLock) {
+            val current = pendingUndo
+            if (current != null && current.entries.any { it.tab.id == entry.id }) {
+                val remaining = current.entries.filterNot { it.tab.id == entry.id }
+                if (remaining.isEmpty()) {
+                    cancelPendingExpiry?.invoke()
+                    cancelPendingExpiry = null
+                    pendingUndo = null
+                } else {
+                    pendingUndo = current.copy(entries = remaining)
+                }
+            }
+        }
+        val restored = TabModel(
+            id = UUID.randomUUID().toString(),
+            url = entry.url,
+            title = entry.title,
+            isPrivate = false,
+            isDesktopMode = entry.isDesktopMode,
+            isSuspended = !entry.serializedState.isNullOrBlank(),
+            serializedState = entry.serializedState,
+            containerId = entry.containerId,
+            isPinned = entry.isPinned,
+        )
+        tabStore.add(restored, select = true)
+        persistAsync()
+        return restored
+    }
+
+    fun clearRecentlyClosedTabs() {
+        synchronized(recentlyClosedLock) {
+            recentlyClosed.clear()
+        }
+    }
+
+    fun setTabPinned(tabId: String, pinned: Boolean): TabModel? {
+        val current = tabStore.getTab(tabId) ?: return null
+        if (current.isPrivate) return null
+        val updated = tabStore.update(tabId) { it.copy(isPinned = pinned) } ?: current
+        persistAsync()
+        return updated
+    }
+
+    fun toggleTabPinned(tabId: String): TabModel? {
+        val current = tabStore.getTab(tabId) ?: return null
+        if (current.isPrivate) return null
+        return setTabPinned(tabId, !current.isPinned)
     }
 
     fun pendingUndoBatch(): ClosedTabsBatch? = synchronized(undoLock) { pendingUndo }
@@ -490,12 +577,15 @@ class TabManager(
         clearUnusedDisposableContextsIfSafe()
     }
 
-    fun closeAllTabsInContainer(containerId: String): ClosedTabsBatch? {
+    fun closeAllTabsInContainer(
+        containerId: String,
+        includePinned: Boolean = false,
+    ): ClosedTabsBatch? {
         commitPendingUndo()
         val snapshot = tabStore.snapshot()
         val entries = mutableListOf<ClosedTabEntry>()
         snapshot.tabs.forEachIndexed { index, tab ->
-            if (!tab.isPrivate && tab.containerId == containerId) {
+            if (!tab.isPrivate && tab.containerId == containerId && (includePinned || !tab.isPinned)) {
                 entries.add(ClosedTabEntry(enrichFromWarmSession(tab), index))
             }
         }
@@ -512,6 +602,7 @@ class TabManager(
                 sessionPool.release(entry.tab.id, closeSession = true)
                 tabStore.remove(entry.tab.id)
             }
+            recordRecentlyClosed(entries.map { it.tab })
             storePendingUndo(batch)
         } finally {
             deferDisposableCleanup = false
@@ -675,6 +766,40 @@ class TabManager(
         )
     }
 
+    private fun recordRecentlyClosed(tabs: List<TabModel>) {
+        if (tabs.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val eligible = tabs.filter { tab ->
+            if (tab.isPrivate || isDisposableContainer(tab.containerId)) return@filter false
+            val trimmed = tab.url.trim()
+            trimmed.isNotEmpty() &&
+                !trimmed.equals("about:home", ignoreCase = true) &&
+                !trimmed.equals("about:newtab", ignoreCase = true) &&
+                !trimmed.equals("about:blank", ignoreCase = true)
+        }
+        if (eligible.isEmpty()) return
+        synchronized(recentlyClosedLock) {
+            for (tab in eligible) {
+                recentlyClosed.removeAll { it.id == tab.id }
+                recentlyClosed.addFirst(
+                    RecentlyClosedTab(
+                        id = tab.id,
+                        url = tab.url,
+                        title = tab.title,
+                        isDesktopMode = tab.isDesktopMode,
+                        containerId = tab.containerId,
+                        isPinned = tab.isPinned,
+                        serializedState = tab.serializedState,
+                        closedAt = now,
+                    ),
+                )
+                while (recentlyClosed.size > MAX_RECENTLY_CLOSED_TABS) {
+                    recentlyClosed.removeLast()
+                }
+            }
+        }
+    }
+
     private fun storePendingUndo(batch: ClosedTabsBatch) {
         synchronized(undoLock) {
             pendingUndo = batch
@@ -686,6 +811,7 @@ class TabManager(
 
     companion object {
         const val UNDO_TIMEOUT_MS = 6_000L
+        const val MAX_RECENTLY_CLOSED_TABS = 10
 
         private fun defaultUndoScheduler(): (Long, () -> Unit) -> () -> Unit {
             val handler = Handler(Looper.getMainLooper())

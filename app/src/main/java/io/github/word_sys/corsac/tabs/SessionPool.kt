@@ -170,6 +170,7 @@ class SessionPool(
                 val entry = iterator.next()
                 if (entry.key == protectedTabId || entry.key in additionalProtectedTabIds) continue
                 val tab = tabStore.getTab(entry.key) ?: continue
+                if (tab.isPinned) continue
                 if (nowMs - tab.lastAccessedAt >= maxIdleMs) {
                     if (evicted == null) {
                         evicted = mutableListOf()

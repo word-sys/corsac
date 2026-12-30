@@ -166,6 +166,7 @@ class SessionStateSerializer private constructor(
                         isSuspended = true,
                         serializedState = serialized,
                         containerId = containerId,
+                        isPinned = obj.optBoolean(KEY_IS_PINNED, false),
                     ),
                 )
             }
@@ -251,6 +252,7 @@ class SessionStateSerializer private constructor(
         put(KEY_CREATED_AT, createdAt)
         put(KEY_LAST_ACCESSED_AT, lastAccessedAt)
         if (thumbnailPath != null) put(KEY_THUMBNAIL_PATH, thumbnailPath)
+        put(KEY_IS_PINNED, isPinned)
     }
 
     companion object {
@@ -279,5 +281,6 @@ class SessionStateSerializer private constructor(
         private const val KEY_CREATED_AT = "createdAt"
         private const val KEY_LAST_ACCESSED_AT = "lastAccessedAt"
         private const val KEY_THUMBNAIL_PATH = "thumbnailPath"
+        private const val KEY_IS_PINNED = "isPinned"
     }
 }
