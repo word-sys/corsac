@@ -1,0 +1,89 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Corsac Patch <corsac@local>
+Date: Wed, 30 Dec 2026 12:45:00 +0300
+Subject: [PATCH 16/16] universal android gpu webrender compatibility
+
+Disable broken GL_QCOM_tiled_rendering and require full alpha-target clears
+across all Adreno 3xx GPUs (304/305/306/308/320/330), block optimized
+WebRender shaders on Adreno 3xx in GfxInfo, and extend Canvas2D hardware
+acceleration blocklisting to GPUs already blocked from hardware WebRender
+(Mali-4xx, PowerVR Rogue G6110, Vivante GC7000UL).
+---
+ gfx/wr/webrender/src/device/gl.rs | 14 +++++++-------
+ widget/android/GfxInfo.cpp        | 20 ++++++++++++++++----
+ 2 files changed, 23 insertions(+), 11 deletions(-)
+
+diff --git a/gfx/wr/webrender/src/device/gl.rs b/gfx/wr/webrender/src/device/gl.rs
+--- a/gfx/wr/webrender/src/device/gl.rs
++++ b/gfx/wr/webrender/src/device/gl.rs
+@@ -1931,10 +1931,10 @@ impl Device {
+         let is_adreno_510 = renderer_name.starts_with("Adreno (TM) 510");
+         let supports_alpha_target_clears = !is_mali_midgard(&renderer_name) && !is_adreno_510;
+ 
+-        // On Adreno 4xx devices with older drivers we have seen render tasks to alpha targets have
+-        // no effect unless the target is fully cleared prior to rendering. See bug 1714227.
++        // On Adreno 3xx/4xx devices with older drivers we have seen render tasks to alpha targets
++        // have no effect unless the target is fully cleared prior to rendering. See bug 1714227.
+         let is_adreno_4xx = renderer_name.starts_with("Adreno (TM) 4");
+-        let requires_alpha_target_full_clear = is_adreno_4xx;
++        let requires_alpha_target_full_clear = is_adreno_3xx || is_adreno_4xx;
+ 
+         // Testing on Intel and nVidia GPUs, as well as software webrender, showed large performance
+         // wins applying a scissor rect when clearing render targets. Assume this is the best
+@@ -1977,10 +1977,10 @@ impl Device {
+             // We have encountered rendering errors on a variety of Adreno GPUs specifically on
+             // driver version V@0490, so block this extension on that driver version. See bug 1828248.
+             false
+-        } else if renderer_name == "Adreno (TM) 308" {
+-            // And specifically on Areno 308 GPUs we have encountered rendering errors on driver
+-            // versions V@331, V@415, and V@0502. We presume this therefore affects all driver
+-            // versions. See bug 1843749 and bug 1847319.
++        } else if is_adreno_3xx {
++            // Adreno 3xx GPUs (304/305/306/308/320/330) exhibit black/corrupted tiles when using
++            // GL_QCOM_tiled_rendering across driver versions (including V@145 on Adreno 306 and
++            // V@331/V@415/V@0502 on Adreno 308). See bug 1843749 and bug 1847319.
+             false
+         } else {
+             supports_extension(&extensions, "GL_QCOM_tiled_rendering")
+diff --git a/widget/android/GfxInfo.cpp b/widget/android/GfxInfo.cpp
+--- a/widget/android/GfxInfo.cpp
++++ b/widget/android/GfxInfo.cpp
+@@ -468,8 +468,15 @@ nsresult GfxInfo::GetFeatureStatusImpl(
+   // Don't evaluate special cases when evaluating the downloaded blocklist.
+   if (aDriverInfo.IsEmpty()) {
+     if (aFeature == nsIGfxInfo::FEATURE_CANVAS2D_ACCELERATION) {
+-      if (mGLStrings->Renderer().Find("Vivante GC1000") != -1) {
+-        // Blocklist Vivante GC1000. See bug 1248183.
++      const bool isLegacyBrokenCanvas2d =
++          mGLStrings->Renderer().Find("Vivante GC1000") != -1 ||
++          mGLStrings->Renderer().LowerCaseFindASCII("mali-4") >= 0 ||
++          mGLStrings->Renderer().LowerCaseFindASCII("powervr rogue g6110") >=
++              0 ||
++          mGLStrings->Renderer().LowerCaseFindASCII("vivante gc7000ul") >= 0;
++      if (isLegacyBrokenCanvas2d) {
++        // Blocklist Vivante GC1000 (bug 1248183) and GPUs blocked from
++        // hardware WebRender (Mali-4xx, PowerVR Rogue G6110, Vivante GC7000UL).
+         *aStatus = nsIGfxInfo::FEATURE_BLOCKED_DEVICE;
+         aFailureId = "FEATURE_FAILED_CANVAS_2D_HW";
+       } else {
+@@ -609,13 +616,18 @@ nsresult GfxInfo::GetFeatureStatusImpl(
+       // Optimized shaders result in completely broken rendering on some Mali-T
+       // devices. We have seen this on T6xx, T7xx, and T8xx on android versions
+       // up to 5.1, and on T6xx on versions up to android 7.1. As a precaution
+-      // disable for all Mali-T regardless of version. See bug 1689064 and bug
+-      // 1707283 for details.
++      // disable for all Mali-T regardless of version, and for legacy Adreno
++      // 3xx GLSL compilers. See bug 1689064 and bug 1707283 for details.
+       const bool isMaliT =
+           mGLStrings->Renderer().LowerCaseFindASCII("mali-t") >= 0;
++      const bool isAdreno3xx =
++          mGLStrings->Renderer().LowerCaseFindASCII("adreno (tm) 3") >= 0;
+       if (isMaliT) {
+         *aStatus = nsIGfxInfo::FEATURE_BLOCKED_DEVICE;
+         aFailureId = "FEATURE_FAILURE_BUG_1689064";
++      } else if (isAdreno3xx) {
++        *aStatus = nsIGfxInfo::FEATURE_BLOCKED_DEVICE;
++        aFailureId = "FEATURE_FAILURE_ADRENO_3XX_OPTIMIZED_SHADERS";
+       } else {
+         *aStatus = nsIGfxInfo::FEATURE_STATUS_OK;
+       }

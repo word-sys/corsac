@@ -149,10 +149,10 @@ Corsac never vendors Mozilla Gecko source code. All Android API 23 (`armeabi-v7a
 
 ### `0013-note4-gpu-webrender-compatibility.patch`
 - **Bugzilla:** N/A (API 23 Mali-T760 / Adreno 420 WebRender compatibility)
-- **Purpose:** Guard WebRender shader and partial-present defaults on Android 6.0.1 GPUs.
+- **Purpose:** Guard WebRender shader and partial-present defaults on Android 6.0.1 GPUs without bypassing Gecko's `GfxInfo` blocklists.
 - **Files Touched:**
   - `mobile/android/app/geckoview-prefs.js`
-- **API 23 Fallback:** Enables `gfx.webrender.all` and `gfx.webrender.program-binary-disk` while keeping `use-optimized-shaders: false`, `max-partial-present-rects: 0`, and `allow-partial-present-buffer-age: false` (verified on `SM-N910C`).
+- **API 23 Fallback:** Keeps `use-optimized-shaders: false`, `max-partial-present-rects: 0`, and `allow-partial-present-buffer-age: false` (verified on `SM-N910C`), while leaving `gfx.webrender.all` and `gfx.webrender.program-binary-disk` unset so `GfxInfo.cpp` hardware WebRender and Adreno 3xx shader-cache blocklists stay active.
 - **Rebase Notes:** Keep synced with `GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING`.
 
 ### `0014-trim-unused-omni-ja-assets.patch`
@@ -178,11 +178,20 @@ Corsac never vendors Mozilla Gecko source code. All Android API 23 (`armeabi-v7a
 - **API 23 Fallback:** Guards `outAttrs.contentMimeTypes` behind `Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1`.
 - **Rebase Notes:** Verified by `scripts/audit-dex-api23.sh` (instruction-offset guard check).
 
+### `0016-universal-android-gpu-webrender-compat.patch`
+- **Bugzilla:** `1843749` / `1847319` / `1714227` / `1248183` (Universal Android GPU WebRender & Canvas2D safety)
+- **Purpose:** Fix black/corrupted WebRender tiles on `Adreno (TM) 3xx` GPUs (verified on `SM-P550` / `Adreno 306` `V@145.0`) and harden `GfxInfo` blocklists across legacy Android GPUs.
+- **Files Touched:**
+  - `gfx/wr/webrender/src/device/gl.rs`
+  - `widget/android/GfxInfo.cpp`
+- **Details:** Disables `GL_QCOM_tiled_rendering` for all `is_adreno_3xx` (expanded from `Adreno (TM) 308` only), extends `requires_alpha_target_full_clear` to `is_adreno_3xx || is_adreno_4xx`, blocks `FEATURE_WEBRENDER_OPTIMIZED_SHADERS` on `Adreno (TM) 3xx`, and extends `FEATURE_CANVAS2D_ACCELERATION` blocklisting to `Mali-4xx`, `PowerVR Rogue G6110`, and `Vivante GC7000UL`.
+- **Rebase Notes:** Check whether upstream broadens `supports_qcom_tiled_rendering` or `requires_alpha_target_full_clear` in `device/gl.rs` on future ESR updates.
+
 ## Point-Release Rebase Procedure
 
 1. Update `ESR_TAG` and `ESR_COMMIT` in `upstream.env`.
 2. Fetch the new commit via `./scripts/fetch-esr153.sh`.
-3. Run `./scripts/apply-patches.sh` and resolve any rejects patch-by-patch in order `0001` → `0015`.
+3. Run `./scripts/apply-patches.sh` and resolve any rejects patch-by-patch in order `0001` → `0016`.
 4. Update `.cargo-checksum.json` if Patch `0011` touches a bumped vendored crate.
 5. Export clean patches with `./scripts/export-patches.sh` and verify replay with `./scripts/apply-patches.sh --check`.
 6. Rebuild with `./scripts/build-geckoview.sh` and re-run all three audits:
