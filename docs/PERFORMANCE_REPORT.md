@@ -920,7 +920,7 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - Verified in ESR 153 `gfx/webrender_bindings/RenderCompositor.cpp:250-257`: `MOZ_WIDGET_ANDROID` always selects `RenderCompositorEGL`; `gfx.webrender.compositor` is a desktop NativeLayer compositor pref (no-op on Android). GeckoView's `SurfaceControlManager` (`widget/android/nsWindow.cpp:1467`) already manages Android `SurfaceControl` automatically on API 29+.
 - **APZ Scroll & Fling Audit:**
   - Explicitly emitted `apz.overscroll.enabled: true` (`StaticPrefList.yaml:779`) while keeping GeckoView's calibrated Android OverScroller fling curve (`geckoview-prefs.js:44`, `apz.fling_friction = 0.004`, `apz.android.chrome_fling_physics.* = 0.015 / 0.35 / 0.1`) across 60 Hz and 90/120 Hz displays.
-  - Live `scripts/bench-scroll-jank.sh` and nursery A/B benchmark captures on Galaxy S10+ (`SM-G975F`) are pending USB debugging authorization.
+  - Live `scripts/bench-scroll-jank.sh` and full `v0.5.0` benchmarks on Galaxy S10+ (`SM-G975F`) are recorded in the S10+ section below.
 
 ## v0.5.0 — Samsung Galaxy Tab A 9.7 (`SM-P550`, `Adreno 306`, 2 GB RAM) Live QA & Benchmarks
 
@@ -980,3 +980,79 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 - **Battery / Thermal:** USB-powered, steady `6%` (`24.7–25.7°C`), zero throttling, zero crashes.
 - **Post-Benchmark Logcat Audit (`41,700` lines):** `0` fatal crashes, `0` real `lmkd` kills targeting `corsac` (`21` `Killing ... corsac` lines were strictly `stop io.github.word_sys.corsac` from `am force-stop`/`pm clear`).
 - **Host Regression Gate:** `suites=85 tests=431 failures=0 errors=0 skipped=0`, `0` Kotlin warnings, `lint={'Warning': 147}` (`0` errors).
+
+## v0.5.0 — Samsung Galaxy S10+ (`SM-G975F`, `arm64-v8a`, Android 12) Full Live QA & Benchmarks
+
+- **Date (UTC):** `2026-12-30`
+- **Device:** Samsung Galaxy S10+ (`SM-G975F`, serial `R58MA1XV3QX`), Exynos 9820 (`arm64-v8a`), Android `12` (API `31`), `7,419 MiB` RAM (`Modern High-RAM` tier), `1440×3040`
+- **Build Under Test:** Corsac `arm64-v8a` release build (`FIREFOX_153_9_0esr_RELEASE`, `ddb95fa1bb32`, `16` patches, `targetSdk=35`, R8-minified, debug-signed locally for QA, ART `speed-profile` compiled)
+- **Diagnostics Readout:** `ARM · Mali-G76 · OpenGL ES 3.2`, `Auto -> Hardware WebRender · Modern GPU`, `AV1 HW: Unavailable (software only)`, `Isolate everything (1) · 4 proc · Prelaunch on`, `Parallel (2t >=8 MiB) · 1024/131072 KiB` nursery, `Canvas2D Accelerated 256 MiB (8192 items)`, `Buffer age/Precache/Backdrop/Scroll anim: On`, `Local Crash & OOM Log: None recorded`.
+
+### Speedometer 3.1 (`scripts/bench-speedometer.sh`, strict 1-tab, `--clean-primary --compare-firefox --baseline 8.32 --runs 3 --cooldown 45`)
+
+| Target | Run 1 | Run 2 | Run 3 | Median | Mean | Median Geomean | Delta vs Reference |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Corsac `v0.5.0` (`arm64-v8a`, ESR 153)** | **`8.49`** *(peak `9.03`)* | **`8.46`** *(peak `9.02`)* | `8.17` | **`8.46`** | `8.37` | `119.48 ms` | **`+0.14` (`+1.7%`) vs `v0.4.0` (`8.32`) · `0.00` (`0.0%`) vs Firefox `162.0.2`** |
+| **Firefox `162.0.2` (live, `5` non-private tabs)** | `8.50` | `8.43` | `8.46` | **`8.46`** | `8.46` | `118.77 ms` | reference |
+| Corsac `v0.4.0` *(baseline)* | — | — | — | `8.32` | `8.17` | `121.17 ms` | reference |
+
+- **Slowest suites (median run):**
+  - Corsac `v0.5.0`: **`TodoMVC-jQuery=374.8 ms`**, `NewsSite-Next=308.2 ms`, `React-Stockcharts-SVG=302.7 ms`, `NewsSite-Nuxt=255.9 ms`, `Iteration-0-Total=193.7 ms`.
+  - Firefox `162.0.2`: `TodoMVC-jQuery=444.8 ms`, `React-Stockcharts-SVG=283.3 ms`, `NewsSite-Next=272.0 ms`, `NewsSite-Nuxt=217.2 ms`, `Iteration-0-Total=171.7 ms`.
+
+### Cold Start (`scripts/bench-cold-start.sh`, `5` runs)
+
+| Scenario | `TotalTime` (`min / median / max`) | `WaitTime` (`min / median / max`) |
+| :--- | ---: | ---: |
+| Clean `about:home` | **`217 / 251 / 271 ms`** | `218 / 252 / 276 ms` |
+| Restored `example.com` | **`196 / 250 / 294 ms`** | `202 / 257 / 296 ms` |
+
+*(Very first post-install cold launch: `332 ms` `TotalTime` / `335 ms` `WaitTime`.)*
+
+### Cold-Link FCP (`scripts/bench-cold-link.sh`, `5` runs, `--clean-primary`, screen awake)
+
+| Metric | Min | Median | Max |
+| :--- | ---: | ---: | ---: |
+| `ColdLaunchToFCP` | `1,200.20 ms` | **`1,249.12 ms`** | `1,867.98 ms` |
+| `LaunchToHttpReq` | `805.41 ms` | `905.64 ms` | `1,158.59 ms` |
+| `PageFCP` | `244.0 ms` | **`316.0 ms`** | `745.0 ms` |
+| `ActivityTotalTime` | `267.0 ms` | `270.0 ms` | `339.0 ms` |
+
+*(Initial attempt had a `26,316 ms` outlier on Run 2 after the display auto-locked; rerun cleanly with `svc power stayon usb`.)*
+
+### Scroll Jank (`scripts/bench-scroll-jank.sh`, `3` runs, `12` swipes, `1440×3040`)
+
+| Metric | Min | Median | Max |
+| :--- | ---: | ---: | ---: |
+| Janky frames (`%`) | `0.00%` | **`0.00%`** | `0.92%` |
+| `p50` frame time | `7.0 ms` | **`8.0 ms`** | `9.0 ms` |
+| `p90` frame time | `10.0 ms` | **`11.0 ms`** | `12.0 ms` |
+| `p95` frame time | `10.0 ms` | **`11.0 ms`** | `17.0 ms` |
+| `p99` frame time | `11.0 ms` | **`14.0 ms`** | `18.0 ms` |
+
+*(Per-run frames: `109 / 108 / 108`, janky: `1 (0.92%) / 0 (0.0%) / 0 (0.0%)`.)*
+
+### Memory (`scripts/bench-memory.sh`)
+
+| Scenario | Processes | Total PSS | Total RSS | Max VSZ |
+| :--- | ---: | ---: | ---: | ---: |
+| `idle-home` *(zero Gecko spawn)* | `1` | **`58,980 KB` (`57.60 MiB`)** | `166,534 KB` (`162.63 MiB`) | `16,814,140 KB` |
+| `1-tab` (`example.com`, Fission) | `6` | **`567,432 KB` (`554.13 MiB`)** | `1,265,548 KB` (`1,235.89 MiB`) | `28,867,856 KB` |
+| `5-tabs` (`example.com`, Wikipedia, GitHub, PDF.js, DuckDuckGo) | `12` | **`1,493,476 KB` (`1,458.47 MiB`)** | `2,955,548 KB` (`2,886.28 MiB`) | `44,283,188 KB` |
+
+### Live Feature & Usability QA (`SM-G975F`, Android 12)
+
+| Feature | Result | Evidence |
+| :--- | :--- | :--- |
+| URL-bar-tap `warmUp()` | **PASS** | `1` process on `about:home` → tapped `url_display` (zero navigation) → `4` processes warmed immediately (`parent`, `:gpu`, `2× :tab`) |
+| `EngineDiagnosticsDialog` + `ApplicationExitInfo` | **PASS** | Full hardware/profile/nursery readout + `Local Crash & OOM Log: None recorded` |
+| Live OS dark-mode sync & Theme Studio | **PASS** | Instant dark ↔ light sync under `Follow system` without restart; crisp dark switch contrast |
+| Pin Tab, swipe-to-close & Recently Closed | **PASS** | Crisp `PIN` badge on Wikipedia; swiping `example.com` triggered `UNDO` snackbar; Tab Counter long-press reopened via `Reopen last closed tab` |
+| Reader Mode auto-theme & reading time | **PASS** | Auto-matched dark palette with `~1 min read` badge *(minor polish noted: URL bar displays `data:text/html;charset=utf...` warning icon while Reader Mode is active)* |
+| Per-site Zoom & URL-bar override badge | **PASS** | `SecurityInfoDialog` Zoom `120%` rendered amber-bordered `120%` badge in URL bar; reset back to `100%` cleanly |
+| Offline Save Page | **PASS** | `Example_Domain-offline.pdf` (`38 kB · example.com`, `COMPLETED`) appeared in `Downloads` |
+| Text-selection `"Search with <Engine>"` | **PASS** | Floating web toolbar rendered `Copy · Search with DuckDuckGo · ⋮` on `example.com` |
+| Background media lock-screen controls | **PASS** | After `KEYCODE_HOME`, `corsac-media` stayed `active=true` in `dumpsys media_session` with `corsac_media_playback` notification (`id=1002`, `category=transport`, `actions=2`, `vis=PUBLIC`) |
+| Split-screen resizeability & Autofill | **PASS** | `supportsScreens=[..., resizeable, ...]`; live Bitwarden Autofill matrix verified in `docs/AUTOFILL_QA.md` |
+
+- **Post-QA Logcat Audit (`22,586` lines):** **`0` fatal / R8 reflection errors**, **`0` real `lmkd` kills**, **`0` non-stop process kills**.
