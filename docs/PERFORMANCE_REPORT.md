@@ -883,3 +883,18 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - `PGO_BACKEND_PLUGIN_WARNINGS=94`
   - `build time`: `40m21s` (`obj-corsac-armv7` deleted immediately after audit; `21G` free)
   - Note: Galaxy Note 4 (`SM-N910C`) live QA & benchmarks pending when device is connected; `SM-P550` (`Adreno 306`) glitch-free QA ready to run with `Patch 0016` + `GpuCompatibilityDetector` + 2 GB tier.
+
+## v0.5.0 — Dual-ABI Engine AAR Comparison & Pinned Release Hashes
+
+- **Pinned Pre-Release Tag:** `engine-esr153-ddb95fa1bb32-v0.5.0`
+- **Base Commit:** `ddb95fa1bb32e33d7ed8c6b615d83b0fb18eadd1` (`FIREFOX_153_9_0esr_RELEASE`)
+- **Patch Stack:** `16` patches applied (including `Patch 0016` universal Android GPU WebRender & Canvas2D compatibility)
+
+| Metric | `armeabi-v7a` (`v0.4.0`) | `armeabi-v7a` (`v0.5.0`) | Delta | `arm64-v8a` (`v0.4.0`) | `arm64-v8a` (`v0.5.0`) | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| AAR filename | `geckoview-corsac-armv7.aar` | `geckoview-corsac-armv7.aar` | — | `geckoview-corsac-arm64.aar` | `geckoview-corsac-arm64.aar` | — |
+| AAR size | `79,671,110 B` (`75.98 MiB`) | **`79,390,522 B` (`75.71 MiB`)** | `-280,588 B` (`-0.35%`) | `82,311,560 B` (`78.50 MiB`) | **`82,669,775 B` (`78.84 MiB`)** | `+358,215 B` (`+0.44%`) |
+| `libxul.so` size | `118,183,060 B` (`112.71 MiB`) | **`118,728,276 B` (`113.23 MiB`)** | `+545,216 B` (`+0.46%`) | `154,370,576 B` (`147.22 MiB`) | **`159,643,232 B` (`152.25 MiB`)** | `+5,272,656 B` (`+3.42%`) |
+| `v0.4.0` SHA-256 | `09966866e24683e00f16d79ec890ea4222d998d3f38ea8ffe7ee4e9e61aa4577` | — | — | `bba1981ab881263fd62245ff814ef45ee65517bd90e5abf611c6d1b2699fb8a4` | — | — |
+| `v0.5.0` SHA-256 | — | `2b92c72aacca70f0049be04e36e7df710e1444a6fbcfb7ce95ce3e6a86dbdc85` | — | — | `24b4bf001ef729eb5e6af74818f9afc1ff71d21b4966c06e4e2976869b433a63` | — |
+| Engine audit status | `PASS` | **`PASS`** (`minSdk=23`, `relr=relrhack-safe(7)`) | — | `PASS` | **`PASS`** (`minSdk=23`, `16 KB`, `relr=relrhack-safe(8)`) | — |
