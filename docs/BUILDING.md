@@ -106,7 +106,7 @@ Build the 16 KB-aligned `arm64-v8a` AAR with:
 ./scripts/build-geckoview.sh --abi=arm64-v8a
 ```
 
-Both `mozconfig` and `mozconfig-arm64` enable LLVM `21.1.8` cross-language LTO (`--enable-lto=cross`) with `lld` default call-graph profile sorting (`--call-graph-profile-sort`). On `arm64-v8a`, `-Wl,-z,max-page-size=16384` keeps all shared libraries 16 KB aligned; on high-RAM hosts you can opt into full cross-LTO with `CORSAC_LTO_MODE=cross,full`.
+Both `mozconfig` and `mozconfig-arm64` enable LLVM `21.1.8` cross-language LTO (`--enable-lto=cross`) with API-23-safe LLD layout flags (`-Wl,--icf=safe`, `-Wl,-z,keep-text-section-prefix`, `-Wl,--pack-dyn-relocs=android`, `-Wl,-O2`). `armeabi-v7a` tunes with `-mfpu=neon -mthumb -mtune=cortex-a53 -fomit-frame-pointer`; `arm64-v8a` tunes with `-march=armv8-a -mtune=cortex-a76` and `-Wl,-z,max-page-size=16384` for 16 KB page alignment. When a cross-PGO profile is active, both ABIs enable LLVM 21 ExtTSP block placement (`-mllvm -enable-ext-tsp-block-placement=true`), and `arm64-v8a` additionally enables Machine Function Splitting (`-mllvm -enable-split-machine-functions`, disable with `CORSAC_ENABLE_MFS=0`). Never use `--pack-dyn-relocs=relr`, which requires Android 9 (API 28+). On high-RAM hosts you can opt into full cross-LTO with `CORSAC_LTO_MODE=cross,full`.
 
 For per-ABI cross-language C++ and Rust PGO (profiles isolated under `upstream/pgo-profiles/armv7/` and `upstream/pgo-profiles/arm64/`):
 
@@ -134,7 +134,7 @@ Every newly built `app/libs/geckoview-corsac-armv7.aar` must pass all three engi
 ./scripts/audit-dex-api23.sh
 ```
 
-- `audit-aar.sh` — verifies `minSdk=23`, `armeabi-v7a`-only `ELF32 ARM` libraries, required `libxul.so`/`libmozglue.so`, and clean resource branding.
+- `audit-aar.sh` — verifies `minSdk=23`, ABI-only ELF libraries (`ELF32 ARM` or 16 KB-aligned `ELF64 AArch64`), prohibits `DT_ANDROID_RELR` (`0x6fffe000`) and unguarded API-28+ `DT_RELR` (`0x24`) lacking a `DT_INIT` `relrhack` self-relocator, required `libxul.so`/`libmozglue.so`, and clean resource branding.
 - `audit-symbols.sh` — checks `DT_NEEDED` and undefined dynamic symbols against the NDK `r29` API 23 sysroot (blocking API 24+ libs and `@LIBC_N`..`@LIBC_V` symbol versions).
 - `audit-dex-api23.sh` — scans `classes.jar` bytecode against `platforms/android-23/android.jar` to confirm zero unguarded API 24+ framework references.
 

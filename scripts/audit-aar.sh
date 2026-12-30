@@ -72,7 +72,122 @@ BAD_RES_NAME_RE = re.compile(r"(firefox|fenix|mozilla_logo)", re.I)
 BAD_BRAND_TEXT_RE = re.compile(r"\b(firefox|fenix|mozilla firefox)\b", re.I)
 
 PT_LOAD = 1
+PT_DYNAMIC = 2
+DT_INIT = 0x0C
 MIN_ARM64_PAGE_ALIGN = 16384
+STD_DT_RELR_TAGS = {
+    0x23: "DT_RELRSZ",
+    0x24: "DT_RELR",
+    0x25: "DT_RELRENT",
+}
+ANDROID_DT_RELR_TAGS = {
+    0x6FFFE000: "DT_ANDROID_RELR",
+    0x6FFFE001: "DT_ANDROID_RELRSZ",
+    0x6FFFE003: "DT_ANDROID_RELRENT",
+    0x6FFFE005: "DT_ANDROID_RELRCOUNT",
+}
+SHT_RELR = 0x13
+SHT_ANDROID_RELR = 0x6FFFFF00
+
+
+def check_relr_api23_safety(
+    data: bytes,
+    ei_class: int,
+    so_name: str,
+    errors: list[str],
+) -> tuple[bool, bool]:
+    ok = True
+    has_dt_init = False
+    found_std_relr = []
+    found_android_relr = []
+    has_sht_relr = False
+    has_sht_android_relr = False
+
+    if ei_class == 1:
+        if len(data) < 52:
+            errors.append(f"Truncated ELF32 header: {so_name}")
+            return False, False
+        e_phoff = struct.unpack_from("<I", data, 28)[0]
+        e_shoff = struct.unpack_from("<I", data, 32)[0]
+        e_phentsize, e_phnum = struct.unpack_from("<HH", data, 42)
+        e_shentsize, e_shnum = struct.unpack_from("<HH", data, 46)
+        dyn_entry_fmt, dyn_entry_size = "<II", 8
+    else:
+        if len(data) < 64:
+            errors.append(f"Truncated ELF64 header: {so_name}")
+            return False, False
+        e_phoff = struct.unpack_from("<Q", data, 32)[0]
+        e_shoff = struct.unpack_from("<Q", data, 40)[0]
+        e_phentsize, e_phnum = struct.unpack_from("<HH", data, 54)
+        e_shentsize, e_shnum = struct.unpack_from("<HH", data, 58)
+        dyn_entry_fmt, dyn_entry_size = "<QQ", 16
+
+    if e_phoff != 0 and e_phnum > 0:
+        min_ph_size = 32 if ei_class == 1 else 56
+        if e_phentsize >= min_ph_size and e_phoff + e_phentsize * e_phnum <= len(data):
+            for idx in range(e_phnum):
+                off = e_phoff + idx * e_phentsize
+                p_type = struct.unpack_from("<I", data, off)[0]
+                if p_type != PT_DYNAMIC:
+                    continue
+                if ei_class == 1:
+                    p_offset = struct.unpack_from("<I", data, off + 4)[0]
+                    p_filesz = struct.unpack_from("<I", data, off + 16)[0]
+                else:
+                    p_offset = struct.unpack_from("<Q", data, off + 8)[0]
+                    p_filesz = struct.unpack_from("<Q", data, off + 32)[0]
+                dyn_end = min(p_offset + p_filesz, len(data))
+                pos = p_offset
+                while pos + dyn_entry_size <= dyn_end:
+                    d_tag, d_val = struct.unpack_from(dyn_entry_fmt, data, pos)
+                    if d_tag == 0:
+                        break
+                    if d_tag == DT_INIT and d_val != 0:
+                        has_dt_init = True
+                    elif d_tag in ANDROID_DT_RELR_TAGS:
+                        found_android_relr.append((d_tag, ANDROID_DT_RELR_TAGS[d_tag]))
+                    elif d_tag in STD_DT_RELR_TAGS:
+                        found_std_relr.append((d_tag, STD_DT_RELR_TAGS[d_tag]))
+                    pos += dyn_entry_size
+
+    if e_shoff != 0 and e_shnum > 0 and e_shentsize >= 8:
+        if e_shoff + e_shentsize * e_shnum <= len(data):
+            for idx in range(e_shnum):
+                off = e_shoff + idx * e_shentsize
+                sh_type = struct.unpack_from("<I", data, off + 4)[0]
+                if sh_type == SHT_ANDROID_RELR:
+                    has_sht_android_relr = True
+                elif sh_type == SHT_RELR:
+                    has_sht_relr = True
+
+    for d_tag, name in found_android_relr:
+        errors.append(
+            f"{so_name}: forbidden {name} (0x{d_tag:x}) — "
+            f"API 28+ Android RELR is never handled by relrhack and fails on minSdk={expected_min_sdk}"
+        )
+        ok = False
+    if has_sht_android_relr:
+        errors.append(
+            f"{so_name}: forbidden section type SHT_ANDROID_RELR (0x{SHT_ANDROID_RELR:x}) — "
+            f"API 28+ Android RELR is never handled by relrhack and fails on minSdk={expected_min_sdk}"
+        )
+        ok = False
+
+    uses_std_relr = bool(found_std_relr) or has_sht_relr
+    if uses_std_relr and not has_dt_init:
+        for d_tag, name in found_std_relr:
+            errors.append(
+                f"{so_name}: unguarded {name} (0x{d_tag:x}) without DT_INIT relrhack self-relocator — "
+                f"fails on minSdk={expected_min_sdk}"
+            )
+        if has_sht_relr:
+            errors.append(
+                f"{so_name}: unguarded section type SHT_RELR (0x{SHT_RELR:x}) without DT_INIT relrhack self-relocator — "
+                f"fails on minSdk={expected_min_sdk}"
+            )
+        ok = False
+
+    return ok, (ok and uses_std_relr and has_dt_init)
 
 
 def check_elf64_16k_alignment(data: bytes, so_name: str, errors: list[str]) -> bool:
@@ -152,6 +267,7 @@ with zipfile.ZipFile(aar_path) as zf:
             errors.append(f"Missing required library: {req_so}")
 
     elf_count = 0
+    relrhack_count = 0
     for so_name in sorted(so_entries):
         if not so_name.startswith(f"jni/{expected_abi}/"):
             errors.append(f"Library outside {expected_abi}: {so_name}")
@@ -176,6 +292,11 @@ with zipfile.ZipFile(aar_path) as zf:
                 continue
             if not check_elf64_16k_alignment(data, so_name, errors):
                 continue
+        relr_ok, uses_relrhack = check_relr_api23_safety(data, ei_class, so_name, errors)
+        if not relr_ok:
+            continue
+        if uses_relrhack:
+            relrhack_count += 1
         elf_count += 1
 
     res_entries = [n for n in names if n.startswith("res/")]
@@ -194,8 +315,9 @@ if errors:
     print(f"audit-aar: FAIL ({len(errors)} error(s))", file=sys.stderr)
     sys.exit(1)
 
+relr_summary = f"relrhack-safe({relrhack_count})" if relrhack_count > 0 else "none"
 print(
     f"audit-aar: PASS (minSdk={expected_min_sdk}, abi={expected_abi}, "
-    f"{elf_count} {elf_label} libs, res=clean)"
+    f"{elf_count} {elf_label} libs, relr={relr_summary}, res=clean)"
 )
 PY
