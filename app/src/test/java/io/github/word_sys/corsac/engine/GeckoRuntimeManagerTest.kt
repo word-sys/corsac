@@ -206,4 +206,72 @@ class GeckoRuntimeManagerTest {
         assertTrue(balancedYaml.contains("gfx.webrender.allow-partial-present-buffer-age: true"))
         assertTrue(balancedYaml.contains("gfx.canvas.accelerated.cache-size: 128"))
     }
+
+    @Test
+    fun ultraLowRamTierAppliesForTwoGigabyteDevicesAndOverride() {
+        val smP550Bytes = 1_982_521_344L
+        assertEquals(
+            GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING,
+            GeckoRuntimeManager.computeEngineTuningProfile(
+                sdkInt = 25,
+                totalMemBytes = smP550Bytes,
+                isLowRamDevice = false,
+                targetAbi = "armeabi-v7a",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING,
+            GeckoRuntimeManager.computeEngineTuningProfile(
+                sdkInt = 31,
+                totalMemBytes = 2L * 1024 * 1024 * 1024,
+                isLowRamDevice = false,
+                targetAbi = "arm64-v8a",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING,
+            GeckoRuntimeManager.computeEngineTuningProfile(
+                sdkInt = 23,
+                totalMemBytes = 3L * 1024 * 1024 * 1024,
+                isLowRamDevice = false,
+                targetAbi = "armeabi-v7a",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING,
+            GeckoRuntimeManager.computeEffectiveTuningProfile(
+                performanceMode = io.github.word_sys.corsac.storage.CorsacPreferences.PERF_MODE_ULTRA_LOW_MEMORY,
+                sdkInt = 31,
+                totalMemBytes = 8L * 1024 * 1024 * 1024,
+                isLowRamDevice = false,
+                targetAbi = "arm64-v8a",
+            ),
+        )
+        assertEquals(
+            GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING,
+            GeckoRuntimeManager.computeEffectiveTuningProfile(
+                performanceMode = io.github.word_sys.corsac.storage.CorsacPreferences.PERF_MODE_LOW_MEMORY,
+                sdkInt = 25,
+                totalMemBytes = smP550Bytes,
+                isLowRamDevice = false,
+                targetAbi = "armeabi-v7a",
+            ),
+        )
+
+        val yaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING,
+        )
+        assertTrue(yaml.contains("dom.ipc.processCount: 1"))
+        assertTrue(yaml.contains("browser.cache.memory.capacity: 8192"))
+        assertTrue(yaml.contains("image.mem.surfacecache.max_size_kb: 16384"))
+        assertTrue(yaml.contains("media.memory_cache_max_size: 4096"))
+        assertTrue(yaml.contains("browser.cache.disk.capacity: 32768"))
+        assertTrue(yaml.contains("javascript.options.mem.nursery.max_kb: 8192"))
+        assertTrue(yaml.contains("gfx.canvas.accelerated.cache-size: 32"))
+        assertTrue(yaml.contains("gfx.canvas.accelerated.cache-items: 1024"))
+        assertTrue(yaml.contains("layout.css.backdrop-filter.enabled: false"))
+        assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
+        assertTrue(yaml.contains("browser.sessionhistory.max_total_viewers: 1"))
+    }
 }

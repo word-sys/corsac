@@ -741,12 +741,14 @@ class CorsacPreferences(context: Context) {
         const val PERF_MODE_BALANCED = "balanced"
         const val PERF_MODE_MAX_SPEED = "max_speed"
         const val PERF_MODE_LOW_MEMORY = "low_memory"
+        const val PERF_MODE_ULTRA_LOW_MEMORY = "ultra_low_memory"
         const val KEY_IMAGE_LOADING_POLICY = "pref_image_loading_policy"
 
         fun normalizeEnginePerformanceMode(raw: String?): String = when (raw) {
             PERF_MODE_BALANCED -> PERF_MODE_BALANCED
             PERF_MODE_MAX_SPEED -> PERF_MODE_MAX_SPEED
             PERF_MODE_LOW_MEMORY -> PERF_MODE_LOW_MEMORY
+            PERF_MODE_ULTRA_LOW_MEMORY -> PERF_MODE_ULTRA_LOW_MEMORY
             else -> PERF_MODE_AUTO
         }
         const val IMAGES_ALLOW_ALL = "allow_all"

@@ -62,6 +62,7 @@ class GeckoRuntimeManager(context: Context) {
         val canvasAcceleratedCacheItems: Int = 2048,
         val jsSelfHostedCache: Boolean = false,
         val jsBaselineOffthreadStrategy: Int = 2,
+        val bfcacheMaxTotalViewers: Int = 2,
     )
 
     data class TrackingProtectionConfig(
@@ -558,6 +559,40 @@ class GeckoRuntimeManager(context: Context) {
         internal const val PREF_IMAGE_SURFACE_CACHE_MAX_KB = 32768
         internal const val PREF_MEDIA_MEMORY_CACHE_MAX_KB = 8192
 
+        internal val ULTRA_LOW_RAM_TUNING = EngineTuningProfile(
+            domIpcProcessCount = 1,
+            memoryCacheCapacityKb = 8192,
+            imageSurfaceCacheMaxKb = 16384,
+            mediaMemoryCacheMaxKb = 4096,
+            webRenderOptimizedShaders = false,
+            webRenderMaxPartialPresentRects = 0,
+            webRenderAllowPartialPresentBufferAge = false,
+            backdropFilterEnabled = false,
+            scrollDrivenAnimationsEnabled = false,
+            diskCacheSmartSizeEnabled = false,
+            diskCacheCapacityKb = 32768,
+            memoryCacheMaxEntrySizeKb = 1024,
+            imageDecodeBytesAtATime = 16384,
+            jsBytecodeCacheStrategy = 1,
+            dnsCacheEntries = 800,
+            dnsCacheExpirationSeconds = 300,
+            webRenderPrecacheShaders = false,
+            initialPaintDelayMs = 5,
+            webContentIsolationStrategy = GeckoRuntimeSettings.STRATEGY_ISOLATE_HIGH_VALUE,
+            processPrelaunchEnabled = false,
+            jsGcParallelMarking = false,
+            jsGcParallelMarkingThresholdMb = 16,
+            jsGcMaxParallelMarkingThreads = 1,
+            jsNurseryMinKb = 256,
+            jsNurseryMaxKb = 8192,
+            styloThreads = -1,
+            canvasAcceleratedCacheSizeMb = 32,
+            canvasAcceleratedCacheItems = 1024,
+            jsSelfHostedCache = false,
+            jsBaselineOffthreadStrategy = 2,
+            bfcacheMaxTotalViewers = 1,
+        )
+
         internal val LEGACY_LOW_RAM_TUNING = EngineTuningProfile(
             domIpcProcessCount = PREF_DOM_IPC_PROCESS_COUNT,
             memoryCacheCapacityKb = PREF_MEMORY_CACHE_CAPACITY_KB,
@@ -587,6 +622,7 @@ class GeckoRuntimeManager(context: Context) {
             styloThreads = -1,
             canvasAcceleratedCacheSizeMb = 64,
             canvasAcceleratedCacheItems = 2048,
+            bfcacheMaxTotalViewers = 2,
         )
 
         internal val MODERN_HIGH_RAM_TUNING = EngineTuningProfile(
@@ -620,6 +656,7 @@ class GeckoRuntimeManager(context: Context) {
             canvasAcceleratedCacheItems = 8192,
             jsSelfHostedCache = true,
             jsBaselineOffthreadStrategy = 3,
+            bfcacheMaxTotalViewers = 5,
         )
 
         internal val BALANCED_TUNING = EngineTuningProfile(
@@ -651,6 +688,7 @@ class GeckoRuntimeManager(context: Context) {
             styloThreads = -1,
             canvasAcceleratedCacheSizeMb = 128,
             canvasAcceleratedCacheItems = 4096,
+            bfcacheMaxTotalViewers = 3,
         )
 
         internal fun computeEngineTuningProfile(
@@ -659,6 +697,9 @@ class GeckoRuntimeManager(context: Context) {
             isLowRamDevice: Boolean,
             targetAbi: String,
         ): EngineTuningProfile {
+            if (totalMemBytes in 1L..SessionPool.ULTRA_LOW_RAM_THRESHOLD_BYTES) {
+                return ULTRA_LOW_RAM_TUNING
+            }
             return if (
                 sdkInt >= Build.VERSION_CODES.P &&
                 !isLowRamDevice &&
@@ -680,7 +721,14 @@ class GeckoRuntimeManager(context: Context) {
         ): EngineTuningProfile = when (CorsacPreferences.normalizeEnginePerformanceMode(performanceMode)) {
             CorsacPreferences.PERF_MODE_MAX_SPEED -> MODERN_HIGH_RAM_TUNING
             CorsacPreferences.PERF_MODE_BALANCED -> BALANCED_TUNING
-            CorsacPreferences.PERF_MODE_LOW_MEMORY -> LEGACY_LOW_RAM_TUNING
+            CorsacPreferences.PERF_MODE_ULTRA_LOW_MEMORY -> ULTRA_LOW_RAM_TUNING
+            CorsacPreferences.PERF_MODE_LOW_MEMORY -> {
+                if (totalMemBytes in 1L..SessionPool.ULTRA_LOW_RAM_THRESHOLD_BYTES) {
+                    ULTRA_LOW_RAM_TUNING
+                } else {
+                    LEGACY_LOW_RAM_TUNING
+                }
+            }
             else -> computeEngineTuningProfile(sdkInt, totalMemBytes, isLowRamDevice, targetAbi)
         }
 
@@ -793,6 +841,7 @@ class GeckoRuntimeManager(context: Context) {
                 "  image.mem.decode_bytes_at_a_time: ${tuning.imageDecodeBytesAtATime}\n" +
                 "  image.mem.surfacecache.max_size_kb: ${tuning.imageSurfaceCacheMaxKb}\n" +
                 "  media.memory_cache_max_size: ${tuning.mediaMemoryCacheMaxKb}\n" +
+                "  browser.sessionhistory.max_total_viewers: ${tuning.bfcacheMaxTotalViewers}\n" +
                 "  dom.script_loader.bytecode_cache.enabled: true\n" +
                 "  dom.script_loader.bytecode_cache.strategy: ${tuning.jsBytecodeCacheStrategy}\n" +
                 "  network.dnsCacheEntries: ${tuning.dnsCacheEntries}\n" +

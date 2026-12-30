@@ -272,9 +272,13 @@ class SessionPool(
     }
 
     companion object {
+        const val DEFAULT_ULTRA_LOW_RAM_MAX_SESSIONS = 2
+        const val MIN_ULTRA_LOW_RAM_WARM_SESSIONS = 1
         const val DEFAULT_LOW_RAM_MAX_SESSIONS = 3
         const val DEFAULT_HIGH_RAM_MAX_SESSIONS = 5
         const val MIN_CALIBRATED_WARM_SESSIONS = 2
+        // 2.2 GiB catches 2 GB devices such as Galaxy Tab A 9.7 SM-P550 (~1.85 GiB reported totalMem).
+        const val ULTRA_LOW_RAM_THRESHOLD_BYTES = 2_362_232_012L
         // 3.2 GiB catches 3 GB devices such as Galaxy Note 4 (~2.76 GiB reported totalMem).
         const val LOW_RAM_THRESHOLD_BYTES = 3_435_973_836L
 
@@ -284,6 +288,10 @@ class SessionPool(
             activeExtensionCount: Int = 0,
         ): Int {
             val extCount = activeExtensionCount.coerceAtLeast(0)
+            val isUltraLowRam = totalMemBytes in 1L..ULTRA_LOW_RAM_THRESHOLD_BYTES
+            if (isUltraLowRam) {
+                return if (extCount >= 1) MIN_ULTRA_LOW_RAM_WARM_SESSIONS else DEFAULT_ULTRA_LOW_RAM_MAX_SESSIONS
+            }
             val isLowRam = isLowRamDevice || totalMemBytes <= LOW_RAM_THRESHOLD_BYTES
             return if (isLowRam) {
                 if (extCount >= 1) MIN_CALIBRATED_WARM_SESSIONS else DEFAULT_LOW_RAM_MAX_SESSIONS

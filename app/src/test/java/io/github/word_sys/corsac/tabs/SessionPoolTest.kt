@@ -295,6 +295,18 @@ class SessionPoolTest {
 
     @Test
     fun computeMaxWarmSessionsScalesByMemoryAndExtensionCount() {
+        val smP550Bytes = 1_982_521_344L
+        assertEquals(2, SessionPool.computeMaxWarmSessions(smP550Bytes, isLowRamDevice = false, activeExtensionCount = 0))
+        assertEquals(1, SessionPool.computeMaxWarmSessions(smP550Bytes, isLowRamDevice = false, activeExtensionCount = 1))
+        assertEquals(1, SessionPool.computeMaxWarmSessions(smP550Bytes, isLowRamDevice = false, activeExtensionCount = 3))
+        assertEquals(2, SessionPool.computeMaxWarmSessions(smP550Bytes, isLowRamDevice = false, activeExtensionCount = -1))
+
+        val ultraBoundary = SessionPool.ULTRA_LOW_RAM_THRESHOLD_BYTES
+        assertEquals(2, SessionPool.computeMaxWarmSessions(ultraBoundary, isLowRamDevice = false, activeExtensionCount = 0))
+        assertEquals(1, SessionPool.computeMaxWarmSessions(ultraBoundary, isLowRamDevice = false, activeExtensionCount = 1))
+        assertEquals(3, SessionPool.computeMaxWarmSessions(ultraBoundary + 1L, isLowRamDevice = false, activeExtensionCount = 0))
+        assertEquals(2, SessionPool.computeMaxWarmSessions(ultraBoundary + 1L, isLowRamDevice = false, activeExtensionCount = 1))
+
         val note4Bytes = 2_965_512_192L
         assertEquals(3, SessionPool.computeMaxWarmSessions(note4Bytes, isLowRamDevice = false, activeExtensionCount = 0))
         assertEquals(2, SessionPool.computeMaxWarmSessions(note4Bytes, isLowRamDevice = false, activeExtensionCount = 1))
