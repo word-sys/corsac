@@ -55,6 +55,7 @@ class BrowserOverflowMenu(private val context: Context) {
         fun onToggleReaderMode() {}
         fun onReaderAppearance() {}
         fun onAddToHomeScreen() {}
+        fun onSavePageOffline() {}
         fun onSaveAsPdf() {}
         fun onOpenInExternalApp() {}
         fun onSettings() {}
@@ -107,6 +108,7 @@ class BrowserOverflowMenu(private val context: Context) {
             binding.menuReaderMode,
             binding.menuReaderAppearance,
             binding.menuAddToHome,
+            binding.menuSavePageOffline,
             binding.menuSavePdf,
             binding.menuOpenExternalApp,
             binding.menuSettings,
@@ -230,6 +232,7 @@ class BrowserOverflowMenu(private val context: Context) {
         bindAction(binding.menuReaderMode, callbacks::onToggleReaderMode)
         bindAction(binding.menuReaderAppearance, callbacks::onReaderAppearance)
         bindAction(binding.menuAddToHome, callbacks::onAddToHomeScreen)
+        bindAction(binding.menuSavePageOffline, callbacks::onSavePageOffline)
         bindAction(binding.menuSavePdf, callbacks::onSaveAsPdf)
         bindAction(binding.menuOpenExternalApp, callbacks::onOpenInExternalApp)
         bindAction(binding.menuSettings, callbacks::onSettings)

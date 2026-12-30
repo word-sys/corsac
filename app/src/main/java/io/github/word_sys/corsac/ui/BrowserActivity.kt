@@ -100,6 +100,7 @@ import io.github.word_sys.corsac.util.DeviceLockHelper
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import io.github.word_sys.corsac.util.HomeScreenShortcutHelper
 import io.github.word_sys.corsac.util.PrintPdfHelper
+import io.github.word_sys.corsac.util.SavePageHelper
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlTrackingSanitizer
 import io.github.word_sys.corsac.util.UrlClassifier
@@ -2496,6 +2497,7 @@ class BrowserActivity :
                     override fun onToggleReaderMode() = toggleReaderMode()
                     override fun onReaderAppearance() = openReaderAppearanceDialog()
                     override fun onAddToHomeScreen() = addCurrentPageToHomeScreen()
+                    override fun onSavePageOffline() = handleSavePageOffline()
                     override fun onSaveAsPdf() = handleSaveAsPdfOrPrint()
                     override fun onOpenInExternalApp() = openCurrentDocumentInExternalApp()
                     override fun onSettings() = openSettings()
@@ -2737,6 +2739,56 @@ class BrowserActivity :
                 }
             },
         )
+    }
+
+    private fun handleSavePageOffline() {
+        val session = activeSession
+        val state = currentTabState()
+        if (isHomeVisible || session == null || !SavePageHelper.isSaveableUrl(state.url)) {
+            showSnackbar(getString(R.string.save_page_unavailable))
+            return
+        }
+        requestNotificationPermissionIfNeeded()
+        runWithStoragePermission {
+            showSnackbar(getString(R.string.save_page_saving))
+            val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
+            lifecycleScope.launch {
+                val result = SavePageHelper.saveSessionOffline(
+                    session = session.session,
+                    url = state.url,
+                    title = state.title,
+                    downloadManager = downloadManager,
+                )
+                if (isDestroyed) return@launch
+                when (result) {
+                    is SavePageHelper.SaveResult.Saved -> {
+                        val completed = result.outcome
+                        val snackbar = Snackbar.make(
+                            binding.browserRoot,
+                            getString(R.string.save_page_saved, completed.filename),
+                            Snackbar.LENGTH_LONG,
+                        ).setAction(R.string.action_open) {
+                            onOpenDownloadInBrowser(
+                                completed.contentUri,
+                                completed.filename,
+                                completed.mimeType,
+                            )
+                        }
+                        applySharpSnackbarStyle(snackbar, isPrivate)
+                        toolbarPositionController.anchorSnackbar(snackbar).show()
+                    }
+                    is SavePageHelper.SaveResult.InsufficientStorage -> {
+                        presentDownloadOutcome(result.outcome)
+                    }
+                    SavePageHelper.SaveResult.UnsupportedUrl -> {
+                        showSnackbar(getString(R.string.save_page_unavailable))
+                    }
+                    is SavePageHelper.SaveResult.Failed -> {
+                        showSnackbar(getString(R.string.save_page_failed))
+                    }
+                }
+            }
+        }
     }
 
     private fun handleSaveAsPdfOrPrint() {

@@ -142,6 +142,11 @@
     <string name="shortcut_added">Added shortcut to Home screen</string>
     <string name="shortcut_unsupported">Your launcher does not support Home screen shortcuts</string>
     <string name="shortcut_internal_url_blocked">Cannot add a shortcut for this page</string>
+    <string name="menu_save_page_offline">Save page offline</string>
+    <string name="save_page_saving">Saving offline snapshot…</string>
+    <string name="save_page_saved">Saved offline: %1$s</string>
+    <string name="save_page_failed">Could not save page offline</string>
+    <string name="save_page_unavailable">This page cannot be saved offline</string>
     <string name="menu_save_pdf">Save as PDF</string>
     <string name="pdf_print_dialog_title">Save as PDF or Print</string>
     <string name="pdf_action_save">Save as PDF</string>
