@@ -882,7 +882,6 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - `audit-dex-api23.sh app/libs/geckoview-corsac-armv7.aar`: **`PASS`** (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded)
   - `PGO_BACKEND_PLUGIN_WARNINGS=94`
   - `build time`: `40m21s` (`obj-corsac-armv7` deleted immediately after audit; `21G` free)
-  - Note: Galaxy Note 4 (`SM-N910C`) live QA & benchmarks pending when device is connected; `SM-P550` (`Adreno 306`) glitch-free QA ready to run with `Patch 0016` + `GpuCompatibilityDetector` + 2 GB tier.
 
 ## v0.5.0 — Dual-ABI Engine AAR Comparison & Pinned Release Hashes
 
@@ -1056,3 +1055,82 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 | Split-screen resizeability & Autofill | **PASS** | `supportsScreens=[..., resizeable, ...]`; live Bitwarden Autofill matrix verified in `docs/AUTOFILL_QA.md` |
 
 - **Post-QA Logcat Audit (`22,586` lines):** **`0` fatal / R8 reflection errors**, **`0` real `lmkd` kills**, **`0` non-stop process kills**.
+
+## v0.5.0 — Samsung Galaxy Note 4 (`SM-N910C`, `armeabi-v7a`, Android 6.0.1 / API 23) & 16 KB Verification
+
+- **Date (UTC):** `2026-12-30`
+- **Device:** Samsung Galaxy Note 4 (`SM-N910C`, serial `4100fe9fe4b813f3`), Exynos 5433 (`armeabi-v7a`), Android `6.0.1` (API `23`), `2,828 MiB` RAM (`Legacy 3 GB` tier), `1440×2560 @ 640 dpi` (`xxxhdpi`)
+- **Build Under Test:** Non-debuggable, R8-minified, resource-shrunk `armeabi-v7a` release APK (`FIREFOX_153_9_0esr_RELEASE`, `ddb95fa1bb32`, `16` patches, `targetSdk=35`, debug-signed locally for QA)
+- **Diagnostics Readout:** `armeabi-v7a · API 23`, `2828 MiB · Tier: Legacy 3 GB`, `ARM · Mali-T760 · OpenGL ES 3.1 v1.r7p0-03rel0`, `Auto -> Hardware WebRender · Legacy Mali Midgard`, `Hardware AV1 Decoder: Unavailable (software only)`, `Legacy Low-RAM (mode: Auto (device-adaptive))`, `High-value origins (2) · 1 proc · Prelaunch off`
+
+### Dual-ABI Release APK Audits & 16 KB Page-Size Verification
+
+| ABI | `audit-apk.sh` | APK Size (unsigned) | `DEX_COUNT` | Baseline Profile | Special Check |
+| :--- | :--- | ---: | ---: | :--- | :--- |
+| `armeabi-v7a` | **`PASS`** (`minSdk=23`, `targetSdk=35`) | `81,300,467 B` (`77.53 MiB`) | `1` (`4,158` classes) | `PRESENT (3881 B)` | `LIB_ABIS=armeabi-v7a` |
+| `arm64-v8a` | **`PASS`** (`minSdk=23`, `targetSdk=35`) | `84,580,321 B` (`80.66 MiB`) | `1` (`4,158` classes) | `PRESENT (3882 B)` | **`ELF64_16KB_ALIGNMENT=PASS`** |
+
+*(No Android 15/16 16 KB page-size emulator binary or system image is installed on the host machine; `arm64-v8a` 16 KB ELF alignment is verified statically via `audit-apk.sh` (`ELF64_16KB_ALIGNMENT=PASS`).)*
+
+### Speedometer 3.1 (`scripts/bench-speedometer.sh`, strict 1-tab, `--clean-primary --baseline 2.02 --runs 3 --cooldown 35`)
+
+| Run | Score | Delta | Geomean |
+| :--- | ---: | ---: | ---: |
+| Run 1/3 | **`2.14`** *(peak iter `2.68`)* | `±0.18` | `473.41 ms` |
+| Run 2/3 | **`2.06`** | `±0.13` | `487.94 ms` |
+| Run 3/3 | **`2.06`** | `±0.12` | `488.10 ms` |
+| **Summary** | **`min=2.06 median=2.06 mean=2.09 max=2.14`** | — | **`median=487.94 ms`** |
+
+- **Delta vs `v0.4.0` (`2.02`):** **`+0.04` (`+2.0%`)**.
+- **Slowest suites (median run):** `TodoMVC-jQuery=1,768.3 ms`, `React-Stockcharts-SVG=1,129.5 ms`, `NewsSite-Next=1,070.8 ms`, `NewsSite-Nuxt=1,040.0 ms`, `Editor-TipTap=719.4 ms`.
+
+### Cold Start (`scripts/bench-cold-start.sh`, `5` runs)
+
+| Scenario | `TotalTime` (`min / median / max`) | `WaitTime` (`min / median / max`) | Delta vs `v0.1.0` |
+| :--- | ---: | ---: | ---: |
+| Clean `about:home` | **`419 / 435 / 458 ms`** | `426 / 441 / 465 ms` | **`-87 ms` (`-16.7%` vs `522 ms`)** |
+| Restored `example.com` | **`433 / 445 / 454 ms`** | `439 / 454 / 467 ms` | **`-138 ms` (`-23.7%` vs `583 ms`)** |
+
+*(Very first post-install cold launch: `469 ms` `TotalTime` / `484 ms` `WaitTime`.)*
+
+### Cold-Link FCP (`scripts/bench-cold-link.sh`, `5` runs, `--clean-primary`)
+
+| Metric | Min | Median | Max |
+| :--- | ---: | ---: | ---: |
+| `ColdLaunchToFCP` | `2,067.65 ms` | **`2,108.52 ms`** | `2,321.18 ms` |
+| `LaunchToHttpReq` | `1,875.16 ms` | `1,901.88 ms` | `2,112.03 ms` |
+| `PageFCP` | `79.0 ms` | **`142.0 ms`** | `266.0 ms` |
+| `ActivityTotalTime` | `493.0 ms` | `506.0 ms` | `515.0 ms` |
+
+### Scroll Jank (`scripts/bench-scroll-jank.sh`, `3` runs, `1440×2560`, `PROFILEDATA` CSV)
+
+| Run | Frames | Janky Frames | `p50` | `p90` | `p95` | `p99` |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Run 1 | `120` | `1 (0.83%)` | `9.61 ms` | `12.72 ms` | `13.96 ms` | `16.11 ms` |
+| Run 2 | `120` | `50 (41.67%)` | `14.3 ms` | `28.19 ms` | `34.43 ms` | `35.01 ms` |
+| Run 3 | `120` | `52 (43.33%)` | `13.48 ms` | `19.41 ms` | `19.97 ms` | `21.6 ms` |
+| **Summary** | — | **`min=0.83% median=41.67% max=43.33%`** | **`median=13.48 ms`** | — | — | — |
+
+### Memory (`scripts/bench-memory.sh`, `SM-N910C`)
+
+| Scenario | Processes | Total PSS | Total RSS | Max VSZ | Device Free RAM |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `idle-home` *(zero Gecko spawn)* | `1` | **`64,609 KB` (`63.09 MiB`)** | `77,748 KB` | `1,178,452 KB` | `1,775,655 KB` (`1,734.04 MiB`) |
+| `1-tab` (`example.com`) | `4` | **`281,133 KB` (`274.54 MiB`)** | `481,684 KB` | `1,699,124 KB` | `1,499,662 KB` (`1,464.51 MiB`) |
+| `5-tabs` (`example.com`, Wikipedia, GitHub, PDF.js, DuckDuckGo) | `6` | **`616,641 KB` (`602.19 MiB`)** | `1,153,032 KB` | `2,105,868 KB` | `1,020,568 KB` (`996.65 MiB`) |
+| `with-extensions` *(uBlock Origin + Dark Reader, 13 tabs open, active Wikipedia)* | `5` | **`520,643 KB` (`508.44 MiB`)** | `860,764 KB` | `1,774,180 KB` | `1,113,719 KB` (`1,087.62 MiB`) |
+
+*(Note: `1-tab` PSS improved **`-30.2%`** vs `v0.1.0`'s `402,618 KB`.)*
+
+### Android 6.0.1 / API 23 & `640 dpi` Live QA (`SM-N910C`)
+
+| Check | Result | Evidence |
+| :--- | :--- | :--- |
+| `640 dpi` `Extensions` bottom bar | **PASS** | `INSTALL .XPI` `[32,2352][704,2528]` and `BROWSE ADD-ONS` `[736,2352][1408,2528]` — pixel-equal `176 px` height, zero ellipsization |
+| Patch `0015` IME input (`duckduckgo.com`) | **PASS** | `mInputShown=true` (`SamsungKeypad`), typed `corsac` cleanly with live suggestions and `0` `contentMimeTypes` errors |
+| `prefers-color-scheme: dark` persistence | **PASS** | Selected `Dark`, force-stopped and relaunched — `example.com` rendered dark cleanly |
+| API 23 background media notification | **PASS** | `corsac-media active=true`, `NotificationRecord id=1002 category=transport actions=2 ("Pause", "Close") vis=PUBLIC` with zero API 26 crash |
+| IDN homograph warning | **PASS** | `http://xn--80ak6aa92e.com` displayed raw punycode `www.xn--80ak6aa92e.com` |
+| Low-storage guard check | **PASS** | `df /data`: `24.8G` size, `21.4G` free (no false low-storage trigger) |
+| WebExtensions (`uBlock Origin` + `Dark Reader`) | **PASS** | Installed `uBlock Origin 1.78.2` (`uBlock0@raymondhill.net`) and `Dark Reader 4.9.138` (`addon@darkreader.org`) via native confirmation dialogs; Wikipedia *Corsac fox* rendered cleanly in dark mode |
+| Final logcat audit (`7,971` lines) | **PASS** | `fatal_api23=0`, `content_mime_types=0`, `missing_asset=0`, `lmkd_real=0`, `killing_non_stop=0` |
