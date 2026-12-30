@@ -181,6 +181,7 @@ open class CorsacSession(
         session.historyDelegate = null
         session.scrollDelegate = null
         session.permissionDelegate = null
+        session.selectionActionDelegate = null
         session.printDelegate = null
         session.mediaSessionDelegate = null
         mediaSessionListener = null
@@ -246,6 +247,7 @@ open class CorsacSession(
         setPromptActivity(null)
         promptDelegate.filePickerLauncher = null
         session.permissionDelegate = null
+        session.selectionActionDelegate = null
         session.printDelegate = null
     }
 

@@ -42,6 +42,7 @@ import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionHistoryDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
+import io.github.word_sys.corsac.engine.CorsacSelectionActionDelegate
 import io.github.word_sys.corsac.engine.SessionPermissionDelegate
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.extensions.CorsacActionDelegate
@@ -207,6 +208,24 @@ class BrowserActivity :
     private val tabCounterMenuPopup: TabCounterMenuPopup by lazy {
         tabCounterMenuInitialized = true
         TabCounterMenuPopup(this)
+    }
+    private val selectionActionDelegate: CorsacSelectionActionDelegate by lazy {
+        CorsacSelectionActionDelegate(
+            activity = this,
+            searchEngineProvider = { searchEngineStore.getActiveEngine() },
+            onSearchSelectedText = { _, searchUrl, isPrivate ->
+                if (!isDestroyed && !isFinishing && ::tabManager.isInitialized) {
+                    val activeTab = tabManager.tabStore.activeTab()
+                    tabManager.createTab(
+                        url = searchUrl,
+                        isPrivate = isPrivate,
+                        parentTabId = activeTab?.id,
+                        select = true,
+                        containerId = if (isPrivate) null else activeTab?.containerId,
+                    )
+                }
+            },
+        )
     }
     private var overflowMenuJob: Job? = null
     private var pinnedExtensionAction: ExtensionActionState? = null
@@ -1612,6 +1631,7 @@ class BrowserActivity :
         session.setPromptActivity(this)
         session.promptDelegate.filePickerLauncher = ::launchFilePicker
         session.session.permissionDelegate = permissionDelegate
+        session.session.selectionActionDelegate = selectionActionDelegate
         session.session.printDelegate = PrintPdfHelper.createPrintDelegate(
             activityProvider = { takeUnless { isFinishing || isDestroyed } },
             titleProvider = { activeSession?.state?.title },
