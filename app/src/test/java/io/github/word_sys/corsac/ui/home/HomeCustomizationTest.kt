@@ -8,6 +8,7 @@ import androidx.preference.SwitchPreferenceCompat
 import androidx.room.Room
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.storage.BackupRepository
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.ContainerStore
@@ -24,11 +25,11 @@ import java.util.Arrays
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -39,24 +40,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class HomeCustomizationTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
-    }
-
-    @After
-    fun tearDown() {
-        clearPrefs()
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences(SearchEngineStore.PREFS_NAME, 0).edit().clear().commit()
-        context.getSharedPreferences(ContainerStore.PREFS_NAME, 0).edit().clear().commit()
-        context.getSharedPreferences(ThemeStore.PREFS_NAME, 0).edit().clear().commit()
     }
 
     @Test
@@ -172,7 +163,7 @@ class HomeCustomizationTest {
             val pass = "home-backup-pass".toCharArray()
             val envelope = repo.exportEncrypted(pass, iterations = EncryptedBackupCodec.MIN_ITERATIONS)
 
-            clearPrefs()
+            TestStateResetRule.resetAll(context)
             db.close()
             db = Room.inMemoryDatabaseBuilder(context, CorsacDatabase::class.java)
                 .allowMainThreadQueries()

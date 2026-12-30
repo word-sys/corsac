@@ -8,19 +8,18 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import androidx.preference.PreferenceManager
 import com.google.android.material.button.MaterialButton
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import kotlin.math.roundToInt
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -30,24 +29,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class UiConsistencyAuditTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        clearPrefs()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences("corsac_theme", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     private fun assertContrastAa(label: String, fg: Int, bg: Int) {

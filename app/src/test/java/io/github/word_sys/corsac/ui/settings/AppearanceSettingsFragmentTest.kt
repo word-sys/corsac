@@ -6,9 +6,9 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.Toolbar
 import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
-import androidx.preference.PreferenceManager
 import androidx.preference.SwitchPreferenceCompat
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.tabs.SessionPool
 import io.github.word_sys.corsac.tabs.SessionStateSerializer
@@ -16,11 +16,11 @@ import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.tabs.TabThumbnailManager
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -31,24 +31,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class AppearanceSettingsFragmentTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        clearPrefs()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences("corsac_theme", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test

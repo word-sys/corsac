@@ -12,20 +12,19 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.SwitchCompat
-import androidx.preference.PreferenceManager
 import com.google.android.material.button.MaterialButton
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.storage.ThemeStore
 import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
 import kotlin.math.roundToInt
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -38,30 +37,14 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class ThemeStudioTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        clearPrefs()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences(ThemeStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-        context.getSharedPreferences(ThemeController.LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
     }
 
     private fun cornerRadiusOf(drawable: GradientDrawable): Float {

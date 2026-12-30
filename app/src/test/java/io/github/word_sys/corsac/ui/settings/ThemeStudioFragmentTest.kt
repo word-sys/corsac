@@ -11,21 +11,20 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.os.Looper
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.appcompat.widget.Toolbar
 import androidx.preference.ListPreference
 import androidx.preference.Preference
-import androidx.preference.PreferenceManager
 import com.google.android.material.button.MaterialButton
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.ThemeStore
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -38,32 +37,16 @@ import org.robolectric.shadows.ShadowDialog
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class ThemeStudioFragmentTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
     private lateinit var themeStore: ThemeStore
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
         themeStore = ThemeStore(context)
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        clearPrefs()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences(ThemeStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-        context.getSharedPreferences(ThemeController.LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
     }
 
     private fun cornerRadiusOf(drawable: GradientDrawable): Float {

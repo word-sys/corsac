@@ -15,6 +15,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.recyclerview.widget.RecyclerView
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
@@ -26,6 +27,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mozilla.geckoview.GeckoView
@@ -38,6 +40,8 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class EdgeToEdgeHelperTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
 
     @Test
     fun computePaddingCombinesSystemBarsDisplayCutoutAndImeAndZeroesInFullscreen() {
@@ -220,7 +224,7 @@ class EdgeToEdgeHelperTest {
             assertFalse(activity.isFinishing)
             assertFalse(activity.onBackPressedDispatcher.hasEnabledCallbacks())
         } finally {
-            controller.pause().stop().destroy()
+            TestStateResetRule.finishActivity(controller)
         }
     }
 
@@ -294,7 +298,7 @@ class EdgeToEdgeHelperTest {
             activity.supportFragmentManager.executePendingTransactions()
             ShadowLooper.idleMainLooper()
         } finally {
-            controller.pause().stop().destroy()
+            TestStateResetRule.finishActivity(controller)
         }
     }
 

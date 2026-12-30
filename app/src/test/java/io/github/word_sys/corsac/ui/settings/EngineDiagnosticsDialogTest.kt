@@ -8,18 +8,18 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.engine.GpuCompatibilityDetector
 import io.github.word_sys.corsac.engine.GpuInfo
 import io.github.word_sys.corsac.engine.GpuProfile
 import io.github.word_sys.corsac.storage.CorsacPreferences
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -30,23 +30,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23], application = Application::class)
 class EngineDiagnosticsDialogTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
-    }
-
-    @After
-    fun tearDown() {
-        clearPrefs()
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences("corsac_gpu_compat_cache", Context.MODE_PRIVATE).edit().clear().commit()
-        GpuCompatibilityDetector.resetCacheForTesting()
     }
 
     @Test

@@ -7,19 +7,18 @@ import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.graphics.drawable.StateListDrawable
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
 import kotlin.math.roundToInt
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -29,21 +28,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class CorsacDrawableFactoryTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
     }
 
     @Test

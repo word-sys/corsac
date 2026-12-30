@@ -8,14 +8,12 @@ import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionActionType
 import io.github.word_sys.corsac.storage.ThemeStore
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
-import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
 import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.settings.ShapeSlot
@@ -25,10 +23,10 @@ import io.github.word_sys.corsac.ui.settings.UiShapeStyle
 import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import kotlin.math.roundToInt
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -39,28 +37,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class OverflowMenuAndExtensionStripTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
     private lateinit var themeStore: ThemeStore
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
         themeStore = ThemeStore(context)
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        clearPrefs()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences(ThemeStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     private fun cornerRadiusOf(drawable: GradientDrawable): Float {

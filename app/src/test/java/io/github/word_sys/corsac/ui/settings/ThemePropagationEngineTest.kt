@@ -7,10 +7,9 @@ import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.preference.PreferenceManager
 import com.google.android.material.button.MaterialButton
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.ThemeStore
 import io.github.word_sys.corsac.ui.extensions.ExtensionsFragment
@@ -18,12 +17,12 @@ import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
 import kotlin.math.roundToInt
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -35,30 +34,16 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class ThemePropagationEngineTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule(skipExtensionsRuntimeSync = true)
+
     private lateinit var context: Context
     private lateinit var themeStore: ThemeStore
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
-        ExtensionsFragment.skipRuntimeSyncForTesting = true
         themeStore = ThemeStore(context)
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        ExtensionsFragment.skipRuntimeSyncForTesting = false
-        clearPrefs()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences(ThemeStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     private fun sampleCustomTheme(): CustomThemeSpec = CustomThemeSpec(
@@ -203,7 +188,7 @@ class ThemePropagationEngineTest {
             assertEquals(expectedElevated, (securityScroll.background as ColorDrawable).color)
             securityDialog.dismiss()
         } finally {
-            controller.pause().stop().destroy()
+            TestStateResetRule.finishActivity(controller)
         }
     }
 }

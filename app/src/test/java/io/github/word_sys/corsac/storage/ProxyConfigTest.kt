@@ -7,16 +7,17 @@ import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.ui.settings.MainSettingsFragment
 import io.github.word_sys.corsac.ui.settings.PrivacySettingsFragment
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -27,17 +28,14 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class ProxyConfigTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-    }
-
-    @After
-    fun tearDown() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
     }
 
     @Test

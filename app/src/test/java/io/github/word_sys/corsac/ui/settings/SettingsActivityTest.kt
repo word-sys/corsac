@@ -10,11 +10,13 @@ import android.view.ViewGroup
 import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.Fragment
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.ui.BrowserActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -25,6 +27,8 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class SettingsActivityTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
 
     @Test
     fun launchHostsMainSettingsFragmentWithAllRootCategories() {
@@ -46,7 +50,7 @@ class SettingsActivityTest {
         ).forEach { key ->
             assertNotNull("Missing root preference key: $key", main.findPreference(key))
         }
-        controller.pause().stop().destroy()
+        TestStateResetRule.finishActivity(controller)
     }
 
     @Test
@@ -67,7 +71,7 @@ class SettingsActivityTest {
         assertFalse(activity.isFinishing)
         assertEquals(0, activity.supportFragmentManager.backStackEntryCount)
         assertEquals(activity.getString(R.string.settings_title), toolbar.title.toString())
-        controller.pause().stop().destroy()
+        TestStateResetRule.finishActivity(controller)
     }
 
     @Test
@@ -77,7 +81,7 @@ class SettingsActivityTest {
 
         activity.onBackPressedDispatcher.onBackPressed()
         assertTrue(activity.isFinishing)
-        controller.pause().stop().destroy()
+        TestStateResetRule.finishActivity(controller)
     }
 
     @Test

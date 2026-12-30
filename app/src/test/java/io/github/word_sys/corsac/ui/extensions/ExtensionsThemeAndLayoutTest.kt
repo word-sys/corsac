@@ -5,17 +5,15 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
 import android.view.View
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.fragment.app.DialogFragment
-import androidx.preference.PreferenceManager
 import com.google.android.material.button.MaterialButton
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.storage.ThemeStore
 import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
 import io.github.word_sys.corsac.ui.downloads.DownloadsFragment
 import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
-import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
 import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.settings.ThemeController
@@ -24,11 +22,11 @@ import io.github.word_sys.corsac.ui.settings.UiShapeStyle
 import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
 import kotlin.math.roundToInt
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -40,34 +38,16 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class ExtensionsThemeAndLayoutTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule(skipExtensionsRuntimeSync = true)
+
     private lateinit var context: Context
     private lateinit var themeStore: ThemeStore
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
         themeStore = ThemeStore(context)
-        CorsacDrawableFactory.clearCache()
-        ExtensionsFragment.skipRuntimeSyncForTesting = true
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        ExtensionsFragment.skipRuntimeSyncForTesting = false
-        clearPrefs()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences(ThemeStore.PREFS_NAME, Context.MODE_PRIVATE).edit().clear().commit()
-        context.getSharedPreferences(ThemeController.LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .clear()
-            .commit()
     }
 
     private fun fullScreenFragments(): List<Pair<String, () -> DialogFragment>> = listOf(
@@ -167,7 +147,7 @@ class ExtensionsThemeAndLayoutTest {
                 activity.supportFragmentManager.executePendingTransactions()
                 ShadowLooper.idleMainLooper()
             } finally {
-                controller.pause().stop().destroy()
+                TestStateResetRule.finishActivity(controller)
             }
         }
     }
@@ -228,7 +208,7 @@ class ExtensionsThemeAndLayoutTest {
                     ShadowLooper.idleMainLooper()
                 }
             } finally {
-                controller.pause().stop().destroy()
+                TestStateResetRule.finishActivity(controller)
             }
         }
     }

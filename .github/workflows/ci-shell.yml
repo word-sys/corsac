@@ -81,7 +81,7 @@ jobs:
           fi
 
           if [[ -f "$aar_path" ]]; then
-            ./gradlew :app:testDebugUnitTest --no-daemon
+            ./gradlew :app:testDebugUnitTest --rerun-tasks --no-daemon
           else
             echo "::notice::Skipping :app:testDebugUnitTest because $aar_path is not supplied in CI (GeckoView is never vendored in Git or compiled on hosted runners)."
           fi

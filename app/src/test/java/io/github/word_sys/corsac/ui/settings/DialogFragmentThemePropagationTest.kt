@@ -5,12 +5,11 @@ import android.app.Dialog
 import android.content.Context
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.fragment.app.DialogFragment
 import androidx.fragment.app.Fragment
 import androidx.fragment.app.FragmentManager
-import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.ui.bookmarks.BookmarksFragment
 import io.github.word_sys.corsac.ui.downloads.DownloadsFragment
 import io.github.word_sys.corsac.ui.extensions.ExtensionPopupDialogFragment
@@ -18,12 +17,12 @@ import io.github.word_sys.corsac.ui.extensions.ExtensionsFragment
 import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -35,26 +34,14 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class DialogFragmentThemePropagationTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule(skipExtensionsRuntimeSync = true)
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
-        ExtensionsFragment.skipRuntimeSyncForTesting = true
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        ExtensionsFragment.skipRuntimeSyncForTesting = false
-        clearPrefs()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences("corsac_theme", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     private fun fullScreenFragments(): List<Pair<String, () -> DialogFragment>> = listOf(
@@ -111,7 +98,7 @@ class DialogFragmentThemePropagationTest {
                 ShadowLooper.idleMainLooper()
             }
         } finally {
-            controller.pause().stop().destroy()
+            TestStateResetRule.finishActivity(controller)
         }
     }
 
@@ -221,7 +208,7 @@ class DialogFragmentThemePropagationTest {
             activity.supportFragmentManager.unregisterFragmentLifecycleCallbacks(cb)
             ShadowLooper.idleMainLooper()
         } finally {
-            controller.pause().stop().destroy()
+            TestStateResetRule.finishActivity(controller)
         }
     }
 

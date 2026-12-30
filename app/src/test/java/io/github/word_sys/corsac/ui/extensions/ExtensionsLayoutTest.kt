@@ -6,18 +6,17 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.ImageView
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.preference.PreferenceManager
 import com.google.android.material.button.MaterialButton
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import kotlin.math.roundToInt
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -29,26 +28,14 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class ExtensionsLayoutTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule(skipExtensionsRuntimeSync = true)
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
-        ExtensionsFragment.skipRuntimeSyncForTesting = true
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        ExtensionsFragment.skipRuntimeSyncForTesting = false
-        clearPrefs()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences("corsac_theme", Context.MODE_PRIVATE).edit().clear().commit()
     }
 
     @Test
@@ -93,7 +80,7 @@ class ExtensionsLayoutTest {
                 activity.supportFragmentManager.executePendingTransactions()
                 ShadowLooper.idleMainLooper()
             } finally {
-                controller.pause().stop().destroy()
+                TestStateResetRule.finishActivity(controller)
             }
         }
     }

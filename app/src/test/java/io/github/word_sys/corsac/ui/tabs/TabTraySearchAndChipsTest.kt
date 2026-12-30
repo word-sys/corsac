@@ -10,25 +10,22 @@ import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import androidx.appcompat.app.AppCompatDelegate
 import androidx.fragment.app.Fragment
-import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import io.github.word_sys.corsac.R
-import io.github.word_sys.corsac.storage.ThemeStore
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
-import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.settings.UiShapeStyle
 import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -40,43 +37,20 @@ import org.robolectric.shadows.ShadowLooper
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class TabTraySearchAndChipsTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
 
     @Before
     fun setUp() {
         context = RuntimeEnvironment.getApplication()
-        clearPrefs()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    @After
-    fun tearDown() {
-        clearPrefs()
-        CorsacDrawableFactory.clearCache()
-        AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_UNSPECIFIED)
-    }
-
-    private fun clearPrefs() {
-        PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
-        context.getSharedPreferences(ThemeController.LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().clear().commit()
-        context.getSharedPreferences(ThemeStore.PREFS_NAME, Context.MODE_PRIVATE)
-            .edit().clear().commit()
     }
 
     private fun waitForMainLooperCondition(
         timeoutMs: Long = 2_000L,
         condition: () -> Boolean,
-    ) {
-        val deadlineNs = System.nanoTime() + timeoutMs * 1_000_000L
-        while (System.nanoTime() < deadlineNs) {
-            ShadowLooper.idleMainLooper()
-            if (condition()) return
-            Thread.sleep(10L)
-        }
-        ShadowLooper.idleMainLooper()
-    }
+    ) = TestStateResetRule.waitForMainLooperCondition(timeoutMs, condition)
 
     private fun cornerRadiusOf(drawable: GradientDrawable): Float {
         val stateField = GradientDrawable::class.java.getDeclaredField("mGradientState").apply {
@@ -197,7 +171,7 @@ class TabTraySearchAndChipsTest {
             largeRoot.findViewById<View>(R.id.tab_tray_search_toggle).performClick()
             assertEquals(View.GONE, largeRoot.findViewById<View>(R.id.tab_tray_search_bar).visibility)
         } finally {
-            controller.pause().stop().destroy()
+            TestStateResetRule.finishActivity(controller)
         }
     }
 
@@ -232,7 +206,7 @@ class TabTraySearchAndChipsTest {
             waitForMainLooperCondition { recycler.adapter?.itemCount == 2 }
             assertEquals(2, recycler.adapter!!.itemCount)
         } finally {
-            controller.pause().stop().destroy()
+            TestStateResetRule.finishActivity(controller)
         }
     }
 
