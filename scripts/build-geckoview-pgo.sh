@@ -37,6 +37,8 @@ mode=""
 keep_objdir=0
 no_build=0
 dry_run=0
+cs_pgo=0
+skip_online=0
 build_abi="${TARGET_ABI:-armeabi-v7a}"
 device_serial=""
 speedometer_wait_s=240
@@ -47,16 +49,18 @@ motionmark_wait_s=""
 usage() {
   cat <<EOF
 Usage:
-  $0 --generate [--abi=armeabi-v7a|arm64-v8a] [--no-build] [--keep-objdir] [--dry-run]
-  $0 --collect  [--abi=armeabi-v7a|arm64-v8a] [--serial=<adb-serial>] \\
+  $0 --generate [--abi=armeabi-v7a|arm64-v8a] [--cs-pgo] [--no-build] [--keep-objdir] [--dry-run]
+  $0 --collect  [--abi=armeabi-v7a|arm64-v8a] [--cs-pgo] [--skip-online] [--serial=<adb-serial>] \\
                 [--speedometer-wait=<sec>] [--stylebench-wait=<sec>] [--ares6-wait=<sec>] \\
                 [--motionmark-wait=<sec>] [--dry-run]
-  $0 --use      [--abi=armeabi-v7a|arm64-v8a] [--dry-run]
+  $0 --use      [--abi=armeabi-v7a|arm64-v8a] [--cs-pgo] [--dry-run]
 
 Three-stage per-ABI cross-language C++ and Rust PGO pipeline:
-  --generate   Build cross-PGO instrumented geckoview_example debug APK (--enable-profile-generate=cross)
-  --collect    Run Speedometer 3.1 + StyleBench + ARES-6 + Talos + browsing workloads and merge .profraw
-  --use        Build GeckoView AAR with --enable-profile-use=cross and MOZ_PGO_RUST=1
+  --generate     Build cross-PGO instrumented geckoview_example debug APK (--enable-profile-generate=cross)
+  --collect      Run Speedometer 3.1 + StyleBench + ARES-6 + Talos + PDF.js + extension DOM + browsing workloads
+  --use          Build GeckoView AAR with --enable-profile-use=cross and MOZ_PGO_RUST=1
+  --cs-pgo       Optional two-stage Clang 21 context-sensitive PGO (-fcs-profile-generate over ThinLTO)
+  --skip-online  Skip live internet sites during --collect (keep local benchmarks, PDF.js, and extension page)
 EOF
 }
 
@@ -70,6 +74,12 @@ for arg in "$@"; do
       ;;
     --use)
       mode="use"
+      ;;
+    --cs-pgo)
+      cs_pgo=1
+      ;;
+    --skip-online)
+      skip_online=1
       ;;
     --keep-objdir)
       keep_objdir=1
@@ -120,6 +130,7 @@ case "$build_abi" in
     abi_slug="armv7"
     mozconfig_src="$REPO_ROOT/mozconfig"
     gen_objdir="$REPO_ROOT/upstream/obj-corsac-armv7-pgo-gen"
+    cs_gen_objdir="$REPO_ROOT/upstream/obj-corsac-armv7-cspgo-gen"
     if [[ -z "$motionmark_wait_s" ]]; then
       motionmark_wait_s=0
     fi
@@ -128,6 +139,7 @@ case "$build_abi" in
     abi_slug="arm64"
     mozconfig_src="$REPO_ROOT/mozconfig-arm64"
     gen_objdir="$REPO_ROOT/upstream/obj-corsac-arm64-pgo-gen"
+    cs_gen_objdir="$REPO_ROOT/upstream/obj-corsac-arm64-cspgo-gen"
     if [[ -z "$motionmark_wait_s" ]]; then
       motionmark_wait_s=45
     fi
@@ -145,6 +157,28 @@ MERGED_PROFDATA="$PGO_ABI_DIR/merged.profdata"
 JARLOG_FILE="$PGO_ABI_DIR/en-US.log"
 PROFILE_META="$PGO_ABI_DIR/profile-meta.env"
 USE_BUILD_LOG="$PGO_ABI_DIR/pgo-use-build.log"
+
+CS_RAW_DIR="$PGO_ABI_DIR/raw-cs"
+CS_GEN_APK="$PGO_ABI_DIR/geckoview_example-cspgo-gen.apk"
+MERGED_CS_PROFDATA="$PGO_ABI_DIR/merged-cs.profdata"
+CS_PROFILE_META="$PGO_ABI_DIR/profile-cs-meta.env"
+CS_USE_BUILD_LOG="$PGO_ABI_DIR/cspgo-use-build.log"
+
+if [[ "$cs_pgo" -eq 1 ]]; then
+  ACTIVE_GEN_OBJDIR="$cs_gen_objdir"
+  ACTIVE_GEN_APK="$CS_GEN_APK"
+  ACTIVE_RAW_DIR="$CS_RAW_DIR"
+  ACTIVE_PROFDATA="$MERGED_CS_PROFDATA"
+  ACTIVE_PROFILE_META="$CS_PROFILE_META"
+  ACTIVE_USE_BUILD_LOG="$CS_USE_BUILD_LOG"
+else
+  ACTIVE_GEN_OBJDIR="$gen_objdir"
+  ACTIVE_GEN_APK="$GEN_APK"
+  ACTIVE_RAW_DIR="$RAW_DIR"
+  ACTIVE_PROFDATA="$MERGED_PROFDATA"
+  ACTIVE_PROFILE_META="$PROFILE_META"
+  ACTIVE_USE_BUILD_LOG="$USE_BUILD_LOG"
+fi
 
 CLANG_VERSION="unknown"
 RUST_LLVM_VERSION="unknown"
@@ -171,6 +205,53 @@ verify_llvm_match() {
       exit 1
     fi
   fi
+}
+
+is_patch_0014_applied() {
+  local prefs="$GECKO_DIR/mobile/android/app/geckoview-prefs.js"
+  local intl="$GECKO_DIR/intl/locales/moz.build"
+  local trans_jar="$GECKO_DIR/toolkit/components/translations/jar.mn"
+  [[ -f "$prefs" && -f "$intl" && -f "$trans_jar" ]] &&
+    grep -qF 'pref("browser.translations.enable", false);' "$prefs" &&
+    grep -qF 'pref("browser.ml.enable", false);' "$prefs" &&
+    grep -qF 'if CONFIG["MOZ_BUILD_APP"] != "mobile/android":' "$intl" &&
+    grep -qF '#ifndef ANDROID' "$trans_jar"
+}
+
+verify_patch_0014_applied() {
+  if ! is_patch_0014_applied; then
+    echo "Patch 0014 (omni.ja trimming) must be applied before PGO jarlog collection/ordering; run ./scripts/apply-patches.sh first." >&2
+    exit 1
+  fi
+}
+
+render_cs_generate_mozconfig() {
+  python3 - "$mozconfig_src" "$abi_slug" "$MERGED_PROFDATA" <<'PYEOF'
+import pathlib, re, sys
+src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
+abi_slug = sys.argv[2]
+stage1_profdata = sys.argv[3]
+src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_PROFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
+src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_JARLOG:-\}\".*?\nfi\n?", "", src, flags=re.S)
+out_lines = []
+for line in src.splitlines():
+    if "MOZ_OBJDIR=" in line:
+        out_lines.append(f"mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/../obj-corsac-{abi_slug}-cspgo-gen")
+    elif "--enable-lto=" in line:
+        out_lines.append("ac_add_options --enable-lto=cross")
+    elif line.startswith("ac_add_options --enable-optimize="):
+        continue
+    else:
+        out_lines.append(line)
+out_lines.append("")
+out_lines.append("# Clang 21 two-stage Context-Sensitive PGO (CS-PGO) after stage-1 PGO inlining.")
+out_lines.append("ac_add_options --enable-profile-use=cross")
+out_lines.append(f'ac_add_options --with-pgo-profile-path="{stage1_profdata}"')
+out_lines.append('CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -fcs-profile-generate"')
+out_lines.append('export LDFLAGS="$LDFLAGS -fcs-profile-generate -Wl,--lto-cs-profile-generate"')
+out_lines.append('ac_add_options --enable-optimize="$CORSAC_OPT_FLAGS"')
+print("\n".join(out_lines))
+PYEOF
 }
 
 render_generate_mozconfig() {
@@ -256,8 +337,15 @@ run_generate() {
     exit 1
   fi
 
+  local patch14_status="no"
+  if is_patch_0014_applied; then
+    patch14_status="yes"
+  fi
+
   if [[ "$dry_run" -eq 1 ]]; then
     echo "PGO_STAGE=generate"
+    echo "CS_PGO=$cs_pgo"
+    echo "PATCH_0014_APPLIED=$patch14_status"
     echo "PGO_ABI=$build_abi"
     echo "RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-default}"
     echo "RUST_VERSION=$RUST_ACTUAL_VERSION"
@@ -265,12 +353,21 @@ run_generate() {
     echo "CLANG_VERSION=$CLANG_VERSION"
     echo "MOZ_PGO_RUST=1"
     echo "MOZCONFIG_SRC=$mozconfig_src"
-    echo "GEN_OBJDIR=$gen_objdir"
+    echo "GEN_OBJDIR=$ACTIVE_GEN_OBJDIR"
     echo "PGO_ABI_DIR=$PGO_ABI_DIR"
-    echo "GEN_APK=$GEN_APK"
+    echo "GEN_APK=$ACTIVE_GEN_APK"
     echo "--- GENERATED MOZCONFIG ---"
-    render_generate_mozconfig
+    if [[ "$cs_pgo" -eq 1 ]]; then
+      render_cs_generate_mozconfig
+    else
+      render_generate_mozconfig
+    fi
     return 0
+  fi
+
+  if [[ "$cs_pgo" -eq 1 && ! -f "$MERGED_PROFDATA" ]]; then
+    echo "Missing stage-1 profile $MERGED_PROFDATA; run --generate/--collect without --cs-pgo first." >&2
+    exit 1
   fi
 
   if [[ ! -x "$GECKO_DIR/mach" ]]; then
@@ -315,7 +412,11 @@ if old not in src:
 p.write_text(src.replace(old, new, 1), encoding="utf-8")
 PYEOF
 
-  render_generate_mozconfig >"$GECKO_DIR/mozconfig"
+  if [[ "$cs_pgo" -eq 1 ]]; then
+    render_cs_generate_mozconfig >"$GECKO_DIR/mozconfig"
+  else
+    render_generate_mozconfig >"$GECKO_DIR/mozconfig"
+  fi
 
   (
     cd "$GECKO_DIR"
@@ -327,7 +428,7 @@ PYEOF
     ./mach gradle :geckoview_example:assembleDebug
   )
 
-  local apk_out_dir="$gen_objdir/gradle/build/mobile/android/geckoview_example/outputs/apk/debug"
+  local apk_out_dir="$ACTIVE_GEN_OBJDIR/gradle/build/mobile/android/geckoview_example/outputs/apk/debug"
   local apk_src
   apk_src="$(find "$apk_out_dir" -type f -name '*debug*.apk' 2>/dev/null | sort | tail -n 1 || true)"
   if [[ -z "$apk_src" || ! -f "$apk_src" ]]; then
@@ -342,30 +443,41 @@ PYEOF
     exit 1
   fi
 
-  cp "$apk_src" "$GEN_APK"
+  cp "$apk_src" "$ACTIVE_GEN_APK"
   cleanup_generate
   trap - EXIT INT TERM
 
-  if [[ "$keep_objdir" -eq 0 && -d "$gen_objdir" ]]; then
-    rm -rf "$gen_objdir"
+  if [[ "$keep_objdir" -eq 0 && -d "$ACTIVE_GEN_OBJDIR" ]]; then
+    rm -rf "$ACTIVE_GEN_OBJDIR"
   fi
 
   local apk_size apk_sha
-  apk_size="$(stat -c '%s' "$GEN_APK")"
-  apk_sha="$(sha256sum "$GEN_APK" | awk '{print $1}')"
+  apk_size="$(stat -c '%s' "$ACTIVE_GEN_APK")"
+  apk_sha="$(sha256sum "$ACTIVE_GEN_APK" | awk '{print $1}')"
   echo "PGO_GEN_ABI=$build_abi"
-  echo "PGO_GEN_APK=$GEN_APK"
+  echo "CS_PGO=$cs_pgo"
+  echo "PGO_GEN_APK=$ACTIVE_GEN_APK"
   echo "PGO_GEN_APK_SIZE_BYTES=$apk_size"
   echo "PGO_GEN_APK_SHA256=$apk_sha"
 }
 
 run_collect() {
+  local patch14_status="no"
+  if is_patch_0014_applied; then
+    patch14_status="yes"
+  fi
+
   if [[ "$dry_run" -eq 1 ]]; then
     echo "PGO_STAGE=collect"
+    echo "CS_PGO=$cs_pgo"
+    echo "SKIP_ONLINE=$skip_online"
+    echo "PATCH_0014_APPLIED=$patch14_status"
     echo "PGO_ABI=$build_abi"
     echo "ADB_SERIAL=${device_serial:-auto}"
     echo "PGO_ABI_DIR=$PGO_ABI_DIR"
-    echo "GEN_APK=$GEN_APK"
+    echo "GEN_APK=$ACTIVE_GEN_APK"
+    echo "RAW_DIR=$ACTIVE_RAW_DIR"
+    echo "OUTPUT_PROFDATA=$ACTIVE_PROFDATA"
     echo "SP3_PORT=$SP3_PORT"
     echo "HTTP_PORT=$HTTP_PORT"
     echo "SPEEDOMETER_WAIT_S=$speedometer_wait_s"
@@ -378,15 +490,20 @@ run_collect() {
   fi
 
   verify_llvm_match
+  verify_patch_0014_applied
 
-  if [[ ! -f "$GEN_APK" ]]; then
-    echo "Missing $GEN_APK; run $0 --generate --abi=$build_abi first." >&2
+  if [[ "$cs_pgo" -eq 1 && ! -f "$MERGED_PROFDATA" ]]; then
+    echo "Missing stage-1 profile $MERGED_PROFDATA; run standard --collect first." >&2
+    exit 1
+  fi
+  if [[ ! -f "$ACTIVE_GEN_APK" ]]; then
+    echo "Missing $ACTIVE_GEN_APK; run $0 --generate $( [[ "$cs_pgo" -eq 1 ]] && echo '--cs-pgo ' )--abi=$build_abi first." >&2
     exit 1
   fi
   local collect_zip_entries
-  collect_zip_entries="$(unzip -Z1 "$GEN_APK")"
+  collect_zip_entries="$(unzip -Z1 "$ACTIVE_GEN_APK")"
   if ! printf '%s\n' "$collect_zip_entries" | grep -qx "lib/${build_abi}/libxul.so"; then
-    echo "Instrumented APK does not contain lib/${build_abi}/libxul.so: $GEN_APK" >&2
+    echo "Instrumented APK does not contain lib/${build_abi}/libxul.so: $ACTIVE_GEN_APK" >&2
     exit 1
   fi
   if [[ ! -x "$ADB" ]]; then
@@ -422,8 +539,11 @@ run_collect() {
   fi
   echo "Target device: $device_model (primary=$device_abi, abilist=$device_abilist, collecting=$build_abi)"
 
-  mkdir -p "$RAW_DIR"
-  rm -f "$RAW_DIR"/*.profraw "$RAW_DIR/en-US.log" "$MERGED_PROFDATA" "$JARLOG_FILE" "$PROFILE_META"
+  mkdir -p "$ACTIVE_RAW_DIR"
+  rm -f "$ACTIVE_RAW_DIR"/*.profraw "$ACTIVE_RAW_DIR/en-US.log" "$ACTIVE_PROFDATA" "$ACTIVE_PROFILE_META"
+  if [[ "$cs_pgo" -eq 0 ]]; then
+    rm -f "$JARLOG_FILE"
+  fi
 
   local server_pid=""
   local tmp_cfg=""
@@ -448,7 +568,7 @@ run_collect() {
   trap cleanup_collect EXIT INT TERM
 
   echo "Installing instrumented $EXAMPLE_PKG ($build_abi)..."
-  adb_cmd install -r "$GEN_APK"
+  adb_cmd install -r "$ACTIVE_GEN_APK"
   installed=1
 
   adb_cmd shell run-as "$EXAMPLE_PKG" rm -rf files/pgo
@@ -463,7 +583,8 @@ run_collect() {
     "$GECKO_DIR/third_party/webkit/PerformanceTests" \
     "$GECKO_DIR/testing/talos/talos" \
     "$HTTP_PORT" \
-    "$SP3_PORT" <<'PYEOF' &
+    "$SP3_PORT" \
+    "$PGO_ROOT/extensions" <<'PYEOF' &
 import functools, http.server, os, signal, socketserver, sys, threading
 
 pgo_docroot = os.path.abspath(sys.argv[1])
@@ -471,9 +592,122 @@ perfroot = os.path.abspath(sys.argv[2])
 talosroot = os.path.abspath(sys.argv[3])
 http_port = int(sys.argv[4])
 sp3_port = int(sys.argv[5])
+ext_root = os.path.abspath(sys.argv[6])
 sp3_docroot = os.path.join(perfroot, "Speedometer3")
 
+def build_sample_pdf():
+    objects = []
+    objects.append(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+    objects.append(b"2 0 obj\n<< /Type /Pages /Kids [3 0 R 4 0 R 5 0 R] /Count 3 >>\nendobj\n")
+    page_contents = [
+        (3, 6, b"BT /F1 18 Tf 54 740 Td (Corsac PGO Multi-Page PDF Sample - Page 1) Tj ET\n0.15 0.45 0.78 rg 54 620 480 80 re f\n0 0 0 rg BT /F1 12 Tf 54 580 Td (Exercises PDF.js parser, worker, Canvas2D rasterizer, and text layer.) Tj ET\n"),
+        (4, 7, b"BT /F1 18 Tf 54 740 Td (Corsac PGO Multi-Page PDF Sample - Page 2) Tj ET\n0.85 0.47 0.14 rg 54 520 220 160 re f\n0.2 0.6 0.3 rg 300 520 220 160 re f\n0 0 0 rg BT /F1 12 Tf 54 480 Td (Vector rectangles and font shaping across multiple scrolled pages.) Tj ET\n"),
+        (5, 8, b"BT /F1 18 Tf 54 740 Td (Corsac PGO Multi-Page PDF Sample - Page 3) Tj ET\n0.3 0.3 0.3 rg 54 600 480 2 re f\n0 0 0 rg BT /F1 12 Tf 54 560 Td (Final page validating smooth paging and text selection geometry.) Tj ET\n"),
+    ]
+    for page_id, content_id, _ in page_contents:
+        objects.append(
+            f"{page_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 9 0 R >> >> /Contents {content_id} 0 R >>\nendobj\n".encode("ascii")
+        )
+    for _, content_id, stream in page_contents:
+        objects.append(
+            f"{content_id} 0 obj\n<< /Length {len(stream)} >>\nstream\n".encode("ascii") + stream + b"endstream\nendobj\n"
+        )
+    objects.append(b"9 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n")
+    buf = bytearray(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+    for obj in objects:
+        offsets.append(len(buf))
+        buf.extend(obj)
+    xref_off = len(buf)
+    buf.extend(f"xref\n0 {len(offsets)}\n".encode("ascii"))
+    buf.extend(b"0000000000 65535 f \n")
+    for off in offsets[1:]:
+        buf.extend(f"{off:010d} 00000 n \n".encode("ascii"))
+    buf.extend(f"trailer\n<< /Size {len(offsets)} /Root 1 0 R >>\nstartxref\n{xref_off}\n%%EOF\n".encode("ascii"))
+    return bytes(buf)
+
+SAMPLE_PDF_BYTES = build_sample_pdf()
+EXT_WORKLOAD_HTML = b"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Corsac Extension DOM Workload</title>
+<style id="base-theme">
+  :root { --bg: #ffffff; --fg: #18181b; --card: #f4f4f5; --border: #d4d4d8; --accent: #d97724; }
+  body { margin: 0; font-family: sans-serif; background: var(--bg); color: var(--fg); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; padding: 12px; }
+  .card { background: var(--card); border: 1px solid var(--border); padding: 10px; }
+  .ad-slot { background: #fee2e2; padding: 8px; }
+</style></head><body><main class="grid" id="grid"></main>
+<script>
+const grid = document.getElementById("grid");
+const frag = document.createDocumentFragment();
+for (let i = 0; i < 420; i++) {
+  const el = document.createElement("article");
+  el.className = i % 7 === 0 ? "card ad-slot" : "card";
+  el.dataset.idx = String(i);
+  el.innerHTML = "<h3>Item " + i + "</h3><p>Dynamic content node for cosmetic filtering and theme rewriting.</p>";
+  frag.appendChild(el);
+}
+grid.appendChild(frag);
+// Simulate uBlock-style cosmetic filter injection + MutationObserver sweeps.
+const cosmetic = document.createElement("style");
+cosmetic.textContent = ".ad-slot, [data-ad] { display: none !important; }";
+document.head.appendChild(cosmetic);
+const obs = new MutationObserver((records) => {
+  for (const r of records) {
+    for (const n of r.addedNodes) {
+      if (n.nodeType === 1 && n.matches && n.matches(".ad-slot")) n.remove();
+    }
+  }
+});
+obs.observe(grid, { childList: true, subtree: true });
+for (let i = 0; i < 40; i++) {
+  const ad = document.createElement("div");
+  ad.className = "ad-slot";
+  ad.setAttribute("data-ad", "1");
+  grid.appendChild(ad);
+}
+// Simulate Dark Reader-style dynamic CSS variable + filter pass.
+setTimeout(() => {
+  const root = document.documentElement.style;
+  root.setProperty("--bg", "#0b0d10");
+  root.setProperty("--fg", "#e5e7eb");
+  root.setProperty("--card", "#161b22");
+  root.setProperty("--border", "#30363d");
+  document.body.style.filter = "contrast(1.03)";
+  document.body.getBoundingClientRect();
+}, 400);
+</script></body></html>
+"""
+
 class PgoHandler(http.server.SimpleHTTPRequestHandler):
+    def do_GET(self):
+        clean = self.path.split("?", 1)[0].split("#", 1)[0]
+        if clean == "/corsac-pgo/sample.pdf":
+            self.send_response(200)
+            self.send_header("Content-Type", "application/pdf")
+            self.send_header("Content-Length", str(len(SAMPLE_PDF_BYTES)))
+            self.end_headers()
+            self.wfile.write(SAMPLE_PDF_BYTES)
+            return
+        if clean == "/corsac-pgo/ext-workload.html":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(EXT_WORKLOAD_HTML)))
+            self.end_headers()
+            self.wfile.write(EXT_WORKLOAD_HTML)
+            return
+        if clean.startswith("/corsac-pgo/ext/") and clean.endswith(".xpi"):
+            fname = os.path.basename(clean)
+            fpath = os.path.join(ext_root, fname)
+            if os.path.isfile(fpath):
+                data = open(fpath, "rb").read()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/x-xpinstall")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+        super().do_GET()
+
     def translate_path(self, path):
         clean = path.split("?", 1)[0].split("#", 1)[0]
         if clean.startswith("/webkit/PerformanceTests"):
@@ -573,24 +807,48 @@ PYEOF
     open_url "${base}/${page}" 4
   done
 
-  open_url "https://en.wikipedia.org/wiki/Corsac_fox" 10
+  open_url "${base}/corsac-pgo/sample.pdf" 8
   for _ in 1 2 3; do
-    adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
+    adb_cmd shell input swipe 540 1650 540 450 300 >/dev/null 2>&1 || true
     sleep 2
   done
-  open_url "https://github.com/mozilla-firefox/firefox" 8
+
+  open_url "${base}/corsac-pgo/ext-workload.html" 6
   for _ in 1 2; do
-    adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
-    sleep 2
+    adb_cmd shell input swipe 540 1650 540 450 300 >/dev/null 2>&1 || true
+    sleep 1
   done
-  open_url "https://m.youtube.com/" 8
-  for _ in 1 2; do
-    adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
-    sleep 2
-  done
-  open_url "https://gemini.google.com/app" 8
-  open_url "https://www.iana.org/domains/reserved" 5
-  open_url "https://example.com/" 4
+
+  if [[ "$skip_online" -eq 0 ]]; then
+    open_url "https://en.wikipedia.org/wiki/Corsac_fox" 10
+    for _ in 1 2 3; do
+      adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
+      sleep 2
+    done
+    open_url "https://github.com/mozilla-firefox/firefox" 8
+    for _ in 1 2; do
+      adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
+      sleep 2
+    done
+    open_url "https://m.youtube.com/" 8
+    for _ in 1 2; do
+      adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
+      sleep 2
+    done
+    open_url "https://www.reddit.com/r/android/" 8
+    for _ in 1 2 3; do
+      adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
+      sleep 2
+    done
+    open_url "https://old.reddit.com/r/technology/" 6
+    for _ in 1 2; do
+      adb_cmd shell input swipe 540 1700 540 500 300 >/dev/null 2>&1 || true
+      sleep 2
+    done
+    open_url "https://gemini.google.com/app" 8
+    open_url "https://www.iana.org/domains/reserved" 5
+    open_url "https://example.com/" 4
+  fi
 
   echo "Triggering clean Gecko shutdown to dump .profraw files..."
   adb_cmd shell am start -a "${EXAMPLE_PKG}.SHUTDOWN" -n "$EXAMPLE_ACTIVITY" >/dev/null
@@ -611,11 +869,11 @@ PYEOF
   echo "PROFRAW_DUMP_LOG_HITS=$dump_hits"
 
   # Android 6 adb shell converts LF to CRLF on stdout; exec-out preserves binary tar streams.
-  adb_cmd exec-out run-as "$EXAMPLE_PKG" tar -cf - -C files/pgo . | tar -xf - -C "$RAW_DIR/"
+  adb_cmd exec-out run-as "$EXAMPLE_PKG" tar -cf - -C files/pgo . | tar -xf - -C "$ACTIVE_RAW_DIR/"
 
   local -a profraw_files=()
   local f
-  for f in "$RAW_DIR"/*.profraw; do
+  for f in "$ACTIVE_RAW_DIR"/*.profraw; do
     if [[ -f "$f" ]]; then
       profraw_files+=("$f")
     fi
@@ -628,21 +886,27 @@ PYEOF
   fi
   ls -lh "${profraw_files[@]}"
 
-  "$LLVM_PROFDATA" merge -o "$MERGED_PROFDATA" "${profraw_files[@]}"
-  if [[ -s "$RAW_DIR/en-US.log" ]]; then
-    cp "$RAW_DIR/en-US.log" "$JARLOG_FILE"
+  if [[ "$cs_pgo" -eq 1 ]]; then
+    "$LLVM_PROFDATA" merge -o "$ACTIVE_PROFDATA" "$MERGED_PROFDATA" "${profraw_files[@]}"
+  else
+    "$LLVM_PROFDATA" merge -o "$ACTIVE_PROFDATA" "${profraw_files[@]}"
+  fi
+  if [[ -s "$ACTIVE_RAW_DIR/en-US.log" ]]; then
+    cp "$ACTIVE_RAW_DIR/en-US.log" "$JARLOG_FILE"
     echo "JARLOG_BYTES=$(stat -c '%s' "$JARLOG_FILE")"
   else
     echo "JARLOG_BYTES=0"
   fi
 
   local rust_funcs merged_sha collected_at
-  rust_funcs="$("$LLVM_PROFDATA" show --all-functions "$MERGED_PROFDATA" | grep -cE '(_ZN[0-9]+(style|webrender|geckoservo|selectors|encoding_rs)|(style|webrender|geckoservo|selectors|encoding_rs)[._])' || true)"
-  merged_sha="$(sha256sum "$MERGED_PROFDATA" | awk '{print $1}')"
+  rust_funcs="$("$LLVM_PROFDATA" show --all-functions "$ACTIVE_PROFDATA" | grep -cE '(_ZN[0-9]+(style|webrender|geckoservo|selectors|encoding_rs)|(style|webrender|geckoservo|selectors|encoding_rs)[._])' || true)"
+  merged_sha="$(sha256sum "$ACTIVE_PROFDATA" | awk '{print $1}')"
   collected_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 
-  cat >"$PROFILE_META" <<EOF
+  cat >"$ACTIVE_PROFILE_META" <<EOF
 PROFILE_ABI=$build_abi
+CS_PGO=$cs_pgo
+STAGE1_PROFDATA=$( [[ "$cs_pgo" -eq 1 ]] && printf '%s' "$MERGED_PROFDATA" || printf '' )
 RUST_VERSION=$RUST_ACTUAL_VERSION
 CLANG_VERSION=$CLANG_VERSION
 DEVICE_MODEL="$device_model"
@@ -653,12 +917,12 @@ MERGED_PROFDATA_SHA256=$merged_sha
 COLLECTED_AT_UTC=$collected_at
 EOF
 
-  echo "MERGED_PROFDATA=$MERGED_PROFDATA"
-  echo "MERGED_PROFDATA_BYTES=$(stat -c '%s' "$MERGED_PROFDATA")"
+  echo "MERGED_PROFDATA=$ACTIVE_PROFDATA"
+  echo "MERGED_PROFDATA_BYTES=$(stat -c '%s' "$ACTIVE_PROFDATA")"
   echo "MERGED_PROFDATA_SHA256=$merged_sha"
   echo "RUST_PROFILED_FUNCTIONS=$rust_funcs"
-  echo "PROFILE_META=$PROFILE_META"
-  "$LLVM_PROFDATA" show --topn=10 "$MERGED_PROFDATA"
+  echo "PROFILE_META=$ACTIVE_PROFILE_META"
+  "$LLVM_PROFDATA" show --topn=10 "$ACTIVE_PROFDATA"
 
   if [[ "${#profraw_files[@]}" -lt 2 ]]; then
     echo "WARNING: Only 1 .profraw file found (child processes may not have flushed cleanly)." >&2
@@ -676,15 +940,22 @@ run_use() {
     exit 1
   fi
 
+  local patch14_status="no"
+  if is_patch_0014_applied; then
+    patch14_status="yes"
+  fi
+
   if [[ "$dry_run" -eq 1 ]]; then
     echo "PGO_STAGE=use"
+    echo "CS_PGO=$cs_pgo"
+    echo "PATCH_0014_APPLIED=$patch14_status"
     echo "PGO_ABI=$build_abi"
     echo "RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-default}"
     echo "RUST_VERSION=$RUST_ACTUAL_VERSION"
     echo "RUST_LLVM_VERSION=$RUST_LLVM_VERSION"
     echo "CLANG_VERSION=$CLANG_VERSION"
     echo "MOZ_PGO_RUST=1"
-    echo "CORSAC_PGO_PROFILE=$MERGED_PROFDATA"
+    echo "CORSAC_PGO_PROFILE=$ACTIVE_PROFDATA"
     echo "CORSAC_PGO_JARLOG=$JARLOG_FILE"
     echo "MOZCONFIG_SRC=$mozconfig_src"
     echo "--- EFFECTIVE MOZCONFIG ---"
@@ -692,36 +963,39 @@ run_use() {
     return 0
   fi
 
-  if [[ ! -f "$MERGED_PROFDATA" ]]; then
-    echo "Missing $MERGED_PROFDATA; run $0 --collect --abi=$build_abi first." >&2
+  verify_patch_0014_applied
+
+  if [[ ! -f "$ACTIVE_PROFDATA" ]]; then
+    echo "Missing $ACTIVE_PROFDATA; run $0 --collect $( [[ "$cs_pgo" -eq 1 ]] && echo '--cs-pgo ' )--abi=$build_abi first." >&2
     exit 1
   fi
-  if [[ -f "$PROFILE_META" ]]; then
+  if [[ -f "$ACTIVE_PROFILE_META" ]]; then
     local meta_abi
     meta_abi="$(
       set -a
       # shellcheck disable=SC1090
-      source "$PROFILE_META"
+      source "$ACTIVE_PROFILE_META"
       set +a
       printf '%s' "${PROFILE_ABI:-}"
     )"
     if [[ -n "$meta_abi" && "$meta_abi" != "$build_abi" ]]; then
-      echo "Cross-ABI PGO mismatch: $MERGED_PROFDATA belongs to $meta_abi, not $build_abi." >&2
+      echo "Cross-ABI PGO mismatch: $ACTIVE_PROFDATA belongs to $meta_abi, not $build_abi." >&2
       exit 1
     fi
   fi
 
   mkdir -p "$PGO_ABI_DIR"
-  export CORSAC_PGO_PROFILE="$MERGED_PROFDATA"
+  export CORSAC_PGO_PROFILE="$ACTIVE_PROFDATA"
   if [[ -s "$JARLOG_FILE" ]]; then
     export CORSAC_PGO_JARLOG="$JARLOG_FILE"
   fi
-  "$REPO_ROOT/scripts/build-geckoview.sh" --abi="$build_abi" 2>&1 | tee "$USE_BUILD_LOG"
+  "$REPO_ROOT/scripts/build-geckoview.sh" --abi="$build_abi" 2>&1 | tee "$ACTIVE_USE_BUILD_LOG"
   local backend_warns
-  backend_warns="$(grep -c '\[-Wbackend-plugin\]' "$USE_BUILD_LOG" || true)"
+  backend_warns="$(grep -c '\[-Wbackend-plugin\]' "$ACTIVE_USE_BUILD_LOG" || true)"
   echo "PGO_USE_ABI=$build_abi"
+  echo "CS_PGO=$cs_pgo"
   echo "PGO_BACKEND_PLUGIN_WARNINGS=$backend_warns"
-  echo "PGO_USE_BUILD_LOG=$USE_BUILD_LOG"
+  echo "PGO_USE_BUILD_LOG=$ACTIVE_USE_BUILD_LOG"
 }
 
 case "$mode" in

@@ -116,6 +116,16 @@ For per-ABI cross-language C++ and Rust PGO (profiles isolated under `upstream/p
 ./scripts/build-geckoview-pgo.sh --use --abi=arm64-v8a
 ```
 
+`--collect` runs Speedometer 3.1, StyleBench, ARES-6, Talos, a local multi-page PDF.js sample, a DOM/CSS workload modeling cosmetic filtering and dynamic re-theming, and (unless `--skip-online` is passed) Wikipedia, GitHub, YouTube mobile, Reddit, and Gemini. Both `--collect` and `--use` assert that `Patch 0014` (`omni.ja` trimming) is applied so PGO jarlog ordering packs live startup entries without dead files.
+
+For optional two-stage Clang 21 context-sensitive PGO (CS-PGO, keeping ThinLTO safe on 16 GiB RAM + 16 GiB swap hosts) after stage-1 collection:
+
+```bash
+./scripts/build-geckoview-pgo.sh --generate --cs-pgo --abi=arm64-v8a
+./scripts/build-geckoview-pgo.sh --collect --cs-pgo --abi=arm64-v8a
+./scripts/build-geckoview-pgo.sh --use --cs-pgo --abi=arm64-v8a
+```
+
 To benchmark Speedometer 3.1 locally over `adb reverse` (optionally comparing side-by-side against Firefox):
 
 ```bash
