@@ -161,6 +161,7 @@ class ExtensionManager(
             return
         }
         val image = extension.metaData.icon
+        @Suppress("SENSELESS_COMPARISON")
         if (image == null) {
             onLoaded(null)
             return

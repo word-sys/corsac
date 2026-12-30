@@ -855,3 +855,31 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - Slowest suites (median run `8.18`): `TodoMVC-jQuery=391.1ms`, `NewsSite-Next=331.3ms`, `React-Stockcharts-SVG=295.9ms`, `NewsSite-Nuxt=260.7ms`, `Iteration-0-Total=186.4ms`.
   - Earlier uncooled run also showed thermal throttling on Run 2 (`8.18 / 5.40 / 8.09`, `cpu6` capped at `2.24 GHz` at `35.6°C`).
   - Honest takeaway: ExtTSP + MFS + broadened Cross-PGO (`+137%` Rust coverage, peak iterations up to `8.85` / `8.78`) kept parity with `v0.4.0` on unthrottled runs (`8.29` vs `8.32`) and stayed comfortably ahead of live Firefox `162.0.2` (`+5.0%`), while remaining within Exynos 9820 thermal variance. Further gains require runtime/JS/media optimizations rather than code-layout flags alone.
+
+## v0.5.0 — `armeabi-v7a` Broadened Cross-PGO, LLD Layout, ExtTSP & Patch `0016` Engine Rebuild
+
+- **Date (UTC):** `2026-12-30`
+- **Build Configuration:**
+  - Toolchain: Mozilla Clang `21.1.8` + Rust `1.94.1` (LLVM `21.1.8`), NDK `r29`, `minSdk = 23`
+  - Patches: `16` patches applied onto `ddb95fa1bb32e33d7ed8c6b615d83b0fb18eadd1` (including `Patch 0016` universal Android GPU WebRender & Canvas2D compatibility)
+  - Flags: `-O3 -mfpu=neon -mthumb -mtune=cortex-a53 -fomit-frame-pointer`, `--enable-lto=cross` (ThinLTO), LLD `-Wl,--icf=safe -Wl,-z,keep-text-section-prefix -Wl,--pack-dyn-relocs=android -Wl,-O2 -Wl,--thinlto-jobs=4`, single-token `-mllvm=-enable-ext-tsp-block-placement=true` (plus `-Wl,-mllvm,-enable-ext-tsp-block-placement=true`)
+- **Broadened Cross-PGO Profile (`SM-G975F` running 32-bit `armeabi-v7a`):**
+  - Workloads: Speedometer 3.1, StyleBench, ARES-6, Talos, blueprint, SunSpider, multi-page PDF.js sample, extension cosmetic-filter/re-theme DOM workload, Wikipedia, GitHub, YouTube mobile, Reddit, and Gemini.
+  - `PROFRAW_COUNT`: **`14`** (vs. `v0.4.0`'s `11`; pulled via `/data/local/tmp` + `adb pull` at `37.9 MB/s` after `exec-out tar` stalled on Android 12)
+  - `RUST_PROFILED_FUNCTIONS`: **`16,733`**
+  - `JARLOG_BYTES`: **`392,110`** (vs. `v0.4.0`'s `391,495`)
+  - Total functions: `482,655` · Total count: `45,634,534,989` · `merged.profdata`: `118,565,800 B` (`SHA-256: 584460a2f47cf345a2950b5823bb39cb2356d2972187af3a35989e032c280867`)
+- **Artifact Size & Engine Audits (`v0.5.0` vs. `v0.4.0`):**
+
+| Metric | `v0.4.0` | `v0.5.0` | Delta |
+| :--- | ---: | ---: | ---: |
+| `geckoview-corsac-armv7.aar` | `79,671,110 B` (`75.98 MiB`) | **`79,390,522 B` (`75.71 MiB`)** | **`-280,588 B` (`-0.35%`)** |
+| `jni/armeabi-v7a/libxul.so` | `118,183,060 B` (`112.71 MiB`) | **`118,728,276 B` (`113.23 MiB`)** | `+545,216 B` (`+0.46%`) |
+| `SHA-256` | — | `2b92c72aacca70f0049be04e36e7df710e1444a6fbcfb7ce95ce3e6a86dbdc85` | — |
+
+  - `audit-aar.sh --abi=armeabi-v7a`: **`PASS`** (`minSdk=23`, `11 ELF32 ARM libs`, `relr=relrhack-safe(7)`, `res=clean`)
+  - `audit-symbols.sh --abi=armeabi-v7a`: **`PASS`** (`11` libraries checked)
+  - `audit-dex-api23.sh app/libs/geckoview-corsac-armv7.aar`: **`PASS`** (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded)
+  - `PGO_BACKEND_PLUGIN_WARNINGS=94`
+  - `build time`: `40m21s` (`obj-corsac-armv7` deleted immediately after audit; `21G` free)
+  - Note: Galaxy Note 4 (`SM-N910C`) live QA & benchmarks pending when device is connected; `SM-P550` (`Adreno 306`) glitch-free QA ready to run with `Patch 0016` + `GpuCompatibilityDetector` + 2 GB tier.

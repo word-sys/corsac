@@ -321,6 +321,19 @@ class LiveDownloadProgressTest {
         assertEquals(DownloadEntity.STATUS_COMPLETED, db.downloadDao().getById(resumeRow)!!.status)
     }
 
+    private fun waitForMainLooperCondition(
+        timeoutMs: Long = 2_000L,
+        condition: () -> Boolean,
+    ) {
+        val deadlineNs = System.nanoTime() + timeoutMs * 1_000_000L
+        while (System.nanoTime() < deadlineNs) {
+            ShadowLooper.idleMainLooper()
+            if (condition()) return
+            Thread.sleep(10L)
+        }
+        ShadowLooper.idleMainLooper()
+    }
+
     @Test
     fun downloadsFragmentRendersLiveProgressAndPauseResumeCancelControls() = runBlocking {
         val appDao = CorsacApplication.from(context).database.downloadDao()
@@ -368,6 +381,7 @@ class LiveDownloadProgressTest {
 
             val root = fragment.requireView()
             val recycler = root.findViewById<RecyclerView>(R.id.downloads_recycler)
+            waitForMainLooperCondition { recycler.adapter?.itemCount == 3 }
             val widthPx = 360
             recycler.measure(
                 View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),

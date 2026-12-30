@@ -20,6 +20,8 @@ class MemoryPressureManager : ComponentCallbacks2 {
 
     override fun onConfigurationChanged(newConfig: Configuration) {}
 
+    // onLowMemory remains dispatched on API 23-33 devices.
+    @Suppress("OVERRIDE_DEPRECATION")
     override fun onLowMemory() {
         handleCriticalPressure()
     }

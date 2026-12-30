@@ -15,6 +15,7 @@ import androidx.fragment.app.Fragment
 import androidx.preference.PreferenceManager
 import androidx.recyclerview.widget.RecyclerView
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.storage.ThemeStore
 import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
@@ -58,6 +59,23 @@ class TabTraySearchAndChipsTest {
 
     private fun clearPrefs() {
         PreferenceManager.getDefaultSharedPreferences(context).edit().clear().commit()
+        context.getSharedPreferences(ThemeController.LEGACY_PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+        context.getSharedPreferences(ThemeStore.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit().clear().commit()
+    }
+
+    private fun waitForMainLooperCondition(
+        timeoutMs: Long = 2_000L,
+        condition: () -> Boolean,
+    ) {
+        val deadlineNs = System.nanoTime() + timeoutMs * 1_000_000L
+        while (System.nanoTime() < deadlineNs) {
+            ShadowLooper.idleMainLooper()
+            if (condition()) return
+            Thread.sleep(10L)
+        }
+        ShadowLooper.idleMainLooper()
     }
 
     private fun cornerRadiusOf(drawable: GradientDrawable): Float {
@@ -162,7 +180,9 @@ class TabTraySearchAndChipsTest {
             smallRoot.findViewById<View>(R.id.tab_tray_search_clear).performClick()
             assertEquals(View.GONE, smallRoot.findViewById<View>(R.id.tab_tray_search_clear).visibility)
             assertEquals(View.VISIBLE, smallRoot.findViewById<View>(R.id.tab_tray_recycler).visibility)
-            assertEquals(2, smallRoot.findViewById<RecyclerView>(R.id.tab_tray_recycler).adapter!!.itemCount)
+            val smallRecycler = smallRoot.findViewById<RecyclerView>(R.id.tab_tray_recycler)
+            waitForMainLooperCondition { smallRecycler.adapter?.itemCount == 2 }
+            assertEquals(2, smallRecycler.adapter!!.itemCount)
 
             traySmall.dismissAllowingStateLoss()
             ShadowLooper.idleMainLooper()
@@ -208,8 +228,9 @@ class TabTraySearchAndChipsTest {
                 .map { bar.getChildAt(it) as TextView }
                 .first { it.text.toString().contains("(2)") }
             workChip.performClick()
-            ShadowLooper.idleMainLooper()
-            assertEquals(2, root.findViewById<RecyclerView>(R.id.tab_tray_recycler).adapter!!.itemCount)
+            val recycler = root.findViewById<RecyclerView>(R.id.tab_tray_recycler)
+            waitForMainLooperCondition { recycler.adapter?.itemCount == 2 }
+            assertEquals(2, recycler.adapter!!.itemCount)
         } finally {
             controller.pause().stop().destroy()
         }

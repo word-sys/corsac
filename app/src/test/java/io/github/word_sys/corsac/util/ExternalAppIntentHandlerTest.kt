@@ -171,6 +171,7 @@ class ExternalAppIntentHandlerTest {
                 name = "app.trusted.RedirectActivity"
             }
         }
+        @Suppress("DEPRECATION")
         pm.addResolveInfoForIntent(probeIntent, resolveInfo)
 
         val handled = ExternalAppIntentHandler.handleUri(

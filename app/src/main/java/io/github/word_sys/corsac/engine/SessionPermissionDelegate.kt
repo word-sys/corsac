@@ -143,7 +143,7 @@ class SessionPermissionDelegate(
                         message = activity.getString(R.string.permission_dialog_message, displayHost, label),
                         showRememberCheckbox = canRemember,
                         onAllow = { remember ->
-                            if (canRemember && remember && permType != null) {
+                            if (canRemember && remember) {
                                 scope.launch {
                                     recordDecisionIfAllowed(
                                         origin = normalizedOrigin!!,
@@ -158,7 +158,7 @@ class SessionPermissionDelegate(
                             completeOnce(ContentPermission.VALUE_ALLOW)
                         },
                         onDeny = { remember ->
-                            if (canRemember && remember && permType != null) {
+                            if (canRemember && remember) {
                                 scope.launch {
                                     recordDecisionIfAllowed(
                                         origin = normalizedOrigin!!,
