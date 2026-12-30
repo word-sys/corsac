@@ -261,13 +261,13 @@ object GpuCompatibilityDetector {
         if (isMainThread()) {
             return null
         }
-        var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
-        var context: EGLContext = EGL14.EGL_NO_CONTEXT
-        var surface: EGLSurface = EGL14.EGL_NO_SURFACE
+        var display: EGLDisplay? = null
+        var context: EGLContext? = null
+        var surface: EGLSurface? = null
         var initialized = false
         try {
             display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-            if (display == EGL14.EGL_NO_DISPLAY) {
+            if (display == null || display == EGL14.EGL_NO_DISPLAY) {
                 return null
             }
             val version = IntArray(2)
@@ -297,16 +297,16 @@ object GpuCompatibilityDetector {
                 EGL14.EGL_NONE,
             )
             surface = EGL14.eglCreatePbufferSurface(display, config, pbufferAttribs, 0)
-            if (surface == EGL14.EGL_NO_SURFACE) {
+            if (surface == null || surface == EGL14.EGL_NO_SURFACE) {
                 return null
             }
             val es3Attribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE)
             context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, es3Attribs, 0)
-            if (context == EGL14.EGL_NO_CONTEXT) {
+            if (context == null || context == EGL14.EGL_NO_CONTEXT) {
                 val es2Attribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
                 context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, es2Attribs, 0)
             }
-            if (context == EGL14.EGL_NO_CONTEXT) {
+            if (context == null || context == EGL14.EGL_NO_CONTEXT) {
                 return null
             }
             if (!EGL14.eglMakeCurrent(display, surface, surface, context)) {
@@ -319,7 +319,7 @@ object GpuCompatibilityDetector {
         } catch (_: Throwable) {
             return null
         } finally {
-            if (initialized && display != EGL14.EGL_NO_DISPLAY) {
+            if (initialized && display != null && display != EGL14.EGL_NO_DISPLAY) {
                 try {
                     EGL14.eglMakeCurrent(
                         display,
@@ -329,13 +329,13 @@ object GpuCompatibilityDetector {
                     )
                 } catch (_: Throwable) {
                 }
-                if (surface != EGL14.EGL_NO_SURFACE) {
+                if (surface != null && surface != EGL14.EGL_NO_SURFACE) {
                     try {
                         EGL14.eglDestroySurface(display, surface)
                     } catch (_: Throwable) {
                     }
                 }
-                if (context != EGL14.EGL_NO_CONTEXT) {
+                if (context != null && context != EGL14.EGL_NO_CONTEXT) {
                     try {
                         EGL14.eglDestroyContext(display, context)
                     } catch (_: Throwable) {

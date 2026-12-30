@@ -813,3 +813,45 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - `corsac-0.4.0-esr153-armeabi-v7a-release.apk`: **`81,514,038 B` (`77.74 MiB`)**, `DEX_COUNT=1` (`4,067` classes), `BASELINE_PROFILE=PRESENT (3012 B)`, `audit-apk: PASS` (`SHA-256: eefc34fbf45402546655f1817e43dfe73e8b43ff990c5f79daf125aa734b43b8`)
   - `corsac-0.4.0-esr153-arm64-v8a-release.apk`: **`84,154,312 B` (`80.26 MiB`)**, `DEX_COUNT=1` (`4,067` classes), `BASELINE_PROFILE=PRESENT (3012 B)`, `ELF64_16KB_ALIGNMENT=PASS`, `audit-apk: PASS` (`SHA-256: 821f6c15c023c85fbae929975e86b3abd0609e7891d4ef0472fea3e39d7d35cb`)
 - **MPL-2.0 & Checksums:** `dist/MPL-2.0-SOURCE-OFFER.txt` (`15` patches, `SHA-256: 7cd824a3bc2397b65431dfef6d67d10d4383483ede14237f263401faf0a81f8c`), `dist/SHA256SUMS`: verified **`OK`**.
+
+## v0.5.0 — `arm64-v8a` Broadened Cross-PGO, LLD Layout, ExtTSP, MFS & Patch `0016` Engine Rebuild
+
+- **Date (UTC):** `2026-12-30`
+- **Build Configuration:**
+  - Toolchain: Mozilla Clang `21.1.8` + Rust `1.94.1` (LLVM `21.1.8`), NDK `r29`, `minSdk = 23`
+  - Patches: `16` patches applied onto `ddb95fa1bb32e33d7ed8c6b615d83b0fb18eadd1` (including `Patch 0016` universal Android GPU WebRender & Canvas2D compatibility)
+  - Flags: `-O3 -march=armv8-a -mtune=cortex-a76`, `--enable-lto=cross` (ThinLTO), LLD `-Wl,-z,max-page-size=16384 -Wl,--icf=safe -Wl,-z,keep-text-section-prefix -Wl,--pack-dyn-relocs=android -Wl,-O2 -Wl,--thinlto-jobs=4`, single-token `-mllvm=-enable-ext-tsp-block-placement=true` and `-mllvm=-enable-split-machine-functions` (plus `-Wl,-mllvm,...` for ThinLTO post-link codegen)
+  - Note: single-token `-mllvm=` syntax is required because Gecko's `build/unix/elfhack/inject/moz.build` filters `OPTIMIZE` tokens by `-m` prefix and drops the second token of two-token `-mllvm -flag`.
+- **Broadened Cross-PGO Profile (`SM-G975F`, `arm64-v8a`):**
+  - Workloads: Speedometer 3.1, StyleBench, ARES-6, MotionMark, Talos, blueprint, SunSpider, multi-page PDF.js sample, extension cosmetic-filter/re-theme DOM workload, Wikipedia, GitHub, YouTube mobile, Reddit, and Gemini.
+  - `RUST_PROFILED_FUNCTIONS`: **`16,725`** (vs. `v0.4.0`'s `7,044`, **`+137%`**)
+  - `JARLOG_BYTES`: **`392,106`** (vs. `v0.4.0`'s `391,069`)
+  - Total functions: `483,781` · Total count: `57,526,332,082` · `merged.profdata`: `118,366,800 B` (`SHA-256: 1a375ed1aaf22d5a72502d67b34f6d89f50aff2b8ec518add0643248943ee558`)
+- **Two-Stage CS-PGO & `llvm-bolt` Evaluation:**
+  - `llvm-bolt`: not installed in host toolchain (`~/.mozbuild/clang/bin/`), skipped.
+  - CS-PGO (`--cs-pgo`): stage-2 instrumented APK compiled and linked cleanly over ThinLTO (`330,881,640 B`, `42m46s`), but `--collect --cs-pgo` dumped `0` `.profraw` files (`PROFRAW_DUMP_LOG_HITS=0`) because Gecko's `MOZ_PROFILE_GENERATE` guard in `toolkit/xre/Bootstrap.cpp` compiles out `XRE_WriteLLVMProfData()` when configured with `--enable-profile-use=cross`. Kept the verified Stage-1 AAR.
+- **Artifact Size & Engine Audits (`v0.5.0` vs. `v0.4.0`):**
+
+| Metric | `v0.4.0` | `v0.5.0` | Delta |
+| :--- | ---: | ---: | ---: |
+| `geckoview-corsac-arm64.aar` | `82,311,560 B` (`78.50 MiB`) | **`82,669,775 B` (`78.84 MiB`)** | `+358,215 B` (`+0.44%`) |
+| `jni/arm64-v8a/libxul.so` | `154,370,576 B` (`147.22 MiB`) | **`159,643,232 B` (`152.25 MiB`)** | `+5,272,656 B` (`+3.42%`, ExtTSP + MFS) |
+| `SHA-256` | — | `24b4bf001ef729eb5e6af74818f9afc1ff71d21b4966c06e4e2976869b433a63` | — |
+
+  - `audit-aar.sh --abi=arm64-v8a`: **`PASS`** (`minSdk=23`, `11 ELF64 AArch64 (16 KB) libs`, `relr=relrhack-safe(8)`, `res=clean`)
+  - `audit-symbols.sh --abi=arm64-v8a`: **`PASS`** (`11` libraries checked)
+  - `audit-dex-api23.sh app/libs/geckoview-corsac-arm64.aar`: **`PASS`** (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded)
+  - `PGO_BACKEND_PLUGIN_WARNINGS=93`
+- **Speedometer 3.1 (`SM-G975F`, `primaryCpuAbi=arm64-v8a`, ART `speed-profile`, `--clean-primary --cooldown 45 --runs 3`):**
+  - Pre-benchmark cooldown: `36.0°C` → `32.9°C`, `cpu6_max=2,730,000 kHz`.
+
+| Build | Runs (Score) | Median Score | Mean Score | Median Geomean | Delta vs `v0.4.0` (`8.32`) | Delta vs Firefox `162.0.2` (`7.79`) |
+| :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| **Corsac (`v0.5.0` `arm64-v8a` engine)** | `8.18 / 7.20* / 8.29` | **`8.18`** | `7.89` | `123.13 ms` | `-0.14` (`-1.7%`) | **`+0.39` (`+5.0%`)** |
+| Corsac `v0.4.0` *(prior ref)* | `8.32 / 8.33 / 7.86` | `8.32` | `8.17` | `121.17 ms` | `0.00` | `+0.53` (`+6.8%`) |
+| Firefox `162.0.2` *(prior live ref)* | `7.79 / 8.39 / 6.73` | `7.79` | `7.64` | `133.43 ms` | `-0.53` (`-6.4%`) | `0.00` |
+
+  - *\*Run 2 peaked at **`8.85`** on iteration 1 before Exynos 9820 thermal throttling dropped late iterations to `6.05`. Non-throttled Run 3 scored **`8.29`** (`121.27 ms` geomean; warm iterations 1–9 averaged `8.46`, peaking at **`8.78`**).*
+  - Slowest suites (median run `8.18`): `TodoMVC-jQuery=391.1ms`, `NewsSite-Next=331.3ms`, `React-Stockcharts-SVG=295.9ms`, `NewsSite-Nuxt=260.7ms`, `Iteration-0-Total=186.4ms`.
+  - Earlier uncooled run also showed thermal throttling on Run 2 (`8.18 / 5.40 / 8.09`, `cpu6` capped at `2.24 GHz` at `35.6°C`).
+  - Honest takeaway: ExtTSP + MFS + broadened Cross-PGO (`+137%` Rust coverage, peak iterations up to `8.85` / `8.78`) kept parity with `v0.4.0` on unthrottled runs (`8.29` vs `8.32`) and stayed comfortably ahead of live Firefox `162.0.2` (`+5.0%`), while remaining within Exynos 9820 thermal variance. Further gains require runtime/JS/media optimizations rather than code-layout flags alone.

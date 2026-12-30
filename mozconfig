@@ -35,7 +35,7 @@ export LDFLAGS="-Wl,--icf=safe -Wl,-z,keep-text-section-prefix -Wl,--pack-dyn-re
 if [ -n "${CORSAC_PGO_PROFILE:-}" ] && [ -f "$CORSAC_PGO_PROFILE" ]; then
   ac_add_options --enable-profile-use=cross
   ac_add_options --with-pgo-profile-path="$CORSAC_PGO_PROFILE"
-  CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -mllvm -enable-ext-tsp-block-placement=true"
+  CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -mllvm=-enable-ext-tsp-block-placement=true"
   export LDFLAGS="$LDFLAGS -Wl,-mllvm,-enable-ext-tsp-block-placement=true"
 fi
 if [ -n "${CORSAC_PGO_JARLOG:-}" ] && [ -s "$CORSAC_PGO_JARLOG" ]; then

@@ -36,11 +36,11 @@ export LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,--icf=safe -Wl,-z,keep-text-secti
 if [ -n "${CORSAC_PGO_PROFILE:-}" ] && [ -f "$CORSAC_PGO_PROFILE" ]; then
   ac_add_options --enable-profile-use=cross
   ac_add_options --with-pgo-profile-path="$CORSAC_PGO_PROFILE"
-  CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -mllvm -enable-ext-tsp-block-placement=true"
+  CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -mllvm=-enable-ext-tsp-block-placement=true"
   export LDFLAGS="$LDFLAGS -Wl,-mllvm,-enable-ext-tsp-block-placement=true"
 fi
 if [ -n "${CORSAC_PGO_PROFILE:-}" ] && [ -f "$CORSAC_PGO_PROFILE" ] && [ "${CORSAC_ENABLE_MFS:-1}" = "1" ]; then
-  CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -mllvm -enable-split-machine-functions"
+  CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -mllvm=-enable-split-machine-functions"
   export LDFLAGS="$LDFLAGS -Wl,-mllvm,-enable-split-machine-functions"
 fi
 if [ -n "${CORSAC_PGO_JARLOG:-}" ] && [ -s "$CORSAC_PGO_JARLOG" ]; then
