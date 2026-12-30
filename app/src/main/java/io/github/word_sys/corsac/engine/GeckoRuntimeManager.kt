@@ -148,6 +148,11 @@ class GeckoRuntimeManager(context: Context) {
     }
 
     private fun handlePreferenceChange(key: String, prefs: CorsacPreferences) {
+        if (key == CorsacPreferences.KEY_AUTOMATIC_FONT_SIZING ||
+            key == CorsacPreferences.KEY_FONT_SIZE_PERCENT
+        ) {
+            resetSiteZoomCache()
+        }
         if (key == CorsacPreferences.KEY_SEND_DNT ||
             key == CorsacPreferences.KEY_RESIST_FINGERPRINTING ||
             key == CorsacPreferences.KEY_WEBRTC_POLICY ||
@@ -371,23 +376,68 @@ class GeckoRuntimeManager(context: Context) {
         bounceTrackingProtectionMode?.let { blocking.setBounceTrackingProtectionMode(it) }
     }
 
+    @Volatile
+    private var lastAppliedSiteZoomPercent: Int = SitePreferencesStore.DEFAULT_ZOOM_PERCENT
+    @Volatile
+    private var lastAppliedZoomAutoFont: Boolean? = null
+    @Volatile
+    private var lastAppliedZoomBaseFactor: Float = Float.NaN
+
+    internal fun shouldSkipSiteZoomApply(
+        targetZoomPercent: Int,
+        prefsAutoFont: Boolean,
+        prefsBaseFactor: Float,
+    ): Boolean {
+        val clamped = SitePreferencesStore.clampZoomPercent(targetZoomPercent)
+        if (clamped == SitePreferencesStore.DEFAULT_ZOOM_PERCENT &&
+            lastAppliedSiteZoomPercent == SitePreferencesStore.DEFAULT_ZOOM_PERCENT &&
+            lastAppliedZoomAutoFont == null
+        ) {
+            return true
+        }
+        return lastAppliedSiteZoomPercent == clamped &&
+            lastAppliedZoomAutoFont == prefsAutoFont &&
+            lastAppliedZoomBaseFactor == prefsBaseFactor
+    }
+
+    internal fun recordAppliedSiteZoomForTesting(
+        zoomPercent: Int,
+        prefsAutoFont: Boolean,
+        prefsBaseFactor: Float,
+    ) {
+        lastAppliedSiteZoomPercent = SitePreferencesStore.clampZoomPercent(zoomPercent)
+        lastAppliedZoomAutoFont = prefsAutoFont
+        lastAppliedZoomBaseFactor = prefsBaseFactor
+    }
+
+    internal fun resetSiteZoomCache() {
+        lastAppliedSiteZoomPercent = SitePreferencesStore.DEFAULT_ZOOM_PERCENT
+        lastAppliedZoomAutoFont = null
+        lastAppliedZoomBaseFactor = Float.NaN
+    }
+
     fun applySiteZoomPercent(
         zoomPercent: Int,
         prefs: CorsacPreferences,
         systemFontScale: Float,
     ) {
-        val settings = runtimeInstance?.settings ?: return
         val clampedZoom = SitePreferencesStore.clampZoomPercent(zoomPercent)
+        val prefsAutoFont = prefs.automaticFontSizing
+        val prefsBaseFactor = prefs.fontSizeFactor
+        if (shouldSkipSiteZoomApply(clampedZoom, prefsAutoFont, prefsBaseFactor)) {
+            return
+        }
+        val settings = runtimeInstance?.settings ?: return
         if (clampedZoom == SitePreferencesStore.DEFAULT_ZOOM_PERCENT) {
-            settings.setAutomaticFontSizeAdjustment(prefs.automaticFontSizing)
-            if (!prefs.automaticFontSizing) {
-                settings.setFontSizeFactor(prefs.fontSizeFactor)
+            settings.setAutomaticFontSizeAdjustment(prefsAutoFont)
+            if (!prefsAutoFont) {
+                settings.setFontSizeFactor(prefsBaseFactor)
             }
         } else {
             val factor = computeEffectiveFontScale(
                 zoomPercent = clampedZoom,
-                automaticFontSizing = prefs.automaticFontSizing,
-                baseFontSizeFactor = prefs.fontSizeFactor,
+                automaticFontSizing = prefsAutoFont,
+                baseFontSizeFactor = prefsBaseFactor,
                 systemFontScale = systemFontScale,
             )
             if (settings.getAutomaticFontSizeAdjustment()) {
@@ -395,6 +445,9 @@ class GeckoRuntimeManager(context: Context) {
             }
             settings.setFontSizeFactor(factor)
         }
+        lastAppliedSiteZoomPercent = clampedZoom
+        lastAppliedZoomAutoFont = prefsAutoFont
+        lastAppliedZoomBaseFactor = prefsBaseFactor
     }
 
     fun applyPrivacyPreferences(prefs: CorsacPreferences) {

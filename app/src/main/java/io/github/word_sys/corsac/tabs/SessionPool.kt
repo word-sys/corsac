@@ -129,20 +129,25 @@ class SessionPool(
     fun evictToCapacity(
         targetCapacity: Int,
         protectedTabId: String? = tabStore.activeTabId(),
+        additionalProtectedTabIds: Set<String> = emptySet(),
     ): List<String> = evictToCapacity(
         targetCapacity = targetCapacity,
         protectedTabId = protectedTabId,
         alsoProtectTabId = null,
+        additionalProtectedTabIds = additionalProtectedTabIds,
     )
 
-    fun evictAllExcept(protectedTabId: String? = tabStore.activeTabId()): List<String> {
+    fun evictAllExcept(
+        protectedTabId: String? = tabStore.activeTabId(),
+        additionalProtectedTabIds: Set<String> = emptySet(),
+    ): List<String> {
         var evicted: MutableList<Pair<String, CorsacSession>>? = null
         synchronized(lock) {
             if (sessions.isEmpty()) return emptyList()
             val iterator = sessions.entries.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
-                if (entry.key == protectedTabId) continue
+                if (entry.key == protectedTabId || entry.key in additionalProtectedTabIds) continue
                 if (evicted == null) {
                     evicted = mutableListOf()
                 }
@@ -234,6 +239,7 @@ class SessionPool(
         targetCapacity: Int,
         protectedTabId: String?,
         alsoProtectTabId: String?,
+        additionalProtectedTabIds: Set<String> = emptySet(),
     ): List<String> {
         val cap = targetCapacity.coerceAtLeast(1)
         var evicted: MutableList<Pair<String, CorsacSession>>? = null
@@ -242,7 +248,12 @@ class SessionPool(
             val iterator = sessions.entries.iterator()
             while (sessions.size > cap && iterator.hasNext()) {
                 val entry = iterator.next()
-                if (entry.key == protectedTabId || entry.key == alsoProtectTabId) continue
+                if (entry.key == protectedTabId ||
+                    entry.key == alsoProtectTabId ||
+                    entry.key in additionalProtectedTabIds
+                ) {
+                    continue
+                }
                 if (evicted == null) {
                     evicted = mutableListOf()
                 }

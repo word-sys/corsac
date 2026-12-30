@@ -982,7 +982,7 @@ class BrowserActivity :
         if (::tabManager.isInitialized) {
             tabManager.deactivateWarmSessions(keepAliveTabIds = setOfNotNull(keepTabId))
             if (!isQuitting) {
-                tabManager.persistAsync()
+                tabManager.flushPersistAsync()
             }
         }
         super.onStop()
@@ -1021,9 +1021,6 @@ class BrowserActivity :
         if (!isQuitting) {
             activeSession?.let { session ->
                 tabManager.captureThumbnail(session.tabId, binding.geckoView)
-            }
-            if (::tabManager.isInitialized) {
-                tabManager.persistAsync()
             }
         }
         super.onPause()
@@ -1288,7 +1285,7 @@ class BrowserActivity :
         LeakWatch.watch("BrowserActivity.GeckoView", binding.geckoView)
         LeakWatch.watch("BrowserActivity", this)
         if (isFinishing && !isQuitting && ::tabManager.isInitialized) {
-            tabManager.persistAsync()
+            tabManager.flushPersistAsync()
         }
         tabCrashOverlayBinding = null
         super.onDestroy()
@@ -1510,6 +1507,12 @@ class BrowserActivity :
         binding.browserToolbar.render(
             TabState(tabId = tab.id, url = homeUrl, isPrivate = tab.isPrivate),
         )
+        val app = CorsacApplication.from(this)
+        app.runtimeManager.applySiteZoomPercent(
+            zoomPercent = io.github.word_sys.corsac.storage.SitePreferencesStore.DEFAULT_ZOOM_PERCENT,
+            prefs = app.preferences,
+            systemFontScale = resources.configuration.fontScale,
+        )
         updateBackCallbackEnabled()
     }
 
@@ -1550,6 +1553,12 @@ class BrowserActivity :
             applySystemBarPrivacyTint(tab.isPrivate)
             binding.browserToolbar.render(
                 TabState(tabId = tab.id, url = tab.url, isPrivate = tab.isPrivate),
+            )
+            val app = CorsacApplication.from(this)
+            app.runtimeManager.applySiteZoomPercent(
+                zoomPercent = io.github.word_sys.corsac.storage.SitePreferencesStore.DEFAULT_ZOOM_PERCENT,
+                prefs = app.preferences,
+                systemFontScale = resources.configuration.fontScale,
             )
             return
         }
@@ -1643,11 +1652,6 @@ class BrowserActivity :
                 binding.browserToolbar.render(state)
                 if (!state.isLoading && binding.swipeRefresh.isRefreshing) {
                     binding.swipeRefresh.isRefreshing = false
-                }
-                if (wasActiveSessionLoading && !state.isLoading) {
-                    if (state.url.isNotBlank() && !state.url.equals("about:blank", ignoreCase = true)) {
-                        tabManager.captureThumbnail(session.tabId, binding.geckoView)
-                    }
                 }
                 wasActiveSessionLoading = state.isLoading
                 updateBackCallbackEnabled()

@@ -32,6 +32,14 @@ class SessionStateSerializer private constructor(
     )
 
     private val lock = Any()
+    private val lastWrittenStateByTabId = HashMap<String, String>()
+    private var lastWrittenTabsJson: String? = null
+    @Volatile
+    internal var stateFileWriteCount: Int = 0
+        private set
+    @Volatile
+    internal var tabsFileWriteCount: Int = 0
+        private set
     private val tabsFile: File
         get() = File(sessionsDir, TABS_FILE_NAME)
 
@@ -47,18 +55,29 @@ class SessionStateSerializer private constructor(
             }
 
             val expectedStateNames = HashSet<String>(normalTabs.size)
+            val activeIds = HashSet<String>(normalTabs.size)
             val tabsArray = JSONArray()
             normalTabs.forEach { tab ->
+                activeIds.add(tab.id)
                 val stateTarget = stateFile(tab.id)
                 val state = tab.serializedState
                 if (!state.isNullOrBlank()) {
-                    writeAtomically(stateTarget, state)
+                    if (lastWrittenStateByTabId[tab.id] != state || !stateTarget.exists()) {
+                        if (writeAtomically(stateTarget, state)) {
+                            lastWrittenStateByTabId[tab.id] = state
+                            stateFileWriteCount++
+                        }
+                    }
                     expectedStateNames.add(stateTarget.name)
-                } else if (stateTarget.exists()) {
-                    stateTarget.delete()
+                } else {
+                    lastWrittenStateByTabId.remove(tab.id)
+                    if (stateTarget.exists()) {
+                        stateTarget.delete()
+                    }
                 }
                 tabsArray.put(tab.toMetadataJson())
             }
+            lastWrittenStateByTabId.keys.retainAll(activeIds)
 
             val persistedActiveId = activeTabId
                 ?.takeIf { id -> normalTabs.any { it.id == id } }
@@ -71,7 +90,13 @@ class SessionStateSerializer private constructor(
                 }
                 put(KEY_TABS, tabsArray)
             }
-            writeAtomically(tabsFile, root.toString())
+            val serializedTabsJson = root.toString()
+            if (lastWrittenTabsJson != serializedTabsJson || !tabsFile.exists()) {
+                if (writeAtomically(tabsFile, serializedTabsJson)) {
+                    lastWrittenTabsJson = serializedTabsJson
+                    tabsFileWriteCount++
+                }
+            }
             pruneOrphansLocked(expectedStateNames)
         }
     }
@@ -87,12 +112,20 @@ class SessionStateSerializer private constructor(
             if (!sessionsDir.exists() && !sessionsDir.mkdirs()) {
                 return
             }
-            writeAtomically(stateFile(tab.id), state)
+            val target = stateFile(tab.id)
+            if (lastWrittenStateByTabId[tab.id] == state && target.exists()) {
+                return
+            }
+            if (writeAtomically(target, state)) {
+                lastWrittenStateByTabId[tab.id] = state
+                stateFileWriteCount++
+            }
         }
     }
 
     fun deleteTabState(tabId: String) {
         synchronized(lock) {
+            lastWrittenStateByTabId.remove(tabId)
             val target = stateFile(tabId)
             val tmp = File(sessionsDir, "${target.name}$TMP_SUFFIX")
             if (target.exists()) target.delete()
@@ -172,6 +205,14 @@ class SessionStateSerializer private constructor(
             }
 
             pruneOrphansLocked(expectedStateNames)
+            lastWrittenStateByTabId.clear()
+            restoredTabs.forEach { tab ->
+                val state = tab.serializedState
+                if (!state.isNullOrBlank()) {
+                    lastWrittenStateByTabId[tab.id] = state
+                }
+            }
+            lastWrittenTabsJson = null
 
             val savedActive = root.optString(KEY_ACTIVE_TAB_ID).takeIf { it.isNotBlank() }
             val resolvedActive = savedActive
@@ -184,6 +225,8 @@ class SessionStateSerializer private constructor(
 
     fun clearAll() {
         synchronized(lock) {
+            lastWrittenStateByTabId.clear()
+            lastWrittenTabsJson = null
             if (!sessionsDir.exists()) return
             sessionsDir.listFiles()?.forEach { file ->
                 if (file.name == TABS_FILE_NAME ||

@@ -19,14 +19,18 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 import kotlin.math.abs
 import org.mozilla.geckoview.GeckoView
 
 class TabThumbnailManager private constructor(
     private val thumbsDirProvider: () -> File,
+    private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
     constructor(thumbsDir: File) : this({ thumbsDir })
+
+    internal constructor(thumbsDir: File, clock: () -> Long) : this({ thumbsDir }, clock)
 
     constructor(context: Context) : this(
         thumbsDirProvider = context.applicationContext.let { appCtx ->
@@ -43,11 +47,28 @@ class TabThumbnailManager private constructor(
             value.allocationByteCount.coerceAtLeast(1)
     }
 
+    private val lastCapturedAtByTabId = ConcurrentHashMap<String, Pair<String, Long>>()
+
     private val executor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "corsac-thumbs").apply { isDaemon = true }
     }
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+
+    internal fun shouldSkipDuplicateCapture(
+        tabId: String,
+        url: String,
+        nowMs: Long = clock(),
+    ): Boolean {
+        if (getCached(tabId) == null) return false
+        val previous = lastCapturedAtByTabId[tabId] ?: return false
+        return previous.first == url && (nowMs - previous.second) in 0L until CAPTURE_MIN_INTERVAL_MS
+    }
+
+    internal fun recordCaptureForTesting(tabId: String, url: String, bitmap: Bitmap) {
+        memoryCache.put(tabId, bitmap)
+        lastCapturedAtByTabId[tabId] = url to clock()
+    }
 
     fun capture(
         tabId: String,
@@ -66,6 +87,11 @@ class TabThumbnailManager private constructor(
             onCaptured?.invoke(null)
             return
         }
+        val nowMs = clock()
+        if (shouldSkipDuplicateCapture(tabId, trimmedUrl, nowMs)) {
+            onCaptured?.invoke(null)
+            return
+        }
 
         // esr153 RecvRequestScreenPixels uses AHardwareBuffer (API 26+); guard API 23-25 from GPU SIGSEGV.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
@@ -73,6 +99,7 @@ class TabThumbnailManager private constructor(
                 onCaptured?.invoke(null)
                 return
             }
+            lastCapturedAtByTabId[tabId] = trimmedUrl to nowMs
             val ctx = geckoView.context.applicationContext
             val host = Uri.parse(trimmedUrl).host ?: title.ifBlank { trimmedUrl }
             val paletteRes = TILE_COLOR_RES_IDS[abs(host.lowercase(Locale.ROOT).hashCode()) % TILE_COLOR_RES_IDS.size]
@@ -107,6 +134,7 @@ class TabThumbnailManager private constructor(
             return
         }
 
+        lastCapturedAtByTabId[tabId] = trimmedUrl to nowMs
         try {
             geckoView.capturePixels().accept(
                 { source ->
@@ -167,6 +195,7 @@ class TabThumbnailManager private constructor(
 
     fun remove(tabId: String) {
         memoryCache.remove(tabId)
+        lastCapturedAtByTabId.remove(tabId)
         executor.execute {
             val target = thumbFile(tabId)
             val tmp = File(thumbsDir, "${target.name}$TMP_SUFFIX")
@@ -181,6 +210,7 @@ class TabThumbnailManager private constructor(
 
     fun clearMemoryCache() {
         memoryCache.evictAll()
+        lastCapturedAtByTabId.clear()
     }
 
     fun pruneOrphans(validNormalTabIds: Set<String>) {
@@ -312,6 +342,7 @@ class TabThumbnailManager private constructor(
         private const val MAX_HEIGHT_PX = 300
         private const val JPEG_QUALITY = 72
         private const val MAX_CACHE_BYTES = 4 * 1024 * 1024
+        const val CAPTURE_MIN_INTERVAL_MS = 4_000L
         private val TILE_COLOR_RES_IDS = intArrayOf(
             R.color.top_site_tile_0,
             R.color.top_site_tile_1,

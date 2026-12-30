@@ -1076,20 +1076,31 @@ class CorsacPreferences(context: Context) {
             }
         }
 
-        // Warm startup SharedPreferencesImpl files off the main thread so cold-start reads hit memory.
+        // Warm only the theme preference synchronously; load secondary stores off the critical path.
         fun preloadDefaultPrefsOnIo(context: Context) {
             val appContext = context.applicationContext
             runCatching {
                 prefsIoExecutor.submit {
                     val prefs = PreferenceManager.getDefaultSharedPreferences(appContext)
-                    prefs.getString(KEY_APP_THEME, null)
-                    appContext.getSharedPreferences(
-                        io.github.word_sys.corsac.ui.settings.ThemeController.LEGACY_PREFS_NAME,
-                        Context.MODE_PRIVATE,
-                    ).getString(
-                        io.github.word_sys.corsac.ui.settings.ThemeController.LEGACY_KEY_THEME_MODE,
-                        null,
-                    )
+                    val appTheme = prefs.getString(KEY_APP_THEME, null)
+                    if (appTheme == null) {
+                        appContext.getSharedPreferences(
+                            io.github.word_sys.corsac.ui.settings.ThemeController.LEGACY_PREFS_NAME,
+                            Context.MODE_PRIVATE,
+                        ).getString(
+                            io.github.word_sys.corsac.ui.settings.ThemeController.LEGACY_KEY_THEME_MODE,
+                            null,
+                        )
+                    } else if (appTheme.startsWith("custom:")) {
+                        appContext.getSharedPreferences(
+                            ThemeStore.PREFS_NAME,
+                            Context.MODE_PRIVATE,
+                        ).contains(ThemeStore.KEY_CUSTOM_THEMES)
+                    }
+                }.get()
+            }
+            runCatching {
+                prefsIoExecutor.execute {
                     appContext.getSharedPreferences(
                         TopSitesStore.PREFS_NAME,
                         Context.MODE_PRIVATE,
@@ -1106,7 +1117,7 @@ class CorsacPreferences(context: Context) {
                         ThemeStore.PREFS_NAME,
                         Context.MODE_PRIVATE,
                     ).contains(ThemeStore.KEY_CUSTOM_THEMES)
-                }.get()
+                }
             }
         }
     }

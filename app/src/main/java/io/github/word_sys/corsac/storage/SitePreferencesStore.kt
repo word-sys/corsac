@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.storage
 
+import io.github.word_sys.corsac.storage.entity.SitePermissionEntity
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
@@ -51,6 +52,10 @@ class SitePreferencesStore(
 
     suspend fun preload() {
         val entries = runCatching { repository.listAll() }.getOrDefault(emptyList())
+        preloadFrom(entries)
+    }
+
+    fun preloadFrom(entries: List<SitePermissionEntity>) {
         normalZoomOverrides.clear()
         normalUaOverrides.clear()
         for (entity in entries) {

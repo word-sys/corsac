@@ -22,6 +22,8 @@ class TabManager(
     private val runtimeProvider: () -> GeckoRuntime,
     private val undoTimeoutMs: Long = UNDO_TIMEOUT_MS,
     private val scheduleUndoExpiry: (Long, () -> Unit) -> () -> Unit = defaultUndoScheduler(),
+    private val persistDebounceMs: Long = 0L,
+    private val schedulePersist: (Long, () -> Unit) -> () -> Unit = defaultUndoScheduler(),
     private val runIo: (() -> Unit) -> Unit = defaultIoRunner(),
     private val onPrivateTabCountChanged: (Int) -> Unit = {},
     private val clearPrivateContext: () -> Unit = {},
@@ -42,6 +44,7 @@ class TabManager(
         serializer = SessionStateSerializer(context.applicationContext),
         thumbnailManager = TabThumbnailManager(context.applicationContext),
         runtimeProvider = runtimeProvider,
+        persistDebounceMs = DEFAULT_PERSIST_DEBOUNCE_MS,
         onPrivateTabCountChanged = { count ->
             PrivateBrowsingNotification.update(context.applicationContext, count)
         },
@@ -114,6 +117,8 @@ class TabManager(
     )
 
     private val undoLock = Any()
+    private val persistLock = Any()
+    private var cancelPendingPersist: (() -> Unit)? = null
     private val recentlyClosedLock = Any()
     private val recentlyClosed = ArrayDeque<RecentlyClosedTab>(MAX_RECENTLY_CLOSED_TABS)
     private var pendingUndo: ClosedTabsBatch? = null
@@ -729,14 +734,41 @@ class TabManager(
         thumbnailManager.loadThumbnail(tab.id, skipDisk, onResult)
     }
 
-    fun persistAsync() {
-        val snapshot = tabStore.snapshot()
-        runIo {
-            serializer.save(snapshot.tabs, snapshot.activeTabId, isDisposableContainer)
+    fun persistAsync(immediate: Boolean = false) {
+        if (persistDebounceMs <= 0L || immediate) {
+            synchronized(persistLock) {
+                cancelPendingPersist?.invoke()
+                cancelPendingPersist = null
+            }
+            val snapshot = tabStore.snapshot()
+            runIo {
+                serializer.save(snapshot.tabs, snapshot.activeTabId, isDisposableContainer)
+            }
+            return
+        }
+        synchronized(persistLock) {
+            cancelPendingPersist?.invoke()
+            cancelPendingPersist = schedulePersist(persistDebounceMs) {
+                synchronized(persistLock) {
+                    cancelPendingPersist = null
+                }
+                val snapshot = tabStore.snapshot()
+                runIo {
+                    serializer.save(snapshot.tabs, snapshot.activeTabId, isDisposableContainer)
+                }
+            }
         }
     }
 
+    fun flushPersistAsync() {
+        persistAsync(immediate = true)
+    }
+
     fun persistNow() {
+        synchronized(persistLock) {
+            cancelPendingPersist?.invoke()
+            cancelPendingPersist = null
+        }
         val snapshot = tabStore.snapshot()
         serializer.save(snapshot.tabs, snapshot.activeTabId, isDisposableContainer)
     }
@@ -811,6 +843,7 @@ class TabManager(
 
     companion object {
         const val UNDO_TIMEOUT_MS = 6_000L
+        const val DEFAULT_PERSIST_DEBOUNCE_MS = 250L
         const val MAX_RECENTLY_CLOSED_TABS = 10
 
         private fun defaultUndoScheduler(): (Long, () -> Unit) -> () -> Unit {

@@ -144,6 +144,14 @@ class CorsacApplication : Application() {
             memoryPressureManager.tabStoreProvider = { manager.tabStore }
             memoryPressureManager.sessionPoolProvider = { manager.sessionPool }
             memoryPressureManager.serializerProvider = { manager.serializer }
+            memoryPressureManager.isDisposableContainer = { containerStore.isDisposable(it) }
+            memoryPressureManager.protectedTabIdsProvider = {
+                setOfNotNull(
+                    backgroundMediaController.keepAliveTabIdForBackground(
+                        preferences.backgroundMediaPlaybackEnabled,
+                    ),
+                )
+            }
             memoryPressureManager.onTrimThumbnailsToHalf = { manager.thumbnailManager.trimToHalf() }
             memoryPressureManager.onClearThumbnails = { manager.thumbnailManager.clearMemoryCache() }
             manager.onSessionCreated = { session ->
@@ -301,8 +309,10 @@ class CorsacApplication : Application() {
                     runCatching { runtimeManager.prewarmRuntimeConfigOnIo(preferences) }
                     runCatching { IncomingFileHandler.cleanupStaleFiles(cacheDir) }
                     runCatching { database.openHelper.readableDatabase }
-                    runCatching { siteJavaScriptStore.preload() }
-                    runCatching { sitePreferencesStore.preload() }
+                    val allSitePerms = runCatching { sitePermissionRepository.listAll() }
+                        .getOrDefault(emptyList())
+                    runCatching { siteJavaScriptStore.preloadFrom(allSitePerms) }
+                    runCatching { sitePreferencesStore.preloadFrom(allSitePerms) }
                     runCatching { faviconCache.sweepDiskCache() }
                     runCatching {
                         if (tabManagerInitialized) {

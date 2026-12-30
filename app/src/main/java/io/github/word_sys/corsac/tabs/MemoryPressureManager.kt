@@ -13,6 +13,8 @@ class MemoryPressureManager : ComponentCallbacks2 {
     var onClearThumbnails: (() -> Unit)? = null
     var onTrimFavicons: (() -> Unit)? = null
     var onTrimExtensionIcons: (() -> Unit)? = null
+    var isDisposableContainer: (String?) -> Boolean = { it == TabContainer.ID_DISPOSABLE }
+    var protectedTabIdsProvider: () -> Set<String> = { emptySet() }
 
     private val flushExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "corsac-mem-flush").apply { isDaemon = true }
@@ -36,7 +38,10 @@ class MemoryPressureManager : ComponentCallbacks2 {
             }
             level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
                 level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
-                sessionPoolProvider?.invoke()?.evictToCapacity(1)
+                sessionPoolProvider?.invoke()?.evictToCapacity(
+                    targetCapacity = 1,
+                    additionalProtectedTabIds = protectedTabIdsProvider(),
+                )
                 flushSessionStateAsync()
                 onTrimThumbnailsToHalf?.invoke()
                 onTrimExtensionIcons?.invoke()
@@ -52,13 +57,16 @@ class MemoryPressureManager : ComponentCallbacks2 {
     fun flushSessionStateAsync() {
         val snapshot = tabStoreProvider?.invoke()?.snapshot() ?: return
         val serializer = serializerProvider?.invoke() ?: return
+        val disposableCheck = isDisposableContainer
         flushExecutor.execute {
-            serializer.save(snapshot.tabs, snapshot.activeTabId)
+            serializer.save(snapshot.tabs, snapshot.activeTabId, disposableCheck)
         }
     }
 
     private fun handleCriticalPressure() {
-        sessionPoolProvider?.invoke()?.evictAllExcept()
+        sessionPoolProvider?.invoke()?.evictAllExcept(
+            additionalProtectedTabIds = protectedTabIdsProvider(),
+        )
         flushSessionStateAsync()
         onClearThumbnails?.invoke()
         onTrimFavicons?.invoke()
