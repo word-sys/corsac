@@ -22,11 +22,12 @@
                 android:layout_height="match_parent" />
         </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
-        <io.github.word_sys.corsac.ui.home.HomeView
-            android:id="@+id/home_view"
+        <ViewStub
+            android:id="@+id/home_view_stub"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="gone" />
+            android:inflatedId="@+id/home_view"
+            android:layout="@layout/view_home_stub" />
     </FrameLayout>
 
     <io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView

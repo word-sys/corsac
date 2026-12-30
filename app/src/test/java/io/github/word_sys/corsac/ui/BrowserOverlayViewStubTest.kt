@@ -9,6 +9,7 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewAwesomeScreenBinding
 import io.github.word_sys.corsac.databinding.ViewFindInPageBinding
+import io.github.word_sys.corsac.ui.home.HomeView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -56,5 +57,25 @@ class BrowserOverlayViewStubTest {
         assertNotNull(awesomeBinding.awesomeRecycler)
         assertNotNull(awesomeBinding.awesomeTopSites.topSitesRecycler)
         assertNotNull(root.findViewById<View>(R.id.awesome_screen))
+    }
+
+    @Test
+    fun homeViewStubInflatesLazilyWithPreservedId() {
+        val base: Context = RuntimeEnvironment.getApplication()
+        val themed = ContextThemeWrapper(base, R.style.Theme_Corsac)
+        val root = CoordinatorLayout(themed)
+
+        val homeStub = ViewStub(themed, R.layout.view_home_stub).apply {
+            id = R.id.home_view_stub
+            inflatedId = R.id.home_view
+        }
+        root.addView(homeStub)
+
+        assertNull(root.findViewById<View>(R.id.home_view))
+
+        val inflated = homeStub.inflate()
+        assertEquals(R.id.home_view, inflated.id)
+        assertNotNull(inflated as? HomeView)
+        assertNotNull(root.findViewById<HomeView>(R.id.home_view))
     }
 }

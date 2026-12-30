@@ -412,6 +412,14 @@ class GeckoRuntimeManager(context: Context) {
         )
     }
 
+    fun prewarmRuntimeConfigAsync(prefs: CorsacPreferences) {
+        runCatching {
+            runtimeIoExecutor.execute {
+                runCatching { prewarmRuntimeConfigOnIo(prefs) }
+            }
+        }
+    }
+
     fun persistRuntimeConfigPrefs(
         prefs: CorsacPreferences,
         sendDoNotTrack: Boolean = prefs.sendDoNotTrackEnabled,

@@ -141,6 +141,41 @@ class BrowserActivity :
     private lateinit var dynamicToolbarController: DynamicToolbarController
     private var findInPageController: FindInPageController? = null
     private var awesomeScreenController: AwesomeScreenController? = null
+    private var homeView: HomeView? = null
+    private val homeViewCallbacks = object : HomeView.Callbacks {
+        override fun onOpenUrl(url: String) {
+            loadUrlInActiveTab(url)
+        }
+
+        override fun onTopSiteLongClick(site: TopSite) {
+            TopSitesAdapter.showItemActionsDialog(
+                activity = this@BrowserActivity,
+                site = site,
+                onTogglePin = { toggled ->
+                    refreshTopSites(topSitesStore.togglePin(toggled.id))
+                },
+                onRemove = { removed ->
+                    refreshTopSites(topSitesStore.remove(removed.id))
+                },
+            )
+        }
+
+        override fun onOpenBookmarks() {
+            ensureAwesomeScreenController().show("", AwesomeScreenController.HomePanelTab.BOOKMARKS)
+        }
+
+        override fun onOpenHistory() {
+            ensureAwesomeScreenController().show("", AwesomeScreenController.HomePanelTab.HISTORY)
+        }
+
+        override fun onOpenDownloads() {
+            showSnackbar(getString(R.string.menu_downloads))
+        }
+
+        override fun onOpenExtensions() {
+            openExtensions()
+        }
+    }
     private var overflowMenuInitialized = false
     private val overflowMenu: BrowserOverflowMenu by lazy {
         overflowMenuInitialized = true
@@ -476,12 +511,15 @@ class BrowserActivity :
         appliedThemePalette = ThemeController.applySavedActivityTheme(this)
         appliedThemeSignature = ThemeController.getActiveThemeSignature(this)
         super.onCreate(savedInstanceState)
+        val isColdExternalHttpLink = isColdExternalHttpViewIntent(intent, savedInstanceState)
+        if (isColdExternalHttpLink) {
+            (applicationContext as? CorsacApplication)?.prewarmForColdExternalLink()
+        }
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
         val tokens = ThemeController.activeTokens(this)
         binding.browserRoot.setBackgroundColor(tokens.bg)
         binding.browserToolbar.applyTokens(tokens)
-        binding.homeView.applyTokens(tokens)
 
         permissionDelegate = SessionPermissionDelegate(this)
         fullscreenManager = FullscreenManager(this) { binding.browserToolbar }
@@ -509,40 +547,6 @@ class BrowserActivity :
         searchSuggestionClient = SearchSuggestionClient(
             runtimeProvider = { app.runtimeManager.getOrCreate() },
         )
-        binding.homeView.callbacks = object : HomeView.Callbacks {
-            override fun onOpenUrl(url: String) {
-                loadUrlInActiveTab(url)
-            }
-
-            override fun onTopSiteLongClick(site: TopSite) {
-                TopSitesAdapter.showItemActionsDialog(
-                    activity = this@BrowserActivity,
-                    site = site,
-                    onTogglePin = { toggled ->
-                        refreshTopSites(topSitesStore.togglePin(toggled.id))
-                    },
-                    onRemove = { removed ->
-                        refreshTopSites(topSitesStore.remove(removed.id))
-                    },
-                )
-            }
-
-            override fun onOpenBookmarks() {
-                ensureAwesomeScreenController().show("", AwesomeScreenController.HomePanelTab.BOOKMARKS)
-            }
-
-            override fun onOpenHistory() {
-                ensureAwesomeScreenController().show("", AwesomeScreenController.HomePanelTab.HISTORY)
-            }
-
-            override fun onOpenDownloads() {
-                showSnackbar(getString(R.string.menu_downloads))
-            }
-
-            override fun onOpenExtensions() {
-                openExtensions()
-            }
-        }
         applyAppearancePreferences()
         app.preferences.registerListener(preferenceChangeListener)
         applyToolbarPositionFromIntent(intent)
@@ -659,7 +663,7 @@ class BrowserActivity :
         val isInitialHome = HomeView.isHomeUrl(initialTab.url) &&
             initialTab.serializedState.isNullOrEmpty() &&
             !tabManager.sessionPool.contains(initialTab.id)
-        if (savedInstanceState == null && pendingColdFileIntent == null && !isInitialHome) {
+        if (savedInstanceState == null && pendingColdFileIntent == null && !isInitialHome && !isColdExternalHttpLink) {
             activeTabId = initialTab.id
             setHomeVisible(false, animate = false)
             binding.browserToolbar.setPrivateMode(initialTab.isPrivate)
@@ -737,7 +741,7 @@ class BrowserActivity :
         awesomeScreenController?.cancelAnimations()
         searchSuggestionClient.cancel()
         findInPageController?.cancelAnimations()
-        CorsacMotion.cancelAndReset(binding.homeView)
+        homeView?.let { CorsacMotion.cancelAndReset(it) }
         crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         activeSession?.setActive(false)
         if (::tabManager.isInitialized) {
@@ -968,7 +972,7 @@ class BrowserActivity :
         awesomeScreenController?.cancelAnimations()
         findInPageController?.dismiss(animate = false)
         findInPageController?.cancelAnimations()
-        CorsacMotion.cancelAndReset(binding.homeView)
+        homeView?.let { CorsacMotion.cancelAndReset(it) }
         crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         if (overflowMenuInitialized) {
             overflowMenu.dismiss()
@@ -1125,11 +1129,22 @@ class BrowserActivity :
         return controller
     }
 
+    private fun ensureHomeView(): HomeView {
+        homeView?.let { return it }
+        val app = CorsacApplication.from(this)
+        val view = binding.homeViewStub.inflate() as HomeView
+        view.applyTokens(ThemeController.activeTokens(this))
+        view.applyLayoutConfig(app.preferences.homeLayoutConfig)
+        view.callbacks = homeViewCallbacks
+        homeView = view
+        return view
+    }
+
     private fun refreshTopSites(sites: List<TopSite> = topSitesStore.getAll()) {
         if (::topSitesAdapter.isInitialized) {
             topSitesAdapter.submitList(sites)
         }
-        binding.homeView.submitTopSites(sites)
+        homeView?.submitTopSites(sites)
     }
 
     private fun loadUrlInActiveTab(url: String) {
@@ -1175,7 +1190,7 @@ class BrowserActivity :
         val wasHomeVisible = isHomeVisible
         activeTabId = tab.id
         wasActiveSessionLoading = false
-        binding.homeView.render(isPrivate = tab.isPrivate, topSites = topSitesStore.getAll())
+        ensureHomeView().render(isPrivate = tab.isPrivate, topSites = topSitesStore.getAll())
         setHomeVisible(true, animate = !wasHomeVisible && activeTabId != null)
         binding.swipeRefresh.isEnabled = false
         binding.swipeRefresh.isRefreshing = false
@@ -1217,7 +1232,7 @@ class BrowserActivity :
             val hadTab = activeTabId != null
             activeTabId = tab.id
             wasActiveSessionLoading = false
-            binding.homeView.render(isPrivate = tab.isPrivate, topSites = topSitesStore.getAll())
+            ensureHomeView().render(isPrivate = tab.isPrivate, topSites = topSitesStore.getAll())
             setHomeVisible(true, animate = hadTab && !isHomeVisible)
             binding.swipeRefresh.isEnabled = false
             binding.swipeRefresh.isRefreshing = false
@@ -1604,14 +1619,14 @@ class BrowserActivity :
     private fun concealPrivateContent() {
         privateContentConcealed = true
         binding.geckoView.visibility = View.INVISIBLE
-        binding.homeView.visibility = View.INVISIBLE
+        homeView?.visibility = View.INVISIBLE
     }
 
     private fun revealPrivateContentIfConcealed() {
         if (!privateContentConcealed) return
         privateContentConcealed = false
         binding.geckoView.visibility = View.VISIBLE
-        binding.homeView.visibility = if (isHomeVisible) View.VISIBLE else View.GONE
+        homeView?.visibility = if (isHomeVisible) View.VISIBLE else View.GONE
     }
 
     private fun exitLockedPrivateTabToNormal() {
@@ -1830,18 +1845,20 @@ class BrowserActivity :
     private fun setHomeVisible(visible: Boolean, animate: Boolean) {
         isHomeVisible = visible
         if (visible) {
+            val view = ensureHomeView()
             if (animate) {
-                CorsacMotion.fadeIn(binding.homeView, CorsacMotion.NORMAL_MS)
+                CorsacMotion.fadeIn(view, CorsacMotion.NORMAL_MS)
             } else {
-                CorsacMotion.cancelAndReset(binding.homeView)
-                binding.homeView.visibility = View.VISIBLE
+                CorsacMotion.cancelAndReset(view)
+                view.visibility = View.VISIBLE
             }
         } else {
+            val view = homeView ?: return
             if (animate) {
-                CorsacMotion.fadeOut(binding.homeView, CorsacMotion.FAST_MS)
+                CorsacMotion.fadeOut(view, CorsacMotion.FAST_MS)
             } else {
-                CorsacMotion.cancelAndReset(binding.homeView)
-                binding.homeView.visibility = View.GONE
+                CorsacMotion.cancelAndReset(view)
+                view.visibility = View.GONE
             }
         }
     }
@@ -2716,7 +2733,7 @@ class BrowserActivity :
             dynamicToolbarController.isEnabled = prefs.hideToolbarOnScroll
         }
         binding.browserToolbar.swipeToSwitchTabsEnabled = prefs.urlBarSwipeToSwitchTabs
-        binding.homeView.applyLayoutConfig(prefs.homeLayoutConfig)
+        homeView?.applyLayoutConfig(prefs.homeLayoutConfig)
         pullToRefreshPrefEnabled = prefs.pullToRefreshEnabled
         updateSwipeRefreshEnabled()
     }
@@ -2835,6 +2852,17 @@ class BrowserActivity :
                 runCatching { clearSessionFiles() }
             }
             finishAndRemoveTask()
+        }
+
+        internal fun isColdExternalHttpViewIntent(
+            intent: Intent?,
+            savedInstanceState: Bundle?,
+        ): Boolean {
+            if (savedInstanceState != null) return false
+            if (intent == null || intent.action != Intent.ACTION_VIEW) return false
+            if ((intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY) != 0) return false
+            val uri = intent.data ?: return false
+            return isValidHttpUrl(uri.toString())
         }
 
         internal fun parseExternalIntent(

@@ -12,6 +12,8 @@ import android.os.StrictMode
 import androidx.lifecycle.ProcessLifecycleOwner
 import io.github.word_sys.corsac.downloads.CorsacDownloadManager
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import java.io.File
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import io.github.word_sys.corsac.extensions.CorsacExtensionTabDelegate
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
@@ -225,13 +227,24 @@ class CorsacApplication : Application() {
         }
     }
 
+    fun prewarmForColdExternalLink() {
+        runtimeManager.prewarmRuntimeConfigAsync(preferences)
+    }
+
     private fun isMainProcess(): Boolean {
         val processName = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             Application.getProcessName()
         } else {
-            val myPid = Process.myPid()
-            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            am?.runningAppProcesses?.firstOrNull { it.pid == myPid }?.processName
+            val oldPolicy = StrictMode.allowThreadDiskReads()
+            try {
+                readCurrentProcessNameFromProc()
+            } finally {
+                StrictMode.setThreadPolicy(oldPolicy)
+            } ?: run {
+                val myPid = Process.myPid()
+                val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                am?.runningAppProcesses?.firstOrNull { it.pid == myPid }?.processName
+            }
         }
         return processName == null || processName == packageName
     }
@@ -294,6 +307,24 @@ class CorsacApplication : Application() {
     }
 
     companion object {
+        internal fun parseProcCmdline(rawBytes: ByteArray): String? {
+            val nulIndex = rawBytes.indexOf(0.toByte())
+            val length = if (nulIndex >= 0) nulIndex else rawBytes.size
+            if (length <= 0) return null
+            val decoded = String(rawBytes, 0, length, Charsets.UTF_8).trim()
+            return decoded.ifEmpty { null }
+        }
+
+        internal fun readCurrentProcessNameFromProc(
+            cmdlineFile: File = File("/proc/self/cmdline"),
+        ): String? = try {
+            parseProcCmdline(cmdlineFile.readBytes())
+        } catch (_: IOException) {
+            null
+        } catch (_: SecurityException) {
+            null
+        }
+
         @JvmStatic
         fun from(context: Context): CorsacApplication {
             return context.applicationContext as CorsacApplication
