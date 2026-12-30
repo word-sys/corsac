@@ -56,7 +56,7 @@ android {
     defaultConfig {
         applicationId = "io.github.word_sys.corsac"
         minSdk = 23
-        targetSdk = 34
+        targetSdk = 35
         versionCode = 7
         versionName = "0.4.0-esr153"
 

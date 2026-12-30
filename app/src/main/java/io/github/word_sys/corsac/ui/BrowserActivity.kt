@@ -25,6 +25,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.CorsacApplication
@@ -74,6 +75,7 @@ import io.github.word_sys.corsac.ui.find.FindInPageController
 import io.github.word_sys.corsac.ui.history.HistoryFragment
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.home.TopSitesAdapter
+import io.github.word_sys.corsac.ui.insets.EdgeToEdgeHelper
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.menu.TabHistoryPopup
@@ -145,6 +147,9 @@ class BrowserActivity :
     private lateinit var fullscreenManager: FullscreenManager
     private lateinit var toolbarPositionController: ToolbarPositionController
     private lateinit var dynamicToolbarController: DynamicToolbarController
+    private var lastBottomInsetPx: Int = 0
+    private var isImeVisible: Boolean = false
+    private var backCallback: OnBackPressedCallback? = null
     private var findInPageController: FindInPageController? = null
     private var awesomeScreenController: AwesomeScreenController? = null
     private var homeView: HomeView? = null
@@ -426,6 +431,8 @@ class BrowserActivity :
             dynamicToolbarController.setFullscreen(fullScreen)
             fullscreenManager.onFullScreenChanged(fullScreen)
             updateSwipeRefreshEnabled()
+            ViewCompat.requestApplyInsets(binding.browserRoot)
+            updateBackCallbackEnabled()
         }
 
         override fun onContextMenu(screenX: Int, screenY: Int, element: ContextElement) {
@@ -551,6 +558,27 @@ class BrowserActivity :
             geckoView = binding.geckoView,
             positionController = toolbarPositionController,
         )
+        EdgeToEdgeHelper.applyEdgeToEdgeInsets(
+            window = window,
+            rootView = binding.browserRoot,
+            includeIme = true,
+            isFullscreenProvider = { fullscreenManager.isFullscreen },
+        ) { resolved ->
+            lastBottomInsetPx = resolved.bottom
+            val imeNow = resolved.imeBottom > 0
+            if (imeNow != isImeVisible) {
+                isImeVisible = imeNow
+                updateToolbarLock()
+            }
+        }
+        EdgeToEdgeHelper.installImeGlide(
+            rootView = binding.browserRoot,
+            endBottomInsetProvider = { lastBottomInsetPx },
+            isBottomDocked = { toolbarPositionController.position == ToolbarPosition.BOTTOM },
+        ) { offsetPx ->
+            dynamicToolbarController.setImeGlideOffset(offsetPx)
+            findInPageController?.setImeGlideOffset(offsetPx)
+        }
         val app = CorsacApplication.from(this)
         downloadManager.onXpiResponse = xpiResponseHandler
         binding.browserToolbar.post {
@@ -627,14 +655,15 @@ class BrowserActivity :
                 reloadOrExitReader(session)
             }
         }
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    handleBackNavigation(this)
-                }
-            },
-        )
+        val callback = object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                handleBackNavigation(this)
+            }
+        }
+        backCallback = callback
+        onBackPressedDispatcher.addCallback(this, callback)
+        supportFragmentManager.addOnBackStackChangedListener { updateBackCallbackEnabled() }
+        updateBackCallbackEnabled()
         tabManager = app.tabManager
         tabManager.tabStore.addListener(tabStoreListener)
         sessionRestoreGuard = SessionRestoreGuard(this)
@@ -994,48 +1023,77 @@ class BrowserActivity :
         return super.dispatchKeyEvent(event)
     }
 
+    internal fun shouldInterceptBackNavigation(): Boolean {
+        val currentSession = activeSession
+        return fullscreenManager.isFullscreen ||
+            findInPageController?.isShowing == true ||
+            awesomeScreenController?.isShowing == true ||
+            (overflowMenuInitialized && overflowMenu.isShowing) ||
+            (tabHistoryPopupInitialized && tabHistoryPopup.isShowing) ||
+            supportFragmentManager.backStackEntryCount > 0 ||
+            currentSession?.state?.isReaderActive == true ||
+            currentSession?.state?.canGoBack == true ||
+            (::tabManager.isInitialized && tabManager.hasOpenParentForActiveTab())
+    }
+
+    private fun updateBackCallbackEnabled() {
+        backCallback?.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            shouldInterceptBackNavigation()
+    }
+
     private fun handleBackNavigation(callback: OnBackPressedCallback) {
         val currentSession = activeSession
         if (currentSession != null && fullscreenManager.onBackPressed(currentSession.session)) {
             dynamicToolbarController.setFullscreen(false)
             updateSwipeRefreshEnabled()
+            ViewCompat.requestApplyInsets(binding.browserRoot)
+            updateBackCallbackEnabled()
             return
         }
         if (onCloseFindInPage?.invoke() == true) {
+            updateBackCallbackEnabled()
             return
         }
         if (awesomeScreenController?.isShowing == true) {
             awesomeScreenController?.dismiss()
+            updateBackCallbackEnabled()
             return
         }
         if (overflowMenuInitialized && overflowMenu.isShowing) {
             overflowMenu.dismiss()
+            updateBackCallbackEnabled()
             return
         }
         if (tabHistoryPopupInitialized && tabHistoryPopup.isShowing) {
             tabHistoryPopup.dismiss()
+            updateBackCallbackEnabled()
             return
         }
         if (supportFragmentManager.backStackEntryCount > 0) {
             supportFragmentManager.popBackStack()
+            updateBackCallbackEnabled()
             return
         }
         if (currentSession != null &&
             CorsacApplication.from(this).readerModeController.exitReaderMode(currentSession)
         ) {
+            updateBackCallbackEnabled()
             return
         }
         if (currentSession != null && currentSession.state.canGoBack) {
             currentSession.goBack()
+            updateBackCallbackEnabled()
             return
         }
         if (onCloseChildTabToParent?.invoke() == true) {
+            updateBackCallbackEnabled()
             return
         }
         if (!moveTaskToBack(true)) {
             callback.isEnabled = false
             onBackPressedDispatcher.onBackPressed()
-            callback.isEnabled = true
+            callback.isEnabled = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                shouldInterceptBackNavigation()
         }
     }
 
@@ -1126,8 +1184,9 @@ class BrowserActivity :
         val findShowing = findInPageController?.isShowing == true
         val awesomeShowing = awesomeScreenController?.isShowing == true
         dynamicToolbarController.setLockedVisible(
-            isHomeVisible || awesomeShowing || findShowing,
+            isHomeVisible || awesomeShowing || findShowing || isImeVisible,
         )
+        updateBackCallbackEnabled()
     }
 
     private fun ensureFindInPageController(): FindInPageController {
@@ -1303,6 +1362,7 @@ class BrowserActivity :
         binding.browserToolbar.render(
             TabState(tabId = tab.id, url = homeUrl, isPrivate = tab.isPrivate),
         )
+        updateBackCallbackEnabled()
     }
 
     private fun switchToTab(tab: TabModel) {
@@ -1399,6 +1459,7 @@ class BrowserActivity :
             showCrashOverlay(isKilled = false)
         }
         tabManager.sleepIdleTabs(CorsacApplication.from(this).preferences.idleTabSleepTimeoutMs)
+        updateBackCallbackEnabled()
     }
 
     private fun applySystemBarPrivacyTint(isPrivate: Boolean) {
@@ -1441,6 +1502,7 @@ class BrowserActivity :
                     }
                 }
                 wasActiveSessionLoading = state.isLoading
+                updateBackCallbackEnabled()
             }
         }
         session.navigationListener = navigationListener

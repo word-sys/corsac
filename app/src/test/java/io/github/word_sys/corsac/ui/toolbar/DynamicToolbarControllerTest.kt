@@ -237,4 +237,135 @@ class DynamicToolbarControllerTest {
         assertEquals(0, layout.dynamicToolbarMaxHeight)
         assertEquals(0, layout.verticalClipping)
     }
+
+    @Test
+    fun scrollSnap_ignoresSmallJitterAndSnapsCleanlyOnceThresholdCrossed() {
+        val d1 = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 200,
+            deltaY = 20,
+            accumulatedDeltaY = 0,
+            toolbarHeightPx = h,
+            isTargetCollapsed = false,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(DynamicToolbarController.ScrollSnapAction.NONE, d1.action)
+        assertEquals(20, d1.nextAccumulatedDeltaY)
+
+        val d2 = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 240,
+            deltaY = 40,
+            accumulatedDeltaY = d1.nextAccumulatedDeltaY,
+            toolbarHeightPx = h,
+            isTargetCollapsed = false,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(DynamicToolbarController.ScrollSnapAction.COLLAPSE, d2.action)
+        assertEquals(0, d2.nextAccumulatedDeltaY)
+    }
+
+    @Test
+    fun scrollSnap_reversingDirectionResetsAccumulatorAndExpandsSmoothly() {
+        val down = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 300,
+            deltaY = 30,
+            accumulatedDeltaY = 0,
+            toolbarHeightPx = h,
+            isTargetCollapsed = false,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(30, down.nextAccumulatedDeltaY)
+
+        val reversedWhileShown = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 290,
+            deltaY = -10,
+            accumulatedDeltaY = down.nextAccumulatedDeltaY,
+            toolbarHeightPx = h,
+            isTargetCollapsed = false,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(DynamicToolbarController.ScrollSnapAction.NONE, reversedWhileShown.action)
+        assertEquals(0, reversedWhileShown.nextAccumulatedDeltaY)
+
+        val smallUp = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 270,
+            deltaY = -20,
+            accumulatedDeltaY = 0,
+            toolbarHeightPx = h,
+            isTargetCollapsed = true,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(DynamicToolbarController.ScrollSnapAction.NONE, smallUp.action)
+        assertEquals(-20, smallUp.nextAccumulatedDeltaY)
+
+        val snapUp = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 240,
+            deltaY = -30,
+            accumulatedDeltaY = smallUp.nextAccumulatedDeltaY,
+            toolbarHeightPx = h,
+            isTargetCollapsed = true,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(DynamicToolbarController.ScrollSnapAction.EXPAND, snapUp.action)
+        assertEquals(0, snapUp.nextAccumulatedDeltaY)
+    }
+
+    @Test
+    fun scrollSnap_topOfPageAlwaysExpandsWhenCollapsed() {
+        val expand = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 0,
+            deltaY = -5,
+            accumulatedDeltaY = 0,
+            toolbarHeightPx = h,
+            isTargetCollapsed = true,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(DynamicToolbarController.ScrollSnapAction.EXPAND, expand.action)
+        assertEquals(0, expand.nextAccumulatedDeltaY)
+
+        val stay = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 0,
+            deltaY = 0,
+            accumulatedDeltaY = 20,
+            toolbarHeightPx = h,
+            isTargetCollapsed = false,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(DynamicToolbarController.ScrollSnapAction.NONE, stay.action)
+        assertEquals(0, stay.nextAccumulatedDeltaY)
+    }
+
+    @Test
+    fun scrollSnap_doesNotCollapseNearTopBeforeHalfToolbarHeight() {
+        val nearTop = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 80,
+            deltaY = 80,
+            accumulatedDeltaY = 0,
+            toolbarHeightPx = h,
+            isTargetCollapsed = false,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(DynamicToolbarController.ScrollSnapAction.NONE, nearTop.action)
+        assertEquals(80, nearTop.nextAccumulatedDeltaY)
+
+        val pastHalf = DynamicToolbarController.evaluateScrollSnap(
+            scrollY = 120,
+            deltaY = 40,
+            accumulatedDeltaY = nearTop.nextAccumulatedDeltaY,
+            toolbarHeightPx = h,
+            isTargetCollapsed = false,
+            hideTriggerDeltaPx = 54,
+            showTriggerDeltaPx = 42,
+        )
+        assertEquals(DynamicToolbarController.ScrollSnapAction.COLLAPSE, pastHalf.action)
+        assertEquals(0, pastHalf.nextAccumulatedDeltaY)
+    }
 }

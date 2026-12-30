@@ -160,8 +160,20 @@ class FindInPageController(
             binding.findRoot.visibility = View.GONE
         }
         resetMatchUi()
+        binding.findRoot.translationY = 0f
         onVisibilityChanged(false)
         return true
+    }
+
+    fun setImeGlideOffset(offsetPx: Float) {
+        val target = if (_isShowing && toolbarPositionProvider() == ToolbarPosition.BOTTOM && !offsetPx.isNaN()) {
+            offsetPx
+        } else {
+            0f
+        }
+        if (binding.findRoot.translationY != target) {
+            binding.findRoot.translationY = target
+        }
     }
 
     fun onToolbarPositionChanged() {

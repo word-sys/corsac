@@ -27,6 +27,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
 import androidx.core.os.BundleCompat
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.lifecycle.lifecycleScope
@@ -46,6 +47,7 @@ import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.ui.BrowserActivity
 import io.github.word_sys.corsac.ui.WebContextMenuDialog
+import io.github.word_sys.corsac.ui.insets.EdgeToEdgeHelper
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.ThemeController
@@ -70,6 +72,7 @@ class CustomTabActivity : AppCompatActivity() {
     private lateinit var corsacSession: CorsacSession
     private lateinit var permissionDelegate: SessionPermissionDelegate
     private lateinit var fullscreenManager: FullscreenManager
+    private var backCallback: OnBackPressedCallback? = null
     private var crashBannerBinding: ViewCrashBannerBinding? = null
     private var overflowPopup: PopupWindow? = null
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
@@ -146,6 +149,8 @@ class CustomTabActivity : AppCompatActivity() {
                 binding.swipeRefresh.isRefreshing = false
             }
             fullscreenManager.onFullScreenChanged(fullScreen)
+            ViewCompat.requestApplyInsets(binding.customTabRoot)
+            updateBackCallbackEnabled()
         }
 
         override fun onContextMenu(screenX: Int, screenY: Int, element: ContextElement) {
@@ -219,6 +224,12 @@ class CustomTabActivity : AppCompatActivity() {
 
         permissionDelegate = SessionPermissionDelegate(this)
         fullscreenManager = FullscreenManager(this) { binding.customTabToolbar }
+        EdgeToEdgeHelper.applyEdgeToEdgeInsets(
+            window = window,
+            rootView = binding.customTabRoot,
+            includeIme = true,
+            isFullscreenProvider = { fullscreenManager.isFullscreen },
+        )
 
         corsacSession = CorsacSession(
             tabId = "custom-tab-${UUID.randomUUID()}",
@@ -280,25 +291,30 @@ class CustomTabActivity : AppCompatActivity() {
             binding.customTabTitle.text = getString(R.string.custom_tab_loading)
         }
 
-        onBackPressedDispatcher.addCallback(
-            this,
-            object : OnBackPressedCallback(true) {
-                override fun handleOnBackPressed() {
-                    if (fullscreenManager.onBackPressed(corsacSession.session)) {
-                        return
-                    }
-                    if (overflowPopup?.isShowing == true) {
-                        overflowPopup?.dismiss()
-                        return
-                    }
-                    if (corsacSession.state.canGoBack) {
-                        corsacSession.goBack()
-                        return
-                    }
-                    finish()
+        val callback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() {
+                if (fullscreenManager.onBackPressed(corsacSession.session)) {
+                    ViewCompat.requestApplyInsets(binding.customTabRoot)
+                    updateBackCallbackEnabled()
+                    return
                 }
-            },
-        )
+                if (overflowPopup?.isShowing == true) {
+                    overflowPopup?.dismiss()
+                    updateBackCallbackEnabled()
+                    return
+                }
+                if (corsacSession.state.canGoBack) {
+                    corsacSession.goBack()
+                    updateBackCallbackEnabled()
+                    return
+                }
+                updateBackCallbackEnabled()
+                finish()
+            }
+        }
+        backCallback = callback
+        onBackPressedDispatcher.addCallback(this, callback)
+        updateBackCallbackEnabled()
 
         corsacSession.loadUrl(config.url)
     }
@@ -463,6 +479,14 @@ class CustomTabActivity : AppCompatActivity() {
         if (!state.isCrashed && !state.isSuspended) {
             hideCrashBanner()
         }
+        updateBackCallbackEnabled()
+    }
+
+    private fun updateBackCallbackEnabled() {
+        backCallback?.isEnabled =
+            (::fullscreenManager.isInitialized && fullscreenManager.isFullscreen) ||
+            overflowPopup?.isShowing == true ||
+            (::corsacSession.isInitialized && corsacSession.state.canGoBack)
     }
 
     private fun showSecurityDialog() {
@@ -631,7 +655,10 @@ class CustomTabActivity : AppCompatActivity() {
             isOutsideTouchable = true
             elevation = 0f
             animationStyle = R.style.Animation_Corsac_PopupTop
-            setOnDismissListener { overflowPopup = null }
+            setOnDismissListener {
+                overflowPopup = null
+                updateBackCallbackEnabled()
+            }
         }
         ThemeApplier.applyPopupSurface(
             this,
@@ -650,6 +677,7 @@ class CustomTabActivity : AppCompatActivity() {
 
         overflowPopup = popup
         popup.showAtLocation(binding.btnMenu, Gravity.TOP or Gravity.START, x, y)
+        updateBackCallbackEnabled()
     }
 
     private fun openInCorsac(url: String, closeAfter: Boolean) {

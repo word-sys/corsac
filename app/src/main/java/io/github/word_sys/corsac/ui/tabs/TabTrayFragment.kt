@@ -18,6 +18,7 @@ import android.widget.PopupWindow
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.recyclerview.widget.GridLayoutManager
@@ -30,6 +31,7 @@ import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
+import io.github.word_sys.corsac.ui.insets.EdgeToEdgeHelper
 import io.github.word_sys.corsac.util.WindowSecurityHelper
 import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
 import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
@@ -125,6 +127,8 @@ class TabTrayFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        EdgeToEdgeHelper.enableEdgeToEdge(dialog?.window)
+        _binding?.tabTrayRoot?.let { ViewCompat.requestApplyInsets(it) }
         val protectPrivate = CorsacPreferences(requireContext()).privateFlagSecureEnabled
         WindowSecurityHelper.applySecureFlag(
             dialog?.window,
@@ -143,6 +147,11 @@ class TabTrayFragment : DialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        EdgeToEdgeHelper.applyEdgeToEdgeInsets(
+            window = dialog?.window,
+            rootView = binding.tabTrayRoot,
+            includeIme = true,
+        )
 
         refreshContainersCache()
         val trayAdapter = TabTrayAdapter(

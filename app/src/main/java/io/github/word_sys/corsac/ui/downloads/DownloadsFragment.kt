@@ -17,6 +17,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import androidx.core.view.ViewCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
@@ -28,6 +29,7 @@ import io.github.word_sys.corsac.downloads.CorsacDownloadManager
 import io.github.word_sys.corsac.storage.dao.DownloadDao
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
+import io.github.word_sys.corsac.ui.insets.EdgeToEdgeHelper
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -91,6 +93,8 @@ class DownloadsFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        EdgeToEdgeHelper.enableEdgeToEdge(dialog?.window)
+        _binding?.downloadsRoot?.let { ViewCompat.requestApplyInsets(it) }
         val tokens = ThemeController.activeTokens(dialog?.context ?: requireContext())
         _binding?.let { ThemeApplier.applyFullScreenDialogChrome(dialog, it.downloadsRoot, tokens) }
             ?: ThemeApplier.applySystemBars(dialog?.window, tokens)
@@ -107,6 +111,11 @@ class DownloadsFragment : DialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        EdgeToEdgeHelper.applyEdgeToEdgeInsets(
+            window = dialog?.window,
+            rootView = binding.downloadsRoot,
+            includeIme = true,
+        )
 
         val tokens = ThemeController.activeTokens(view.context)
         ThemeApplier.applyFullScreenDialogChrome(dialog, binding.downloadsRoot, tokens)

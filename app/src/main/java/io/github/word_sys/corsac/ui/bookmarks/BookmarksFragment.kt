@@ -9,7 +9,6 @@ import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -18,9 +17,12 @@ import android.widget.LinearLayout
 import android.widget.PopupWindow
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.ComponentDialog
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
@@ -33,6 +35,7 @@ import io.github.word_sys.corsac.storage.BookmarkHtmlCodec
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.entity.BookmarkEntity
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
+import io.github.word_sys.corsac.ui.insets.EdgeToEdgeHelper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -56,6 +59,7 @@ class BookmarksFragment : DialogFragment() {
     private lateinit var repository: BookmarkRepository
     private var adapter: BookmarksAdapter? = null
     private var menuPopup: PopupWindow? = null
+    private var backCallback: OnBackPressedCallback? = null
     private var loadJob: Job? = null
     private var currentFolderId: Long = BookmarkEntity.ROOT_FOLDER_ID
     private var currentQuery: String = ""
@@ -109,24 +113,39 @@ class BookmarksFragment : DialogFragment() {
         return super.onCreateDialog(savedInstanceState).apply {
             window?.setElevation(0f)
             window?.setWindowAnimations(R.style.Animation_Corsac_Panel)
-            setOnKeyListener { _, keyCode, event ->
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
-                    if (menuPopup?.isShowing == true) {
-                        menuPopup?.dismiss()
-                        return@setOnKeyListener true
-                    }
-                    if (currentQuery.isNotEmpty()) {
-                        binding.bookmarksSearchInput.setText("")
-                        return@setOnKeyListener true
-                    }
-                    if (currentFolderId != BookmarkEntity.ROOT_FOLDER_ID) {
-                        navigateUpOneFolder()
-                        return@setOnKeyListener true
+            val componentDialog = this as? ComponentDialog
+            if (componentDialog != null) {
+                val callback = object : OnBackPressedCallback(false) {
+                    override fun handleOnBackPressed() {
+                        if (menuPopup?.isShowing == true) {
+                            menuPopup?.dismiss()
+                            updateBackCallbackEnabled()
+                            return
+                        }
+                        if (currentQuery.isNotEmpty()) {
+                            _binding?.bookmarksSearchInput?.setText("")
+                            updateBackCallbackEnabled()
+                            return
+                        }
+                        if (currentFolderId != BookmarkEntity.ROOT_FOLDER_ID) {
+                            navigateUpOneFolder()
+                            return
+                        }
+                        updateBackCallbackEnabled()
                     }
                 }
-                false
+                backCallback = callback
+                componentDialog.onBackPressedDispatcher.addCallback(componentDialog, callback)
+                updateBackCallbackEnabled()
             }
         }
+    }
+
+    private fun updateBackCallbackEnabled() {
+        backCallback?.isEnabled =
+            (menuPopup?.isShowing == true) ||
+            currentQuery.isNotEmpty() ||
+            currentFolderId != BookmarkEntity.ROOT_FOLDER_ID
     }
 
     override fun onStart() {
@@ -135,6 +154,8 @@ class BookmarksFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        EdgeToEdgeHelper.enableEdgeToEdge(dialog?.window)
+        _binding?.bookmarksRoot?.let { ViewCompat.requestApplyInsets(it) }
         val tokens = ThemeController.activeTokens(dialog?.context ?: requireContext())
         _binding?.let { ThemeApplier.applyFullScreenDialogChrome(dialog, it.bookmarksRoot, tokens) }
             ?: ThemeApplier.applySystemBars(dialog?.window, tokens)
@@ -156,6 +177,11 @@ class BookmarksFragment : DialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        EdgeToEdgeHelper.applyEdgeToEdgeInsets(
+            window = dialog?.window,
+            rootView = binding.bookmarksRoot,
+            includeIme = true,
+        )
 
         val tokens = ThemeController.activeTokens(view.context)
         ThemeApplier.applyFullScreenDialogChrome(dialog, binding.bookmarksRoot, tokens)
@@ -199,6 +225,7 @@ class BookmarksFragment : DialogFragment() {
                 currentQuery = s?.toString().orEmpty()
                 binding.bookmarksSearchClear.visibility =
                     if (currentQuery.isNotEmpty()) View.VISIBLE else View.GONE
+                updateBackCallbackEnabled()
                 reload()
             }
             override fun afterTextChanged(s: Editable?) {}
@@ -210,6 +237,7 @@ class BookmarksFragment : DialogFragment() {
     override fun onDismiss(dialog: DialogInterface) {
         menuPopup?.dismiss()
         menuPopup = null
+        updateBackCallbackEnabled()
         super.onDismiss(dialog)
     }
 
@@ -218,6 +246,7 @@ class BookmarksFragment : DialogFragment() {
         loadJob = null
         menuPopup?.dismiss()
         menuPopup = null
+        updateBackCallbackEnabled()
         binding.bookmarksRecycler.itemAnimator?.endAnimations()
         CorsacMotion.cancelAndReset(binding.bookmarksRecycler)
         adapter = null
@@ -228,6 +257,7 @@ class BookmarksFragment : DialogFragment() {
     private fun handleItemClick(item: BookmarkEntity) {
         if (item.isFolder) {
             currentFolderId = item.id
+            updateBackCallbackEnabled()
             if (currentQuery.isNotEmpty()) {
                 binding.bookmarksSearchInput.setText("")
             } else {
@@ -247,6 +277,7 @@ class BookmarksFragment : DialogFragment() {
             currentFolderId = current?.parentId
                 ?.takeIf { it != BookmarkEntity.ROOT_PARENT_ID }
                 ?: BookmarkEntity.ROOT_FOLDER_ID
+            updateBackCallbackEnabled()
             reload()
             _binding?.bookmarksRecycler?.let {
                 CorsacMotion.nudgeSwap(it, travelDp = 8f, durationMs = CorsacMotion.FAST_MS)
@@ -321,6 +352,7 @@ class BookmarksFragment : DialogFragment() {
                 setOnClickListener {
                     if (!isLast) {
                         currentFolderId = folder.id
+                        updateBackCallbackEnabled()
                         reload()
                     }
                 }
@@ -408,7 +440,10 @@ class BookmarksFragment : DialogFragment() {
             isOutsideTouchable = true
             elevation = 0f
             animationStyle = R.style.Animation_Corsac_PopupTop
-            setOnDismissListener { menuPopup = null }
+            setOnDismissListener {
+                menuPopup = null
+                updateBackCallbackEnabled()
+            }
         }
         ThemeApplier.applyPopupSurface(ctx, container, popup, tokens)
         val location = IntArray(2)
@@ -419,6 +454,7 @@ class BookmarksFragment : DialogFragment() {
         val y = location[1] + anchor.height
         menuPopup = popup
         popup.showAtLocation(anchor, Gravity.TOP or Gravity.START, x, y)
+        updateBackCallbackEnabled()
     }
 
     private fun showItemActionsDialog(item: BookmarkEntity) {
@@ -526,6 +562,7 @@ class BookmarksFragment : DialogFragment() {
                     repository.deleteRecursively(item.id)
                     if (currentFolderId == item.id) {
                         currentFolderId = BookmarkEntity.ROOT_FOLDER_ID
+                        updateBackCallbackEnabled()
                     }
                     reload()
                 }

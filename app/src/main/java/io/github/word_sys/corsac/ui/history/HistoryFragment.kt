@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
@@ -23,6 +24,7 @@ import io.github.word_sys.corsac.databinding.FragmentHistoryBinding
 import io.github.word_sys.corsac.storage.HistoryRepository
 import io.github.word_sys.corsac.storage.entity.HistoryEntity
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
+import io.github.word_sys.corsac.ui.insets.EdgeToEdgeHelper
 import java.util.Calendar
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -78,6 +80,8 @@ class HistoryFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        EdgeToEdgeHelper.enableEdgeToEdge(dialog?.window)
+        _binding?.historyRoot?.let { ViewCompat.requestApplyInsets(it) }
         val tokens = ThemeController.activeTokens(dialog?.context ?: requireContext())
         _binding?.let { ThemeApplier.applyFullScreenDialogChrome(dialog, it.historyRoot, tokens) }
             ?: ThemeApplier.applySystemBars(dialog?.window, tokens)
@@ -94,6 +98,11 @@ class HistoryFragment : DialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        EdgeToEdgeHelper.applyEdgeToEdgeInsets(
+            window = dialog?.window,
+            rootView = binding.historyRoot,
+            includeIme = true,
+        )
 
         val tokens = ThemeController.activeTokens(view.context)
         ThemeApplier.applyFullScreenDialogChrome(dialog, binding.historyRoot, tokens)

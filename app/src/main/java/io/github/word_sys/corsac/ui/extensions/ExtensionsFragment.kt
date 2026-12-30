@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
@@ -24,6 +25,7 @@ import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.extensions.ExtensionManager
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
+import io.github.word_sys.corsac.ui.insets.EdgeToEdgeHelper
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.mozilla.geckoview.WebExtension
@@ -94,6 +96,8 @@ class ExtensionsFragment : DialogFragment() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
         )
+        EdgeToEdgeHelper.enableEdgeToEdge(dialog?.window)
+        _binding?.extensionsRoot?.let { ViewCompat.requestApplyInsets(it) }
         val ctx = dialog?.context ?: requireContext()
         val tokens = ThemeController.activeTokens(ctx)
         _binding?.let { ThemeApplier.applyFullScreenDialogChrome(dialog, it.extensionsRoot, tokens) }
@@ -111,6 +115,11 @@ class ExtensionsFragment : DialogFragment() {
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
         super.onViewCreated(view, savedInstanceState)
+        EdgeToEdgeHelper.applyEdgeToEdgeInsets(
+            window = dialog?.window,
+            rootView = binding.extensionsRoot,
+            includeIme = true,
+        )
 
         val tokens = ThemeController.activeTokens(view.context)
         ThemeApplier.applyFullScreenDialogChrome(dialog, binding.extensionsRoot, tokens)

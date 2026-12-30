@@ -7,6 +7,7 @@ import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
@@ -15,6 +16,7 @@ import androidx.preference.PreferenceFragmentCompat
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ActivitySettingsBinding
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
+import io.github.word_sys.corsac.ui.insets.EdgeToEdgeHelper
 
 interface SettingsTitleProvider {
     fun getSettingsTitle(context: Context): CharSequence
@@ -24,6 +26,7 @@ class SettingsActivity :
     AppCompatActivity(),
     PreferenceFragmentCompat.OnPreferenceStartFragmentCallback {
     private lateinit var binding: ActivitySettingsBinding
+    private lateinit var backCallback: OnBackPressedCallback
     private var appliedThemePalette: AppThemePalette = AppThemePalette.LIGHT
     private var appliedThemeSignature: String = ""
 
@@ -33,6 +36,11 @@ class SettingsActivity :
         super.onCreate(savedInstanceState)
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        EdgeToEdgeHelper.applyEdgeToEdgeInsets(
+            window = window,
+            rootView = binding.settingsRoot,
+            includeIme = true,
+        )
 
         val tokens = ThemeController.activeTokens(this)
         ThemeApplier.applySystemBars(window, tokens)
@@ -42,7 +50,9 @@ class SettingsActivity :
         binding.settingsToolbar.navigationIcon?.setTint(tokens.textPrimary)
 
         binding.settingsToolbar.setNavigationOnClickListener { handleBackNavigation() }
-        onBackPressedDispatcher.addCallback(this) { handleBackNavigation() }
+        backCallback = onBackPressedDispatcher.addCallback(this, enabled = false) {
+            handleBackNavigation()
+        }
         supportFragmentManager.addOnBackStackChangedListener { syncToolbarTitle() }
 
         if (savedInstanceState == null) {
@@ -101,6 +111,9 @@ class SettingsActivity :
     private fun syncToolbarTitle() {
         val current = supportFragmentManager.findFragmentById(R.id.settings_container)
         val backStackCount = supportFragmentManager.backStackEntryCount
+        if (::backCallback.isInitialized) {
+            backCallback.isEnabled = backStackCount > 0
+        }
         val backStackName = if (backStackCount > 0) {
             supportFragmentManager.getBackStackEntryAt(backStackCount - 1).name
         } else {

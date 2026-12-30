@@ -598,6 +598,12 @@ class TabManager(
         onPrivateContextCleared?.invoke()
     }
 
+    fun hasOpenParentForActiveTab(): Boolean {
+        val active = tabStore.activeTab() ?: return false
+        val parentId = active.parentTabId ?: return false
+        return tabStore.getTab(parentId) != null
+    }
+
     fun closeChildTabToParent(): ClosedTabsBatch? {
         val active = tabStore.activeTab() ?: return null
         val parentId = active.parentTabId ?: return null
