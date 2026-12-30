@@ -603,6 +603,7 @@
     <string name="settings_group_performance">Performance</string>
     <string name="pref_engine_performance_mode_title">Engine performance mode</string>
     <string name="pref_graphics_compat_mode_title">Graphics compatibility mode</string>
+    <string name="pref_av1_video_codec_title">AV1 video codec</string>
     <string name="pref_engine_diagnostics_title">Engine diagnostics</string>
     <string name="pref_engine_diagnostics_summary">View GPU driver, RAM tier, graphics mode, isolation, JIT, and cache settings</string>
     <string name="engine_diagnostics_title">Engine diagnostics</string>

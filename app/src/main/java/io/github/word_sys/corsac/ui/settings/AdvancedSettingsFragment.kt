@@ -183,6 +183,18 @@ class AdvancedSettingsFragment :
                 true
             }
 
+        findPreference<ListPreference>(CorsacPreferences.KEY_AV1_VIDEO_CODEC)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val policy = newValue as? String ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistAv1VideoCodecPolicyPref(policy)
+                Toast.makeText(
+                    requireContext(),
+                    R.string.pref_restart_required_notice,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                true
+            }
+
         findPreference<Preference>(KEY_ENGINE_DIAGNOSTICS)?.setOnPreferenceClickListener {
             EngineDiagnosticsDialog.show(requireActivity())
             true

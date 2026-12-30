@@ -146,6 +146,7 @@ class GeckoRuntimeManager(context: Context) {
             key == CorsacPreferences.KEY_REDUCE_VISUAL_EFFECTS ||
             key == CorsacPreferences.KEY_ENGINE_PERFORMANCE_MODE ||
             key == CorsacPreferences.KEY_GRAPHICS_COMPAT_MODE ||
+            key == CorsacPreferences.KEY_AV1_VIDEO_CODEC ||
             key == CorsacPreferences.KEY_HARDENED_JS_NO_JIT ||
             key == CorsacPreferences.KEY_PROXY_MODE ||
             key == CorsacPreferences.KEY_PROXY_HOST ||
@@ -210,6 +211,7 @@ class GeckoRuntimeManager(context: Context) {
                 proxyConfig = prefs.proxyConfig,
                 performanceMode = prefs.enginePerformanceMode,
                 graphicsCompatibilityMode = prefs.graphicsCompatibilityMode,
+                av1VideoCodecPolicy = prefs.av1VideoCodecPolicy,
             )
             val settings = buildRuntimeSettings(prefs, configFile, trrMode, trrUri)
 
@@ -406,6 +408,7 @@ class GeckoRuntimeManager(context: Context) {
             proxyConfig = prefs.proxyConfig,
             performanceMode = prefs.enginePerformanceMode,
             graphicsCompatibilityMode = prefs.graphicsCompatibilityMode,
+            av1VideoCodecPolicy = prefs.av1VideoCodecPolicy,
         )
     }
 
@@ -422,6 +425,7 @@ class GeckoRuntimeManager(context: Context) {
         proxyConfig: ProxyConfig = prefs.proxyConfig,
         performanceMode: String = prefs.enginePerformanceMode,
         graphicsCompatibilityMode: String = prefs.graphicsCompatibilityMode,
+        av1VideoCodecPolicy: String = prefs.av1VideoCodecPolicy,
     ) {
         ensureRuntimeConfigFile(
             sendDoNotTrack = sendDoNotTrack,
@@ -435,6 +439,7 @@ class GeckoRuntimeManager(context: Context) {
             proxyConfig = proxyConfig,
             performanceMode = performanceMode,
             graphicsCompatibilityMode = graphicsCompatibilityMode,
+            av1VideoCodecPolicy = av1VideoCodecPolicy,
         )
     }
 
@@ -477,6 +482,13 @@ class GeckoRuntimeManager(context: Context) {
         )
     }
 
+    fun persistAv1VideoCodecPolicyPref(policy: String) {
+        persistRuntimeConfigPrefs(
+            attachedPreferences ?: CorsacPreferences(appContext),
+            av1VideoCodecPolicy = policy,
+        )
+    }
+
     fun persistHardenedJsNoJitPref(enabled: Boolean) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), hardenedJsNoJit = enabled)
     }
@@ -497,10 +509,12 @@ class GeckoRuntimeManager(context: Context) {
         proxyConfig: ProxyConfig,
         performanceMode: String,
         graphicsCompatibilityMode: String = CorsacPreferences.GRAPHICS_MODE_AUTO,
+        av1VideoCodecPolicy: String = CorsacPreferences.AV1_POLICY_HARDWARE_ONLY,
     ): File {
         val tuning = resolveDeviceTuningProfile(appContext, performanceMode)
         val cachedGpu = GpuCompatibilityDetector.getInMemoryCached()
-        if (cachedGpu != null) {
+        val cachedMedia = MediaCodecCapabilityDetector.getInMemoryCached()
+        if (cachedGpu != null && cachedMedia != null) {
             val fastYaml = buildRuntimeConfigYaml(
                 sendDoNotTrack = sendDoNotTrack,
                 resistFingerprinting = resistFingerprinting,
@@ -514,6 +528,8 @@ class GeckoRuntimeManager(context: Context) {
                 proxyConfig = proxyConfig,
                 gpuProfile = cachedGpu.profile,
                 graphicsCompatibilityMode = graphicsCompatibilityMode,
+                hasHardwareAv1Decoder = cachedMedia.hasHardwareAv1Decoder,
+                av1VideoCodecPolicy = av1VideoCodecPolicy,
             )
             val cachedFile = cachedConfigFile
             if (cachedFile != null && cachedConfigYaml == fastYaml) {
@@ -522,6 +538,7 @@ class GeckoRuntimeManager(context: Context) {
         }
         val buildAndWrite = {
             val gpuProfile = GpuCompatibilityDetector.detectOrLoad(appContext).profile
+            val hasHardwareAv1 = MediaCodecCapabilityDetector.detectOrLoad(appContext).hasHardwareAv1Decoder
             val yaml = buildRuntimeConfigYaml(
                 sendDoNotTrack = sendDoNotTrack,
                 resistFingerprinting = resistFingerprinting,
@@ -535,6 +552,8 @@ class GeckoRuntimeManager(context: Context) {
                 proxyConfig = proxyConfig,
                 gpuProfile = gpuProfile,
                 graphicsCompatibilityMode = graphicsCompatibilityMode,
+                hasHardwareAv1Decoder = hasHardwareAv1,
+                av1VideoCodecPolicy = av1VideoCodecPolicy,
             )
             val cachedFile = cachedConfigFile
             if (cachedFile != null && cachedConfigYaml == yaml) {
@@ -825,6 +844,8 @@ class GeckoRuntimeManager(context: Context) {
             proxyConfig: ProxyConfig = ProxyConfig.DIRECT,
             gpuProfile: GpuProfile = GpuProfile.MODERN_GPU,
             graphicsCompatibilityMode: String = CorsacPreferences.GRAPHICS_MODE_AUTO,
+            hasHardwareAv1Decoder: Boolean = false,
+            av1VideoCodecPolicy: String = CorsacPreferences.AV1_POLICY_HARDWARE_ONLY,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
@@ -832,6 +853,10 @@ class GeckoRuntimeManager(context: Context) {
             val enableBackdropFilter = tuning.backdropFilterEnabled && !reduceVisualEffects
             val enableScrollDrivenAnimations = tuning.scrollDrivenAnimationsEnabled && !reduceVisualEffects
             val enableJit = !hardenedJsNoJit
+            val enableAv1 = MediaCodecCapabilityDetector.resolveAv1Enabled(
+                policy = av1VideoCodecPolicy,
+                hasHardwareAv1Decoder = hasHardwareAv1Decoder,
+            )
             val gpuPolicy = GpuCompatibilityDetector.resolvePolicy(
                 profile = gpuProfile,
                 tuning = tuning,
@@ -863,6 +888,7 @@ class GeckoRuntimeManager(context: Context) {
                 "  image.mem.decode_bytes_at_a_time: ${tuning.imageDecodeBytesAtATime}\n" +
                 "  image.mem.surfacecache.max_size_kb: ${tuning.imageSurfaceCacheMaxKb}\n" +
                 "  media.memory_cache_max_size: ${tuning.mediaMemoryCacheMaxKb}\n" +
+                "  media.av1.enabled: $enableAv1\n" +
                 "  browser.sessionhistory.max_total_viewers: ${tuning.bfcacheMaxTotalViewers}\n" +
                 "  dom.script_loader.bytecode_cache.enabled: true\n" +
                 "  dom.script_loader.bytecode_cache.strategy: ${tuning.jsBytecodeCacheStrategy}\n" +

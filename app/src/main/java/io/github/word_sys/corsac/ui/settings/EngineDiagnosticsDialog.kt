@@ -5,7 +5,6 @@ import android.app.Activity
 import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Typeface
-import android.media.MediaCodecList
 import android.os.Build
 import android.view.LayoutInflater
 import android.view.View
@@ -20,6 +19,7 @@ import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.engine.GpuCompatibilityDetector
 import io.github.word_sys.corsac.engine.GpuInfo
 import io.github.word_sys.corsac.engine.GpuProfile
+import io.github.word_sys.corsac.engine.MediaCodecCapabilityDetector
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import java.util.Locale
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -100,10 +100,15 @@ object EngineDiagnosticsDialog {
         } else {
             "Hardware WebRender"
         }
-        val av1StatusLabel = when (hasHardwareAv1Decoder) {
+        val av1BaseLabel = when (hasHardwareAv1Decoder) {
             true -> "Hardware decoder available"
             false -> "Unavailable (software only)"
             null -> "Unknown"
+        }
+        val av1StatusLabel = if (prefs.av1VideoCodecPolicy == CorsacPreferences.AV1_POLICY_ALWAYS) {
+            "$av1BaseLabel · Policy: Always allow"
+        } else {
+            av1BaseLabel
         }
         val buildStamp = "Mode: $modeLabel ($profileLabel)\n" +
             "Engine: $esrTag (${esrCommit.take(12)})\n" +
@@ -273,7 +278,8 @@ object EngineDiagnosticsDialog {
         val tuning = GeckoRuntimeManager.resolveDeviceTuningProfile(activity, prefs.enginePerformanceMode)
         val gpuInfo = GpuCompatibilityDetector.getInMemoryCached()
             ?: GpuCompatibilityDetector.detectOrLoad(activity)
-        val hasHardwareAv1 = detectHardwareAv1Decoder()
+        val hasHardwareAv1 = MediaCodecCapabilityDetector.getInMemoryCached()?.hasHardwareAv1Decoder
+            ?: MediaCodecCapabilityDetector.detectOrLoad(activity).hasHardwareAv1Decoder
         val snapshot = buildSnapshot(
             prefs = prefs,
             tuning = tuning,
@@ -358,29 +364,6 @@ object EngineDiagnosticsDialog {
         ThemeApplier.applyDialogChrome(dialog, activity, tokens)
         dialog.show()
         return dialog
-    }
-
-    internal fun detectHardwareAv1Decoder(): Boolean = runCatching {
-        val codecs = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-        codecs.any { info ->
-            if (info.isEncoder) return@any false
-            val supportsAv1 = info.supportedTypes.any { it.equals("video/av01", ignoreCase = true) }
-            if (!supportsAv1) return@any false
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                !info.isSoftwareOnly
-            } else {
-                !isLikelySoftwareCodecName(info.name)
-            }
-        }
-    }.getOrDefault(false)
-
-    private fun isLikelySoftwareCodecName(name: String): Boolean {
-        val lower = name.lowercase(Locale.US)
-        return lower.startsWith("omx.google.") ||
-            lower.startsWith("c2.android.") ||
-            lower.startsWith("omx.ffmpeg.") ||
-            lower.startsWith("c2.ffmpeg.") ||
-            lower.contains(".sw.")
     }
 
     private fun onOff(enabled: Boolean): String = if (enabled) "On" else "Off"

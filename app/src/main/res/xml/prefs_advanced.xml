@@ -49,6 +49,15 @@
             app:title="@string/pref_graphics_compat_mode_title"
             app:useSimpleSummaryProvider="true" />
 
+        <ListPreference
+            app:defaultValue="hardware_only"
+            app:entries="@array/pref_av1_video_codec_entries"
+            app:entryValues="@array/pref_av1_video_codec_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_av1_video_codec"
+            app:title="@string/pref_av1_video_codec_title"
+            app:useSimpleSummaryProvider="true" />
+
         <Preference
             app:iconSpaceReserved="false"
             app:key="pref_engine_diagnostics"

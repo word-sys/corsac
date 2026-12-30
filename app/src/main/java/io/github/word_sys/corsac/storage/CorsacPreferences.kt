@@ -193,6 +193,16 @@ class CorsacPreferences(context: Context) {
                 .apply()
         }
 
+    var av1VideoCodecPolicy: String
+        get() = normalizeAv1VideoCodecPolicy(
+            prefs.getString(KEY_AV1_VIDEO_CODEC, AV1_POLICY_HARDWARE_ONLY),
+        )
+        set(value) {
+            prefs.edit()
+                .putString(KEY_AV1_VIDEO_CODEC, normalizeAv1VideoCodecPolicy(value))
+                .apply()
+        }
+
     var appThemeValue: String?
         get() = prefs.getString(KEY_APP_THEME, null)?.takeIf { it.isNotBlank() }
         set(value) {
@@ -756,7 +766,13 @@ class CorsacPreferences(context: Context) {
         const val GRAPHICS_MODE_AUTO = "auto"
         const val GRAPHICS_MODE_HARDWARE = "hardware"
         const val GRAPHICS_MODE_SOFTWARE = "software"
+        const val KEY_AV1_VIDEO_CODEC = "pref_av1_video_codec"
+        const val AV1_POLICY_HARDWARE_ONLY = "hardware_only"
+        const val AV1_POLICY_ALWAYS = "always"
         const val KEY_IMAGE_LOADING_POLICY = "pref_image_loading_policy"
+
+        fun normalizeAv1VideoCodecPolicy(raw: String?): String =
+            if (raw == AV1_POLICY_ALWAYS) AV1_POLICY_ALWAYS else AV1_POLICY_HARDWARE_ONLY
 
         fun normalizeEnginePerformanceMode(raw: String?): String = when (raw) {
             PERF_MODE_BALANCED -> PERF_MODE_BALANCED
