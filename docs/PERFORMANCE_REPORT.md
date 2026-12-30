@@ -898,3 +898,10 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 | `v0.4.0` SHA-256 | `09966866e24683e00f16d79ec890ea4222d998d3f38ea8ffe7ee4e9e61aa4577` | — | — | `bba1981ab881263fd62245ff814ef45ee65517bd90e5abf611c6d1b2699fb8a4` | — | — |
 | `v0.5.0` SHA-256 | — | `2b92c72aacca70f0049be04e36e7df710e1444a6fbcfb7ce95ce3e6a86dbdc85` | — | — | `24b4bf001ef729eb5e6af74818f9afc1ff71d21b4966c06e4e2976869b433a63` | — |
 | Engine audit status | `PASS` | **`PASS`** (`minSdk=23`, `relr=relrhack-safe(7)`) | — | `PASS` | **`PASS`** (`minSdk=23`, `16 KB`, `relr=relrhack-safe(8)`) | — |
+
+## Benchmark Harness — Scroll-Jank & Cold-Link FCP
+
+- **`scripts/bench-scroll-jank.sh`** — Serves a self-contained 120-card HTML workload (sticky header, inline SVG icons, CSS grid/flex layout) over `adb reverse`, executes alternating touch-scroll swipes, resets and captures `dumpsys gfxinfo <pkg> framestats`, and reports `min`/`median`/`max` across runs for janky-frame percentage and `50th`/`90th`/`95th`/`99th` frame-time percentiles (supporting both standard summary lines and raw `---PROFILEDATA---` CSV fallback).
+  - Key flags: `--runs <N>`, `--swipes <N>`, `--swipe-ms <ms>`, `--settle-ms <ms>`, `--port <port>`, `--load-wait <seconds>`, `--package <pkg>`, `--activity <comp>`, `-s|--serial <id>`, `--json-out <path>`, `--dry-run`.
+- **`scripts/bench-cold-link.sh`** — Serves a local page over `adb reverse` using host monotonic timestamps (avoiding host/device clock skew) and `PerformanceObserver` (`first-contentful-paint`, with `requestAnimationFrame` fallback), launches cold `ACTION_VIEW` intents after `am force-stop`, and reports `min`/`median`/`max` across runs for `ColdLaunchToFCP`, `LaunchToHttpReq`, `PageFCP`, and `ActivityTotalTime`.
+  - Key flags: `--runs <N>`, `--port <port>`, `--timeout <seconds>`, `--cooldown <seconds>`, `--package <pkg>`, `--activity <comp>`, `--clean-primary`, `-s|--serial <id>`, `--json-out <path>`, `--dry-run`.
