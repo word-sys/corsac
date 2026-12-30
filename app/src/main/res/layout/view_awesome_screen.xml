@@ -112,6 +112,35 @@
             android:textStyle="bold" />
     </LinearLayout>
 
+    <HorizontalScrollView
+        android:id="@+id/awesome_engine_strip_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/corsacChromeBg"
+        android:clipToPadding="false"
+        android:overScrollMode="never"
+        android:paddingStart="@dimen/spacing_sm"
+        android:paddingTop="6dp"
+        android:paddingEnd="@dimen/spacing_sm"
+        android:paddingBottom="6dp"
+        android:scrollbars="none"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/awesome_engine_strip"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <View
+        android:id="@+id/awesome_engine_strip_divider"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="?attr/corsacChromeDivider"
+        android:visibility="gone" />
+
     <LinearLayout
         android:id="@+id/awesome_panel_tabs"
         android:layout_width="match_parent"

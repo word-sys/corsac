@@ -18,6 +18,7 @@ import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.util.AttributeSet
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
@@ -38,6 +39,7 @@ import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.ui.tabs.TabStripAdapter
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
 import io.github.word_sys.corsac.extensions.ExtensionActionState
+import io.github.word_sys.corsac.storage.SitePreferencesStore
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.util.IdnUrlGuard
 import java.util.Locale
@@ -103,6 +105,9 @@ class BrowserToolbarView @JvmOverloads constructor(
     private var lastRenderedPrivateForChrome: Boolean? = null
     private var hasRenderedContainer = false
     private var lastContainerKey: String? = null
+    private var lastOverrideZoomPercent: Int = SitePreferencesStore.DEFAULT_ZOOM_PERCENT
+    private var lastOverrideJsAllowed: Boolean = true
+    private var lastOverrideRenderedKey: String? = null
     internal var urlFormatCount: Int = 0
         private set
     private var progressAnimator: ObjectAnimator? = null
@@ -137,6 +142,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
         installUrlBarSwipeHandler()
         binding.btnSecurity.setOnClickListener { onSecurityClicked?.invoke() }
+        binding.toolbarOverrideBadge.setOnClickListener { onSecurityClicked?.invoke() }
         binding.btnReader.setOnClickListener { onReaderClicked?.invoke() }
         binding.btnReader.setOnLongClickListener {
             val handler = onReaderLongClicked ?: return@setOnLongClickListener false
@@ -372,6 +378,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         var downRawX = 0f
         var downRawY = 0f
         var dragAxis = ToolbarDragAxis.NONE
+        var thresholdHapticFired = false
 
         binding.urlDisplay.setOnTouchListener { v, event ->
             val canSwipe = swipeToSwitchTabsEnabled && onSwipeTab != null
@@ -384,6 +391,7 @@ class BrowserToolbarView @JvmOverloads constructor(
                     downRawX = event.rawX
                     downRawY = event.rawY
                     dragAxis = ToolbarDragAxis.NONE
+                    thresholdHapticFired = false
                     false
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -409,11 +417,21 @@ class BrowserToolbarView @JvmOverloads constructor(
                     }
                     when (dragAxis) {
                         ToolbarDragAxis.HORIZONTAL -> {
+                            if (!thresholdHapticFired && abs(dx) >= swipeThresholdPx) {
+                                thresholdHapticFired = true
+                                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
                             binding.urlDisplay.translationX =
                                 (dx * SWIPE_DRAG_DAMPING).coerceIn(-maxSwipeDragPx, maxSwipeDragPx)
                             true
                         }
                         ToolbarDragAxis.VERTICAL -> {
+                            if (!thresholdHapticFired &&
+                                shouldTriggerPullTabTray(dy, toolbarPosition, pullThresholdPx)
+                            ) {
+                                thresholdHapticFired = true
+                                v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
                             binding.urlDisplay.translationY =
                                 (dy * PULL_DRAG_DAMPING).coerceIn(-maxPullDragPx, maxPullDragPx)
                             true
@@ -425,6 +443,7 @@ class BrowserToolbarView @JvmOverloads constructor(
                     val activeAxis = dragAxis
                     if (activeAxis == ToolbarDragAxis.NONE) return@setOnTouchListener false
                     dragAxis = ToolbarDragAxis.NONE
+                    thresholdHapticFired = false
                     v.parent?.requestDisallowInterceptTouchEvent(false)
                     when (activeAxis) {
                         ToolbarDragAxis.HORIZONTAL -> {
@@ -457,6 +476,7 @@ class BrowserToolbarView @JvmOverloads constructor(
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
+                    thresholdHapticFired = false
                     if (dragAxis != ToolbarDragAxis.NONE) {
                         dragAxis = ToolbarDragAxis.NONE
                         v.parent?.requestDisallowInterceptTouchEvent(false)
@@ -579,6 +599,49 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
     }
 
+    fun setSiteOverrideBadge(zoomPercent: Int, javascriptAllowed: Boolean) {
+        lastOverrideZoomPercent = SitePreferencesStore.clampZoomPercent(zoomPercent)
+        lastOverrideJsAllowed = javascriptAllowed
+        renderSiteOverrideBadge(force = false)
+    }
+
+    private fun renderSiteOverrideBadge(force: Boolean) {
+        val label = formatSiteOverrideBadge(
+            zoomPercent = lastOverrideZoomPercent,
+            javascriptAllowed = lastOverrideJsAllowed,
+            jsOffLabel = context.getString(R.string.toolbar_override_js_off),
+        )
+        val key = "$isPrivateMode:${tokens.accent}:${label.orEmpty()}"
+        if (!force && key == lastOverrideRenderedKey) return
+        lastOverrideRenderedKey = key
+        if (label == null) {
+            binding.toolbarOverrideBadge.visibility = View.GONE
+            return
+        }
+        val activeAccent = if (isPrivateMode) {
+            tokens.privateAccent ?: ContextCompat.getColor(context, R.color.private_accent)
+        } else {
+            tokens.accent
+        }
+        val surfaceFill = if (isPrivateMode) {
+            ContextCompat.getColor(context, R.color.private_chrome_surface)
+        } else {
+            tokens.surfaceElevated
+        }
+        val strokePx = (1f * resources.displayMetrics.density).toInt().coerceAtLeast(1)
+        binding.toolbarOverrideBadge.text = label
+        binding.toolbarOverrideBadge.setTextColor(activeAccent)
+        binding.toolbarOverrideBadge.background = CorsacDrawableFactory.surface(
+            context = context,
+            fillColor = surfaceFill,
+            strokeColor = activeAccent,
+            shapeStyle = uiSurfaceStyle.shapeStyle,
+            slot = ShapeSlot.SMALL,
+            strokeWidthPx = strokePx,
+        )
+        binding.toolbarOverrideBadge.visibility = View.VISIBLE
+    }
+
     fun setContainer(container: TabContainer?) {
         val key = if (container == null || isPrivateMode) {
             null
@@ -649,6 +712,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         lastIsLoading = null
         hasRenderedContainer = false
         lastContainerKey = null
+        lastOverrideRenderedKey = null
         if (isPrivate) {
             binding.toolbarContainerBadge.visibility = View.GONE
         }
@@ -707,6 +771,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         binding.tabStripDivider.setBackgroundColor(dividerColor)
         tabStripAdapter?.setThemeTokens(tokens)
         tabStripAdapter?.setPrivacyMode(isPrivate)
+        renderSiteOverrideBadge(force = true)
 
         binding.tabCounterText.setTextColor(primaryTint)
         val strokeWidth = resources.getDimensionPixelSize(R.dimen.tab_counter_stroke)
@@ -837,6 +902,21 @@ class BrowserToolbarView @JvmOverloads constructor(
         private const val PULL_VERTICAL_BIAS = 1.25f
         const val WIDE_VIEWPORT_MIN_DP = 600
         const val MIN_SPLIT_TAB_STRIP_WIDTH_DP = 480
+
+        fun formatSiteOverrideBadge(
+            zoomPercent: Int,
+            javascriptAllowed: Boolean,
+            jsOffLabel: String = "JS OFF",
+        ): String? {
+            val parts = ArrayList<String>(2)
+            if (zoomPercent != SitePreferencesStore.DEFAULT_ZOOM_PERCENT) {
+                parts.add("$zoomPercent%")
+            }
+            if (!javascriptAllowed) {
+                parts.add(jsOffLabel)
+            }
+            return if (parts.isEmpty()) null else parts.joinToString(" · ")
+        }
 
         fun shouldShowTabStrip(
             prefEnabled: Boolean,

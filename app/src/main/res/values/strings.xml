@@ -4,6 +4,8 @@
     <string name="app_name">Corsac</string>
     <string name="url_bar_hint">Search or enter address</string>
     <string name="cd_site_security">Site security information</string>
+    <string name="cd_site_override_badge">Active site override</string>
+    <string name="toolbar_override_js_off">JS OFF</string>
     <string name="cd_reader_mode">Toggle Reader Mode</string>
     <string name="cd_exit_reader_mode">Exit Reader Mode</string>
     <string name="reader_mode_unavailable">Reader Mode is not available for this page</string>

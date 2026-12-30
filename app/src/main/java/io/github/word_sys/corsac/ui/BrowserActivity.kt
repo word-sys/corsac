@@ -1356,6 +1356,7 @@ class BrowserActivity :
         val controller = AwesomeScreenController(
             binding = awesomeBinding,
             searchTemplateProvider = { searchEngineStore.getActiveEngine().searchUrlTemplate },
+            searchEnginesProvider = { searchEngineStore.getAllEngines() },
             onNavigate = { url -> loadUrlInActiveTab(url) },
             onVisibilityChanged = { updateToolbarLock() },
             toolbarPositionProvider = { toolbarPositionController.position },
@@ -1507,6 +1508,10 @@ class BrowserActivity :
         binding.browserToolbar.render(
             TabState(tabId = tab.id, url = homeUrl, isPrivate = tab.isPrivate),
         )
+        binding.browserToolbar.setSiteOverrideBadge(
+            zoomPercent = io.github.word_sys.corsac.storage.SitePreferencesStore.DEFAULT_ZOOM_PERCENT,
+            javascriptAllowed = true,
+        )
         val app = CorsacApplication.from(this)
         app.runtimeManager.applySiteZoomPercent(
             zoomPercent = io.github.word_sys.corsac.storage.SitePreferencesStore.DEFAULT_ZOOM_PERCENT,
@@ -1553,6 +1558,10 @@ class BrowserActivity :
             applySystemBarPrivacyTint(tab.isPrivate)
             binding.browserToolbar.render(
                 TabState(tabId = tab.id, url = tab.url, isPrivate = tab.isPrivate),
+            )
+            binding.browserToolbar.setSiteOverrideBadge(
+                zoomPercent = io.github.word_sys.corsac.storage.SitePreferencesStore.DEFAULT_ZOOM_PERCENT,
+                javascriptAllowed = true,
             )
             val app = CorsacApplication.from(this)
             app.runtimeManager.applySiteZoomPercent(
@@ -1650,6 +1659,11 @@ class BrowserActivity :
             if (!isDestroyed) {
                 tabManager.syncSessionState(session.tabId, state)
                 binding.browserToolbar.render(state)
+                updateToolbarSiteOverrideBadge(
+                    url = state.url,
+                    isPrivate = session.isPrivate,
+                    javascriptAllowed = session.session.settings.allowJavascript,
+                )
                 if (!state.isLoading && binding.swipeRefresh.isRefreshing) {
                     binding.swipeRefresh.isRefreshing = false
                 }
@@ -1701,6 +1715,11 @@ class BrowserActivity :
             )
         }
         binding.browserToolbar.render(session.state)
+        updateToolbarSiteOverrideBadge(
+            url = session.state.url,
+            isPrivate = session.isPrivate,
+            javascriptAllowed = session.session.settings.allowJavascript,
+        )
         app.extensionManager.setActiveTabSession(session)
     }
 
@@ -2838,8 +2857,25 @@ class BrowserActivity :
 
     private fun toggleDesktopSiteForActiveTab() {
         val tabId = activeTabId ?: tabManager.tabStore.activeTabId() ?: return
-        val reader = CorsacApplication.from(this).readerModeController
+        val app = CorsacApplication.from(this)
+        val reader = app.readerModeController
         val session = activeSession
+        val targetUrl = session?.state?.url ?: tabManager.tabStore.getTab(tabId)?.url
+        val isPrivate = session?.isPrivate ?: (tabManager.tabStore.getTab(tabId)?.isPrivate == true)
+        val hasUaOverride = session?.userAgentOverride() != null ||
+            !app.sitePreferencesStore.getUserAgentSelection(targetUrl, isPrivate).isDefault
+        if (hasUaOverride) {
+            session?.setUserAgentOverride(null)
+            lifecycleScope.launch {
+                app.sitePreferencesStore.setUserAgentSelection(
+                    url = targetUrl,
+                    selection = io.github.word_sys.corsac.storage.SitePreferencesStore.UserAgentSelection(
+                        io.github.word_sys.corsac.storage.SitePreferencesStore.UserAgentPreset.DEFAULT,
+                    ),
+                    isPrivate = isPrivate,
+                )
+            }
+        }
         if (session != null && session.tabId == tabId && reader.isReaderActive(tabId)) {
             tabManager.toggleDesktopMode(tabId, reloadIfWarm = false)
             reader.exitReaderMode(session)
@@ -3123,7 +3159,14 @@ class BrowserActivity :
                 app.siteDataCleaner.clearHost(host, hostFlags)
             }.onSuccess {
                 if (isDestroyed) return@onSuccess
-                activeSession?.setUserAgentOverride(null)
+                activeSession?.let { active ->
+                    active.setUserAgentOverride(null)
+                    updateToolbarSiteOverrideBadge(
+                        url = active.state.url,
+                        isPrivate = active.isPrivate,
+                        javascriptAllowed = app.preferences.defaultJavascriptEnabled,
+                    )
+                }
                 app.runtimeManager.applySiteZoomPercent(
                     zoomPercent = io.github.word_sys.corsac.storage.SitePreferencesStore.DEFAULT_ZOOM_PERCENT,
                     prefs = app.preferences,
@@ -3135,6 +3178,31 @@ class BrowserActivity :
         }
     }
 
+    private fun updateToolbarSiteOverrideBadge(
+        url: String?,
+        isPrivate: Boolean,
+        javascriptAllowed: Boolean,
+    ) {
+        val normalized = url?.trim().orEmpty()
+        if (normalized.isEmpty() ||
+            HomeView.isHomeUrl(normalized) ||
+            normalized.startsWith("about:", ignoreCase = true) ||
+            normalized.startsWith("file:", ignoreCase = true)
+        ) {
+            binding.browserToolbar.setSiteOverrideBadge(
+                zoomPercent = io.github.word_sys.corsac.storage.SitePreferencesStore.DEFAULT_ZOOM_PERCENT,
+                javascriptAllowed = true,
+            )
+            return
+        }
+        val app = CorsacApplication.from(this)
+        val zoomPercent = app.sitePreferencesStore.getZoomPercent(normalized, isPrivate)
+        binding.browserToolbar.setSiteOverrideBadge(
+            zoomPercent = zoomPercent,
+            javascriptAllowed = javascriptAllowed,
+        )
+    }
+
     private fun updateZoomForSession(session: CorsacSession, zoomPercent: Int) {
         val app = CorsacApplication.from(this)
         val url = session.state.url
@@ -3144,6 +3212,12 @@ class BrowserActivity :
             prefs = app.preferences,
             systemFontScale = resources.configuration.fontScale,
         )
+        if (activeSession?.tabId == session.tabId) {
+            binding.browserToolbar.setSiteOverrideBadge(
+                zoomPercent = zoomPercent,
+                javascriptAllowed = session.session.settings.allowJavascript,
+            )
+        }
         lifecycleScope.launch {
             app.sitePreferencesStore.setZoomPercent(
                 url = url,
@@ -3176,6 +3250,9 @@ class BrowserActivity :
         val url = session.state.url
         val isPrivate = session.isPrivate
         val app = CorsacApplication.from(this@BrowserActivity)
+        if (activeSession?.tabId == session.tabId) {
+            updateToolbarSiteOverrideBadge(url, isPrivate, enabled)
+        }
         lifecycleScope.launch {
             app.siteJavaScriptStore.setJavascriptAllowed(
                 url = url,

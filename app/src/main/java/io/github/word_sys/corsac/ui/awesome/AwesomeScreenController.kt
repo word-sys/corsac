@@ -11,6 +11,8 @@ import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
+import android.widget.TextView
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -47,6 +49,7 @@ import io.github.word_sys.corsac.ui.settings.ThemeController
 class AwesomeScreenController(
     private val binding: ViewAwesomeScreenBinding,
     private val searchTemplateProvider: () -> String = { UrlClassifier.DEFAULT_SEARCH_TEMPLATE },
+    private val searchEnginesProvider: () -> List<SearchEngine> = { emptyList() },
     private val onNavigate: (String) -> Unit,
     private val onQueryChanged: (String) -> Unit = {},
     private val onVisibilityChanged: (Boolean) -> Unit = {},
@@ -83,6 +86,7 @@ class AwesomeScreenController(
     private var panelLoadJob: Job? = null
     private var _isShowing = false
     private var activeTokens: ResolvedThemeTokens = ThemeController.activeTokens(context)
+    private var lastEngineChipSignature: String? = null
 
     val isShowing: Boolean
         get() = _isShowing
@@ -120,6 +124,7 @@ class AwesomeScreenController(
                     }
                     if (!suppressInitialQueryChange) {
                         onQueryChanged(text)
+                        updateEngineChips(text)
                         if (liveSources != null) {
                             handleLiveQuery(text)
                         }
@@ -199,6 +204,7 @@ class AwesomeScreenController(
         CorsacMotion.cancelAndReset(binding.awesomeBtnClear)
         setShowingTopSites(true)
         updatePasteAndGoChip(currentUrl)
+        updateEngineChips(displayValue)
         binding.awesomeUrlInput.requestFocus()
         binding.awesomeUrlBox.isActivated = true
         binding.awesomeUrlInput.post { showKeyboard() }
@@ -364,6 +370,10 @@ class AwesomeScreenController(
         binding.awesomeTabTopSitesIndicator.setBackgroundColor(tokens.accent)
         binding.awesomeTabBookmarksIndicator.setBackgroundColor(tokens.accent)
         binding.awesomeTabHistoryIndicator.setBackgroundColor(tokens.accent)
+        binding.awesomeEngineStripScroll.setBackgroundColor(tokens.bg)
+        binding.awesomeEngineStripDivider.setBackgroundColor(tokens.divider)
+        lastEngineChipSignature = null
+        updateEngineChips(binding.awesomeUrlInput.text?.toString().orEmpty())
         applyPanelTabUi()
     }
 
@@ -470,6 +480,7 @@ class AwesomeScreenController(
             binding.awesomeRoot.visibility = View.GONE
         }
         onQueryChanged("")
+        updateEngineChips("")
         onVisibilityChanged(false)
     }
 
@@ -508,6 +519,70 @@ class AwesomeScreenController(
         onNavigate(targetUrl)
     }
 
+    private fun updateEngineChips(rawQuery: String) {
+        val engines = searchEnginesProvider()
+        val show = shouldShowEngineChips(rawQuery, engines.size)
+        if (!show) {
+            binding.awesomeEngineStripScroll.visibility = View.GONE
+            binding.awesomeEngineStripDivider.visibility = View.GONE
+            return
+        }
+        val activeEngineId = liveSources?.searchEngineProvider?.invoke()?.id
+        val signature = buildString {
+            append(activeTokens.bg).append(':').append(activeTokens.accent).append(':')
+            append(activeTokens.surface).append(':').append(activeTokens.divider).append(':')
+            append(activeTokens.textPrimary).append(':').append(activeEngineId.orEmpty()).append(':')
+            engines.forEach { append(it.id).append(',') }
+        }
+        if (signature != lastEngineChipSignature) {
+            lastEngineChipSignature = signature
+            val container = binding.awesomeEngineStrip
+            container.removeAllViews()
+            val density = context.resources.displayMetrics.density
+            val padH = (10 * density).toInt()
+            val padV = (5 * density).toInt()
+            val marginEnd = (6 * density).toInt()
+            val strokePx = activeTokens.strokeWidthPx(density).coerceAtLeast(1)
+            for (engine in engines) {
+                val isDefault = engine.id == activeEngineId
+                val chip = TextView(context).apply {
+                    text = engine.name
+                    textSize = 11f
+                    isSingleLine = true
+                    setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    setPadding(padH, padV, padH, padV)
+                    setTextColor(if (isDefault) activeTokens.accent else activeTokens.textPrimary)
+                    background = CorsacDrawableFactory.interactiveSurface(
+                        context = context,
+                        fillColor = activeTokens.surface,
+                        strokeColor = if (isDefault) activeTokens.accent else activeTokens.divider,
+                        rippleColor = activeTokens.touchHighlight,
+                        shapeStyle = activeTokens.shapeStyle,
+                        slot = ShapeSlot.PILL,
+                        strokeWidthPx = strokePx,
+                    )
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply {
+                        setMargins(0, 0, marginEnd, 0)
+                    }
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        val query = binding.awesomeUrlInput.text?.toString().orEmpty()
+                        val searchUrl = buildEngineChipSearchUrl(query, engine) ?: return@setOnClickListener
+                        dismiss()
+                        onNavigate(searchUrl)
+                    }
+                }
+                container.addView(chip)
+            }
+        }
+        binding.awesomeEngineStripScroll.visibility = View.VISIBLE
+        binding.awesomeEngineStripDivider.visibility = View.VISIBLE
+    }
+
     private fun updatePasteAndGoChip(currentUrl: String) {
         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
         val clipItem = clipboard?.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)
@@ -538,6 +613,15 @@ class AwesomeScreenController(
         private const val MAX_BOOKMARK_RESULTS = 5
         private const val MAX_HISTORY_RESULTS = 6
         private const val MAX_PANEL_ITEMS = 50
+
+        fun shouldShowEngineChips(query: String, engineCount: Int): Boolean =
+            query.trim().isNotEmpty() && engineCount > 1
+
+        fun buildEngineChipSearchUrl(query: String, engine: SearchEngine): String? {
+            val trimmed = query.trim()
+            if (trimmed.isEmpty()) return null
+            return engine.buildSearchUrl(trimmed)
+        }
 
         fun preconnectUrlForItem(item: AwesomeItem, isPrivate: Boolean): String? {
             if (isPrivate) return null

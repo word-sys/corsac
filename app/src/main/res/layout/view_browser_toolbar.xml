@@ -106,6 +106,25 @@
                 android:textColorHint="?attr/corsacChromeTextSecondary"
                 android:textSize="14sp" />
 
+            <TextView
+                android:id="@+id/toolbar_override_badge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_sharp_ripple"
+                android:clickable="true"
+                android:contentDescription="@string/cd_site_override_badge"
+                android:focusable="true"
+                android:includeFontPadding="false"
+                android:paddingStart="5dp"
+                android:paddingTop="2dp"
+                android:paddingEnd="5dp"
+                android:paddingBottom="2dp"
+                android:singleLine="true"
+                android:textSize="11sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
             <ImageButton
                 android:id="@+id/btn_reader"
                 android:layout_width="32dp"

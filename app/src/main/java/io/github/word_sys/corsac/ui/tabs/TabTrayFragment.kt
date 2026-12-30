@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.DialogInterface
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
@@ -22,6 +23,8 @@ import androidx.core.view.ViewCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.DialogFragment
 import androidx.recyclerview.widget.GridLayoutManager
+import androidx.recyclerview.widget.ItemTouchHelper
+import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogTabTrayBinding
@@ -75,6 +78,7 @@ class TabTrayFragment : DialogFragment() {
 
     private var callbacks: Callbacks? = null
     private var adapter: TabTrayAdapter? = null
+    private var swipeHelper: ItemTouchHelper? = null
     private var menuPopup: PopupWindow? = null
     private var undoSnackbar: Snackbar? = null
     private var showingPrivate: Boolean = false
@@ -184,6 +188,67 @@ class TabTrayFragment : DialogFragment() {
         binding.tabTrayRecycler.setItemViewCacheSize(12)
         binding.tabTrayRecycler.adapter = trayAdapter
         binding.tabTrayRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()
+        swipeHelper?.attachToRecyclerView(null)
+        swipeHelper = ItemTouchHelper(
+            object : ItemTouchHelper.SimpleCallback(
+                0,
+                ItemTouchHelper.START or ItemTouchHelper.END,
+            ) {
+                override fun onMove(
+                    recyclerView: RecyclerView,
+                    viewHolder: RecyclerView.ViewHolder,
+                    target: RecyclerView.ViewHolder,
+                ): Boolean = false
+
+                override fun getSwipeDirs(
+                    recyclerView: RecyclerView,
+                    viewHolder: RecyclerView.ViewHolder,
+                ): Int {
+                    val pos = viewHolder.bindingAdapterPosition
+                    val tab = trayAdapter.currentList.getOrNull(pos)
+                    return if (canSwipeCloseTab(tab)) {
+                        super.getSwipeDirs(recyclerView, viewHolder)
+                    } else {
+                        0
+                    }
+                }
+
+                override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
+                    val pos = viewHolder.bindingAdapterPosition
+                    val tab = trayAdapter.currentList.getOrNull(pos) ?: return
+                    if (!canSwipeCloseTab(tab)) {
+                        trayAdapter.notifyItemChanged(pos)
+                        return
+                    }
+                    callbacks?.onCloseTab(tab)
+                }
+
+                override fun onChildDraw(
+                    c: Canvas,
+                    recyclerView: RecyclerView,
+                    viewHolder: RecyclerView.ViewHolder,
+                    dX: Float,
+                    dY: Float,
+                    actionState: Int,
+                    isCurrentlyActive: Boolean,
+                ) {
+                    val width = viewHolder.itemView.width
+                    if (actionState == ItemTouchHelper.ACTION_STATE_SWIPE && width > 0) {
+                        val fraction = (kotlin.math.abs(dX) / width.toFloat()).coerceIn(0f, 1f)
+                        viewHolder.itemView.alpha = 1f - 0.65f * fraction
+                    }
+                    super.onChildDraw(c, recyclerView, viewHolder, dX, dY, actionState, isCurrentlyActive)
+                }
+
+                override fun clearView(
+                    recyclerView: RecyclerView,
+                    viewHolder: RecyclerView.ViewHolder,
+                ) {
+                    viewHolder.itemView.alpha = 1f
+                    super.clearView(recyclerView, viewHolder)
+                }
+            },
+        ).also { it.attachToRecyclerView(binding.tabTrayRecycler) }
 
         binding.tabTrayNormalBtn.setOnClickListener { switchPrivacy(false) }
         binding.tabTrayPrivateBtn.setOnClickListener {
@@ -267,6 +332,8 @@ class TabTrayFragment : DialogFragment() {
         menuPopup?.dismiss()
         menuPopup = null
         binding.tabTrayRecycler.itemAnimator?.endAnimations()
+        swipeHelper?.attachToRecyclerView(null)
+        swipeHelper = null
         CorsacMotion.cancelAndReset(binding.tabTrayRecycler)
         CorsacMotion.cancelAndReset(binding.tabTrayEmpty)
         binding.tabTrayRecycler.adapter = null
@@ -778,6 +845,9 @@ class TabTrayFragment : DialogFragment() {
         private const val KEY_SHOWING_PRIVATE = "showing_private"
         private const val KEY_SELECTED_CONTAINER_ID = "selected_container_id"
         private const val KEY_SEARCH_QUERY = "search_query"
+
+        fun canSwipeCloseTab(tab: TabModel?): Boolean =
+            tab != null && (tab.isPrivate || !tab.isPinned)
 
         fun filterTabs(
             tabs: List<TabModel>,

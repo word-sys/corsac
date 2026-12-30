@@ -347,6 +347,9 @@ class TabManager(
             ?: current.copy(isDesktopMode = enabled)
         val session = sessionPool.get(tabId)
         if (session != null) {
+            if (session.userAgentOverride() != null) {
+                session.setUserAgentOverride(null)
+            }
             session.setDesktopMode(enabled)
             if (reloadIfWarm) {
                 val effectiveUrl = session.state.url.ifBlank { updated.url }.trim()
