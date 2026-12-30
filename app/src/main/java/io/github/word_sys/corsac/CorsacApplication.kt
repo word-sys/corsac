@@ -11,6 +11,7 @@ import android.os.Looper
 import android.os.Process
 import android.os.StrictMode
 import androidx.lifecycle.ProcessLifecycleOwner
+import io.github.word_sys.corsac.diagnostics.LocalCrashInspector
 import io.github.word_sys.corsac.downloads.CorsacDownloadManager
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import java.io.File
@@ -214,6 +215,7 @@ class CorsacApplication : Application() {
         super.onCreate()
         enableStrictModeIfDebug()
         if (!isMainProcess()) return
+        LocalCrashInspector.installUncaughtExceptionHandler(this)
         CorsacPreferences.preloadDefaultPrefsOnIo(this)
         ThemeController.applySavedAppTheme(this)
         registerComponentCallbacks(memoryPressureManager)

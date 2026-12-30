@@ -3,6 +3,8 @@ package io.github.word_sys.corsac.ui.settings
 
 import android.app.Activity
 import android.app.ActivityManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
 import android.os.Build
@@ -10,11 +12,13 @@ import android.view.LayoutInflater
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import io.github.word_sys.corsac.BuildConfig
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogEngineDiagnosticsBinding
+import io.github.word_sys.corsac.diagnostics.LocalCrashInspector
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.engine.GpuCompatibilityDetector
 import io.github.word_sys.corsac.engine.GpuInfo
@@ -50,6 +54,7 @@ object EngineDiagnosticsDialog {
         esrCommit: String = BuildConfig.ESR_COMMIT,
         gpuInfo: GpuInfo? = null,
         hasHardwareAv1Decoder: Boolean? = null,
+        recentCrashEvents: List<LocalCrashInspector.CrashEntry> = emptyList(),
     ): DiagnosticsSnapshot {
         val modeLabel = when (prefs.enginePerformanceMode) {
             CorsacPreferences.PERF_MODE_MAX_SPEED -> "Maximum speed"
@@ -252,6 +257,11 @@ object EngineDiagnosticsDialog {
                 highlight = true,
             ),
             DiagnosticRow(
+                label = "Local Crash & OOM Log",
+                value = LocalCrashInspector.formatSummary(recentCrashEvents),
+                highlight = recentCrashEvents.isEmpty(),
+            ),
+            DiagnosticRow(
                 label = "Engine Build",
                 value = "$esrTag (${esrCommit.take(12)}) · Restart applies tuning changes",
                 highlight = false,
@@ -264,6 +274,16 @@ object EngineDiagnosticsDialog {
             buildStamp = buildStamp,
             rows = rows,
         )
+    }
+
+    fun formatClipboardReport(snapshot: DiagnosticsSnapshot): String = buildString {
+        append(snapshot.buildStamp)
+        for (row in snapshot.rows) {
+            append('\n')
+            append(row.label)
+            append(": ")
+            append(row.value)
+        }
     }
 
     fun show(activity: Activity): AlertDialog? {
@@ -280,6 +300,7 @@ object EngineDiagnosticsDialog {
             ?: GpuCompatibilityDetector.detectOrLoad(activity)
         val hasHardwareAv1 = MediaCodecCapabilityDetector.getInMemoryCached()?.hasHardwareAv1Decoder
             ?: MediaCodecCapabilityDetector.detectOrLoad(activity).hasHardwareAv1Decoder
+        val recentCrashEvents = LocalCrashInspector.collectRecentEvents(activity)
         val snapshot = buildSnapshot(
             prefs = prefs,
             tuning = tuning,
@@ -287,6 +308,7 @@ object EngineDiagnosticsDialog {
             isLowRamDevice = am?.isLowRamDevice ?: true,
             gpuInfo = gpuInfo,
             hasHardwareAv1Decoder = hasHardwareAv1,
+            recentCrashEvents = recentCrashEvents,
         )
 
         val density = activity.resources.displayMetrics.density
@@ -359,6 +381,15 @@ object EngineDiagnosticsDialog {
 
         val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setView(binding.root)
+            .setNeutralButton(R.string.engine_diagnostics_copy) { _, _ ->
+                val clipboard = activity.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                if (clipboard != null) {
+                    clipboard.setPrimaryClip(
+                        ClipData.newPlainText("Corsac diagnostics", formatClipboardReport(snapshot)),
+                    )
+                    Toast.makeText(activity, R.string.engine_diagnostics_copied, Toast.LENGTH_SHORT).show()
+                }
+            }
             .setPositiveButton(R.string.action_close, null)
             .create()
         ThemeApplier.applyDialogChrome(dialog, activity, tokens)

@@ -615,6 +615,8 @@
     <string name="pref_engine_diagnostics_summary">View GPU driver, RAM tier, graphics mode, isolation, JIT, and cache settings</string>
     <string name="engine_diagnostics_title">Engine diagnostics</string>
     <string name="engine_diagnostics_stamp">Mode: %1$s (%2$s)\nEngine: %3$s (%4$s)\nv%5$s (%6$s) · Zero GMS · Zero Telemetry</string>
+    <string name="engine_diagnostics_copy">Copy diagnostics</string>
+    <string name="engine_diagnostics_copied">Diagnostics copied to clipboard</string>
     <string name="pref_theme_studio_title">Theme Studio</string>
     <string name="pref_theme_studio_summary">Presets, corner shapes, toolbar density, and custom color editor</string>
     <string name="pref_app_theme_custom_summary">Custom: %1$s</string>
