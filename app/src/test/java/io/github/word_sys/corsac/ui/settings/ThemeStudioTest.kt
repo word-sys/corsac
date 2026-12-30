@@ -13,6 +13,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.widget.SwitchCompat
+import androidx.core.graphics.ColorUtils
 import com.google.android.material.button.MaterialButton
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.TestStateResetRule
@@ -291,5 +292,56 @@ class ThemeStudioTest {
         } finally {
             controller.pause().stop().destroy()
         }
+    }
+
+    @Test
+    fun switchVisualTokensMaintainHighCheckedVsUncheckedContrastAcrossAllDarkPalettes() {
+        val darkPalettes = listOf(
+            AppThemePalette.DARK,
+            AppThemePalette.AMOLED,
+            AppThemePalette.NORD,
+            AppThemePalette.CATPPUCCIN_MOCHA,
+            AppThemePalette.SOLARIZED_DARK,
+            AppThemePalette.GRUVBOX_DARK,
+        )
+        for (palette in darkPalettes) {
+            ThemeController.setAppThemePalette(context, palette)
+            val tokens = ThemeController.activeTokens(context)
+            val sw = ThemeStudioFragment.resolveSwitchVisualTokens(tokens)
+            val checkedThumbVsTrack = ColorUtils.calculateContrast(sw.checkedThumb, sw.checkedTrack)
+            val uncheckedThumbVsTrack = ColorUtils.calculateContrast(sw.uncheckedThumb, sw.uncheckedTrack)
+            val checkedVsUncheckedTrack = ColorUtils.calculateContrast(sw.checkedTrack, sw.uncheckedTrack)
+            assertTrue(
+                "$palette checked thumb/track contrast=${"%.2f".format(checkedThumbVsTrack)} < 4.5",
+                checkedThumbVsTrack >= 4.5,
+            )
+            assertTrue(
+                "$palette unchecked thumb/track contrast=${"%.2f".format(uncheckedThumbVsTrack)} < 2.5",
+                uncheckedThumbVsTrack >= 2.5,
+            )
+            assertTrue(
+                "$palette checked/unchecked track contrast=${"%.2f".format(checkedVsUncheckedTrack)} < 2.5",
+                checkedVsUncheckedTrack >= 2.5,
+            )
+            assertTrue(
+                "$palette unchecked track must stay distinct from background",
+                sw.uncheckedTrack != tokens.bg,
+            )
+        }
+        // Phone default has unconstrained dialog_max_width (0dp).
+        assertEquals(0, context.resources.getDimensionPixelSize(R.dimen.dialog_max_width))
+        assertEquals(null, ThemeApplier.resolveDialogTargetWidthPx(0, 360))
+    }
+
+    @Test
+    @Config(sdk = [23], qualifiers = "sw600dp-w768dp-h1024dp-mdpi")
+    fun sw600dpTabletQualifiersResolveExpandedPaddingAndDialogMaxWidth() {
+        val density = context.resources.displayMetrics.density
+        assertEquals((28f * density).roundToInt(), context.resources.getDimensionPixelSize(R.dimen.content_padding_horizontal))
+        assertEquals((24f * density).roundToInt(), context.resources.getDimensionPixelSize(R.dimen.bar_padding_horizontal))
+        val maxWidthPx = context.resources.getDimensionPixelSize(R.dimen.dialog_max_width)
+        assertEquals((520f * density).roundToInt(), maxWidthPx)
+        val screenWidthPx = (768f * density).roundToInt()
+        assertEquals(maxWidthPx, ThemeApplier.resolveDialogTargetWidthPx(maxWidthPx, screenWidthPx))
     }
 }

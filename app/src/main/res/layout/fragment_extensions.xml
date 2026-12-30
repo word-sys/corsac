@@ -79,7 +79,10 @@
         android:elevation="0dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="@dimen/spacing_sm">
+        android:paddingStart="@dimen/bar_padding_horizontal"
+        android:paddingTop="@dimen/spacing_sm"
+        android:paddingEnd="@dimen/bar_padding_horizontal"
+        android:paddingBottom="@dimen/spacing_sm">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/extensions_btn_install_local"
@@ -92,9 +95,9 @@
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minHeight="@dimen/touch_target_min"
-            android:paddingStart="@dimen/spacing_sm"
+            android:paddingStart="@dimen/spacing_xs"
             android:paddingTop="0dp"
-            android:paddingEnd="@dimen/spacing_sm"
+            android:paddingEnd="@dimen/spacing_xs"
             android:paddingBottom="0dp"
             android:singleLine="true"
             android:text="@string/ext_install_from_storage"
@@ -117,9 +120,9 @@
             android:insetTop="0dp"
             android:insetBottom="0dp"
             android:minHeight="@dimen/touch_target_min"
-            android:paddingStart="@dimen/spacing_sm"
+            android:paddingStart="@dimen/spacing_xs"
             android:paddingTop="0dp"
-            android:paddingEnd="@dimen/spacing_sm"
+            android:paddingEnd="@dimen/spacing_xs"
             android:paddingBottom="0dp"
             android:singleLine="true"
             android:text="@string/ext_browse_addons"

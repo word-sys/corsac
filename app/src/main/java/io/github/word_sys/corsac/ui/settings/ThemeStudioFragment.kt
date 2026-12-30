@@ -29,6 +29,7 @@ import io.github.word_sys.corsac.storage.ThemeStore
 import java.io.ByteArrayOutputStream
 import java.io.InputStream
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class ThemeStudioFragment :
     Fragment(),
@@ -473,36 +474,32 @@ class ThemeStudioFragment :
         )
 
         // Switch styling
-        val thumb = CorsacDrawableFactory.switchThumb(
-            context = context,
-            uncheckedColor = tokens.textSecondary,
-            checkedColor = tokens.onAccent,
-            borderColor = tokens.divider,
-            shapeStyle = tokens.shapeStyle,
-        )
-        val track = CorsacDrawableFactory.switchTrack(
-            context = context,
-            uncheckedColor = tokens.surface,
-            checkedColor = tokens.accent,
-            borderColor = tokens.divider,
-            shapeStyle = tokens.shapeStyle,
-        )
-        b.themeStudioBordersSwitch.thumbDrawable = thumb
-        b.themeStudioBordersSwitch.trackDrawable = track
-        b.themeStudioDarkSwitch.thumbDrawable = CorsacDrawableFactory.switchThumb(
-            context = context,
-            uncheckedColor = tokens.textSecondary,
-            checkedColor = tokens.onAccent,
-            borderColor = tokens.divider,
-            shapeStyle = tokens.shapeStyle,
-        )
-        b.themeStudioDarkSwitch.trackDrawable = CorsacDrawableFactory.switchTrack(
-            context = context,
-            uncheckedColor = tokens.surface,
-            checkedColor = tokens.accent,
-            borderColor = tokens.divider,
-            shapeStyle = tokens.shapeStyle,
-        )
+        val switchTokens = resolveSwitchVisualTokens(tokens)
+        val hairline = context.resources.getDimensionPixelSize(R.dimen.chrome_hairline).coerceAtLeast(1)
+        val switchStrokePx = maxOf(hairline, (1.5f * context.resources.displayMetrics.density).roundToInt())
+        fun styleSwitch(switchView: androidx.appcompat.widget.SwitchCompat) {
+            switchView.thumbTintList = null
+            switchView.trackTintList = null
+            switchView.thumbDrawable = CorsacDrawableFactory.switchThumb(
+                context = context,
+                uncheckedColor = switchTokens.uncheckedThumb,
+                checkedColor = switchTokens.checkedThumb,
+                borderColor = switchTokens.uncheckedBorder,
+                shapeStyle = tokens.shapeStyle,
+                checkedBorderColor = switchTokens.checkedThumbBorder,
+                borderWidthPx = hairline,
+            )
+            switchView.trackDrawable = CorsacDrawableFactory.switchTrack(
+                context = context,
+                uncheckedColor = switchTokens.uncheckedTrack,
+                checkedColor = switchTokens.checkedTrack,
+                borderColor = switchTokens.uncheckedBorder,
+                shapeStyle = tokens.shapeStyle,
+                borderWidthPx = switchStrokePx,
+            )
+        }
+        styleSwitch(b.themeStudioBordersSwitch)
+        styleSwitch(b.themeStudioDarkSwitch)
 
         // Token swatches and hex labels
         bindTokenRow(b.themeTokenBgSwatch, b.themeTokenBgHex, draft.bg, tokens)
@@ -992,7 +989,42 @@ class ThemeStudioFragment :
         Toast.makeText(ctx, message, Toast.LENGTH_SHORT).show()
     }
 
+    internal data class SwitchVisualTokens(
+        val checkedThumb: Int,
+        val uncheckedThumb: Int,
+        val checkedTrack: Int,
+        val uncheckedTrack: Int,
+        val checkedThumbBorder: Int,
+        val uncheckedBorder: Int,
+    )
+
     companion object {
+        internal fun resolveSwitchVisualTokens(tokens: ResolvedThemeTokens): SwitchVisualTokens {
+            val uncheckedTrack = if (tokens.isDark) {
+                ColorUtils.blendARGB(tokens.surfaceElevated, tokens.textSecondary, 0.18f)
+            } else {
+                tokens.surface
+            }
+            val uncheckedBorder = ColorUtils.blendARGB(
+                tokens.divider,
+                tokens.textSecondary,
+                if (tokens.isDark) 0.55f else 0.35f,
+            )
+            val uncheckedThumb = if (tokens.isDark) {
+                ColorUtils.blendARGB(tokens.surfaceElevated, tokens.textPrimary, 0.62f)
+            } else {
+                tokens.textSecondary
+            }
+            return SwitchVisualTokens(
+                checkedThumb = tokens.onAccent,
+                uncheckedThumb = uncheckedThumb,
+                checkedTrack = tokens.accent,
+                uncheckedTrack = uncheckedTrack,
+                checkedThumbBorder = tokens.accent,
+                uncheckedBorder = uncheckedBorder,
+            )
+        }
+
         const val JSON_MIME_TYPE = "application/json"
         const val TEXT_MIME_TYPE = "text/plain"
         private const val MAX_IMPORT_READ_BYTES = 16_384

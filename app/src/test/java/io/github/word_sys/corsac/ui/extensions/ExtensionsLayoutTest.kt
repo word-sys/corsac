@@ -114,4 +114,48 @@ class ExtensionsLayoutTest {
             assertEquals("$palette icon box size", expectedIconPx, icon.measuredWidth)
         }
     }
+
+    @Test
+    @Config(sdk = [23], qualifiers = "w360dp-h640dp-xxxhdpi")
+    fun bottomBarBrowseAddonsLabelDoesNotEllipsizeAt640DpiNote4Width() {
+        ThemeController.setAppThemePalette(context, AppThemePalette.DARK)
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get()
+        try {
+            val fragment = ExtensionsFragment.newInstance()
+            fragment.showNow(activity.supportFragmentManager, ExtensionsFragment.TAG)
+            ShadowLooper.idleMainLooper()
+
+            val root = fragment.view!!
+            val density = root.resources.displayMetrics.density
+            val widthPx = (360f * density).roundToInt()
+            val heightPx = (640f * density).roundToInt()
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(widthPx, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(heightPx, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, widthPx, heightPx)
+
+            val installMat = root.findViewById<MaterialButton>(R.id.extensions_btn_install_local)
+            val browseMat = root.findViewById<MaterialButton>(R.id.extensions_btn_browse_amo)
+
+            assertEquals("Browse Add-ons", browseMat.text.toString())
+            assertEquals(browseMat.measuredHeight, installMat.measuredHeight)
+            assertEquals(browseMat.measuredWidth, installMat.measuredWidth)
+
+            val renderedLabel = browseMat.text.toString().uppercase()
+            val requiredTextPx = browseMat.paint.measureText(renderedLabel)
+            val availableInnerPx = browseMat.measuredWidth - browseMat.compoundPaddingLeft - browseMat.compoundPaddingRight
+            assertTrue(
+                "Expected '$renderedLabel' (${requiredTextPx}px) to fit inside ${availableInnerPx}px at 360dp/640dpi",
+                requiredTextPx <= availableInnerPx,
+            )
+
+            fragment.dismissAllowingStateLoss()
+            activity.supportFragmentManager.executePendingTransactions()
+            ShadowLooper.idleMainLooper()
+        } finally {
+            TestStateResetRule.finishActivity(controller)
+        }
+    }
 }

@@ -127,14 +127,16 @@ object CorsacDrawableFactory {
         checkedColor: Int,
         borderColor: Int,
         shapeStyle: UiShapeStyle,
+        checkedBorderColor: Int = borderColor,
+        borderWidthPx: Int = defaultHairlinePx(context),
     ): StateListDrawable {
-        val hairline = defaultHairlinePx(context)
         val density = context.resources.displayMetrics.density
         val sizePx = (18f * density).toInt().coerceAtLeast(12)
-        val checked = surface(context, checkedColor, borderColor, shapeStyle, ShapeSlot.SMALL, hairline).apply {
+        val strokePx = borderWidthPx.coerceAtLeast(0)
+        val checked = surface(context, checkedColor, checkedBorderColor, shapeStyle, ShapeSlot.SMALL, strokePx).apply {
             setSize(sizePx, sizePx)
         }
-        val unchecked = surface(context, uncheckedColor, borderColor, shapeStyle, ShapeSlot.SMALL, hairline).apply {
+        val unchecked = surface(context, uncheckedColor, borderColor, shapeStyle, ShapeSlot.SMALL, strokePx).apply {
             setSize(sizePx, sizePx)
         }
         return StateListDrawable().apply {
@@ -149,15 +151,17 @@ object CorsacDrawableFactory {
         checkedColor: Int,
         borderColor: Int,
         shapeStyle: UiShapeStyle,
+        borderWidthPx: Int = defaultHairlinePx(context),
     ): StateListDrawable {
         val hairline = defaultHairlinePx(context)
         val density = context.resources.displayMetrics.density
         val heightPx = (20f * density).toInt().coerceAtLeast(14)
         val widthPx = (38f * density).toInt().coerceAtLeast(28)
+        val uncheckedStrokePx = borderWidthPx.coerceAtLeast(hairline)
         val checked = surface(context, checkedColor, checkedColor, shapeStyle, ShapeSlot.PILL, hairline).apply {
             setSize(widthPx, heightPx)
         }
-        val unchecked = surface(context, uncheckedColor, borderColor, shapeStyle, ShapeSlot.PILL, hairline).apply {
+        val unchecked = surface(context, uncheckedColor, borderColor, shapeStyle, ShapeSlot.PILL, uncheckedStrokePx).apply {
             setSize(widthPx, heightPx)
         }
         return StateListDrawable().apply {

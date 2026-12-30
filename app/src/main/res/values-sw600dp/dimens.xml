@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<resources>
+    <dimen name="content_padding_horizontal">28dp</dimen>
+    <dimen name="bar_padding_horizontal">24dp</dimen>
+    <dimen name="dialog_max_width">520dp</dimen>
+</resources>

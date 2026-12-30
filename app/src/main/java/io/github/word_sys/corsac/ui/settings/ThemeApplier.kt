@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.res.ColorStateList
 import android.graphics.Color
 import android.view.View
+import android.view.ViewGroup
 import android.view.Window
 import android.widget.EditText
 import android.widget.ImageView
@@ -131,9 +132,18 @@ object ThemeApplier {
             slot = ShapeSlot.MEDIUM,
             strokeWidthPx = tokens.strokeWidthPx(density),
         )
+        val targetWidth = resolveDialogTargetWidthPx(
+            maxWidthPx = context.resources.getDimensionPixelSize(R.dimen.dialog_max_width),
+            screenWidthPx = context.resources.displayMetrics.widthPixels,
+        )
         dlg.window?.apply {
             setBackgroundDrawable(bg)
             setElevation(0f)
+        }
+        val applyWindowWidth = {
+            if (targetWidth != null) {
+                dlg.window?.setLayout(targetWidth, ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
         }
         if (dlg is AlertDialog) {
             val applyButtons = {
@@ -144,10 +154,21 @@ object ThemeApplier {
             }
             if (dlg.isShowing) {
                 applyButtons()
+                applyWindowWidth()
             } else {
-                dlg.setOnShowListener { applyButtons() }
+                dlg.setOnShowListener {
+                    applyButtons()
+                    applyWindowWidth()
+                }
             }
+        } else {
+            applyWindowWidth()
         }
+    }
+
+    internal fun resolveDialogTargetWidthPx(maxWidthPx: Int, screenWidthPx: Int): Int? {
+        if (maxWidthPx <= 0 || screenWidthPx <= 0) return null
+        return minOf(maxWidthPx, (screenWidthPx * 0.90f).toInt())
     }
 
     fun applyButtonStyle(
