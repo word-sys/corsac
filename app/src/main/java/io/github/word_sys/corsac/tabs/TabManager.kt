@@ -168,6 +168,7 @@ class TabManager(
         initialUrl: String?,
         defaultUrl: String,
         restoreSavedTabs: Boolean = true,
+        deferPersistOnCreate: Boolean = false,
     ): TabModel {
         if (!restoredFromDisk) {
             restoredFromDisk = true
@@ -179,10 +180,39 @@ class TabManager(
             }
         }
         if (!initialUrl.isNullOrBlank()) {
-            return createTab(url = initialUrl, isPrivate = false, select = true)
+            return createTab(
+                url = initialUrl,
+                isPrivate = false,
+                select = true,
+                persist = !deferPersistOnCreate,
+            )
         }
         tabStore.activeTab()?.let { return it }
-        return createTab(url = defaultUrl, isPrivate = false, select = true)
+        return createTab(
+            url = defaultUrl,
+            isPrivate = false,
+            select = true,
+            persist = !deferPersistOnCreate,
+        )
+    }
+
+    fun loadSavedSnapshotFromDisk(): SessionStateSerializer.RestoredSession = serializer.load()
+
+    fun restoreSavedSnapshot(restored: SessionStateSerializer.RestoredSession): TabModel? {
+        if (restored.tabs.isEmpty()) return null
+        val existingTabs = tabStore.allTabs()
+        if (existingTabs.size == 1 &&
+            !existingTabs[0].isPrivate &&
+            existingTabs[0].serializedState.isNullOrEmpty() &&
+            (existingTabs[0].url.equals("about:home", ignoreCase = true) ||
+                existingTabs[0].url.equals("about:newtab", ignoreCase = true))
+        ) {
+            sessionPool.release(existingTabs[0].id, closeSession = true)
+            tabStore.remove(existingTabs[0].id)
+        }
+        tabStore.addAll(restored.tabs, restored.activeTabId)
+        persistAsync()
+        return tabStore.activeTab()
     }
 
     fun pruneOrphanThumbnails() {
@@ -198,6 +228,7 @@ class TabManager(
         select: Boolean = true,
         desktopMode: Boolean = false,
         containerId: String? = null,
+        persist: Boolean = true,
     ): TabModel {
         val effectiveContainerId = if (isPrivate) null else containerId?.takeIf { it.isNotBlank() }
         val tab = TabModel(
@@ -216,7 +247,7 @@ class TabManager(
         tabStore.add(tab, index = insertIndex, select = select)
         if (!isPrivate && effectiveContainerId != null && isDisposableContainer(effectiveContainerId)) {
             usedDisposableContainerIds.add(effectiveContainerId)
-        } else if (!isPrivate) {
+        } else if (!isPrivate && persist) {
             persistAsync()
         }
         return tab

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/tab_crash_overlay_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="?attr/corsacChromeBg"
+    android:clickable="true"
+    android:focusable="true"
+    android:padding="@dimen/spacing_lg">
+
+    <LinearLayout
+        android:id="@+id/tab_crash_card"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center"
+        android:background="?attr/corsacChromeSurfaceElevated"
+        android:orientation="vertical"
+        android:padding="20dp">
+
+        <TextView
+            android:id="@+id/tab_crash_title"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:text="@string/crash_overlay_title_crashed"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textSize="16sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:id="@+id/tab_crash_message"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/crash_overlay_message_crashed"
+            android:textColor="?attr/corsacChromeTextSecondary"
+            android:textSize="13sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="end"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/tab_crash_btn_close"
+                style="@style/Widget.Corsac.SharpDialogButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:background="@drawable/bg_sharp_ripple"
+                android:minWidth="0dp"
+                android:minHeight="@dimen/touch_target_min"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/crash_banner_close"
+                android:textColor="?attr/corsacChromeTextSecondary" />
+
+            <Button
+                android:id="@+id/tab_crash_btn_reload"
+                style="@style/Widget.Corsac.SharpDialogButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_sharp_ripple"
+                android:minWidth="0dp"
+                android:minHeight="@dimen/touch_target_min"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/crash_banner_reload"
+                android:textColor="?attr/corsacChromeAccent" />
+        </LinearLayout>
+    </LinearLayout>
+</FrameLayout>

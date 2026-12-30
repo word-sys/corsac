@@ -84,4 +84,17 @@ class SessionContentDelegate(
         updateState { it.copy(isLoading = false, isSuspended = true, isCrashed = false) }
         listenerProvider()?.onKill()
     }
+
+    enum class ProcessTerminationReason {
+        CRASHED,
+        KILLED,
+    }
+
+    companion object {
+        fun shouldAutoReloadOnSelect(state: TabState): Boolean =
+            state.isSuspended && !state.isCrashed
+
+        fun shouldShowCrashOverlayOnSelect(state: TabState): Boolean =
+            state.isCrashed
+    }
 }

@@ -31,8 +31,8 @@ import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ActivityBrowserBinding
 import io.github.word_sys.corsac.databinding.ViewAwesomeScreenBinding
-import io.github.word_sys.corsac.databinding.ViewCrashBannerBinding
 import io.github.word_sys.corsac.databinding.ViewFindInPageBinding
+import io.github.word_sys.corsac.databinding.ViewTabCrashOverlayBinding
 import io.github.word_sys.corsac.downloads.CorsacDownloadManager
 import io.github.word_sys.corsac.downloads.FilenameSanitizer
 import io.github.word_sys.corsac.engine.CorsacSession
@@ -54,6 +54,8 @@ import io.github.word_sys.corsac.storage.TopSite
 import io.github.word_sys.corsac.storage.TopSitesStore
 import io.github.word_sys.corsac.storage.entity.BookmarkEntity
 import io.github.word_sys.corsac.tabs.PrivateBrowsingNotification
+import io.github.word_sys.corsac.tabs.SessionRestoreGuard
+import io.github.word_sys.corsac.tabs.SessionStateSerializer
 import io.github.word_sys.corsac.tabs.TabContainer
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
@@ -76,6 +78,9 @@ import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.menu.TabHistoryPopup
 import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.settings.ThemeController
@@ -204,7 +209,14 @@ class BrowserActivity :
     private var pendingInitialWebTabId: String? = null
     private lateinit var searchEngineStore: SearchEngineStore
     private lateinit var searchSuggestionClient: SearchSuggestionClient
-    private var crashBannerBinding: ViewCrashBannerBinding? = null
+    private var tabCrashOverlayBinding: ViewTabCrashOverlayBinding? = null
+    private lateinit var sessionRestoreGuard: SessionRestoreGuard
+    private var deferredCrashLoopRestore: SessionStateSerializer.RestoredSession? = null
+    private val stableLaunchRunnable = Runnable {
+        if (!isDestroyed && !isFinishing && ::sessionRestoreGuard.isInitialized) {
+            sessionRestoreGuard.markLaunchStable()
+        }
+    }
     private var isActivityStarted = false
     private var isActivityResumed = false
     private var isQuitting = false
@@ -501,12 +513,12 @@ class BrowserActivity :
         }
 
         override fun onCrash() {
-            showCrashBanner(R.string.crash_banner_crashed)
+            showCrashOverlay(isKilled = false)
         }
 
         override fun onKill() {
             if (isActivityResumed) {
-                showCrashBanner(R.string.crash_banner_killed)
+                showCrashOverlay(isKilled = true)
             }
         }
     }
@@ -624,6 +636,7 @@ class BrowserActivity :
         )
         tabManager = app.tabManager
         tabManager.tabStore.addListener(tabStoreListener)
+        sessionRestoreGuard = SessionRestoreGuard(this)
         val pendingColdFileIntent = if (savedInstanceState == null &&
             IncomingFileHandler.isFileOrContentViewIntent(intent)
         ) {
@@ -645,6 +658,37 @@ class BrowserActivity :
                     defaultUrl = configuredHomepageUrl(),
                     restoreSavedTabs = app.preferences.restoreTabsOnStartup,
                 )
+            } else if (!isColdExternalHttpLink) {
+                val launchDecision = sessionRestoreGuard.onColdLaunchStart(app.preferences.restoreTabsOnStartup)
+                if (launchDecision.shouldSkipAutoRestore) {
+                    val saved = tabManager.loadSavedSnapshotFromDisk()
+                    if (saved.tabs.isNotEmpty()) {
+                        deferredCrashLoopRestore = saved
+                    }
+                    tabManager.restoreOrCreateInitialTab(
+                        initialUrl = null,
+                        defaultUrl = HomeView.URL_ABOUT_HOME,
+                        restoreSavedTabs = false,
+                        deferPersistOnCreate = true,
+                    )
+                } else {
+                    if (app.preferences.restoreTabsOnStartup) {
+                        binding.browserRoot.postDelayed(
+                            stableLaunchRunnable,
+                            SessionRestoreGuard.CRASH_WINDOW_MS,
+                        )
+                    }
+                    val initialView = parseExternalIntent(
+                        intent = intent,
+                        activeTab = null,
+                        searchTemplate = searchEngineStore.getActiveEngine().searchUrlTemplate,
+                    )
+                    tabManager.restoreOrCreateInitialTab(
+                        initialUrl = initialView?.url,
+                        defaultUrl = configuredHomepageUrl(),
+                        restoreSavedTabs = app.preferences.restoreTabsOnStartup,
+                    )
+                }
             } else {
                 val initialView = parseExternalIntent(
                     intent = intent,
@@ -702,6 +746,27 @@ class BrowserActivity :
             switchToTab(initialTab)
         }
         updateTabCounter(tabManager.tabStore.snapshot())
+        val promptRestore = deferredCrashLoopRestore
+        if (promptRestore != null) {
+            deferredCrashLoopRestore = null
+            binding.browserRoot.post {
+                if (!isDestroyed && !isFinishing) {
+                    val snackbar = Snackbar.make(
+                        binding.browserRoot,
+                        R.string.session_restore_guard_message,
+                        SESSION_RESTORE_SNACKBAR_DURATION_MS,
+                    ).setAction(R.string.session_restore_guard_action) {
+                        val restoredActive = tabManager.restoreSavedSnapshot(promptRestore)
+                        if (restoredActive != null) {
+                            switchToTab(restoredActive)
+                        }
+                        updateTabCounter(tabManager.tabStore.snapshot())
+                    }
+                    applySharpSnackbarStyle(snackbar, isPrivate = false)
+                    toolbarPositionController.anchorSnackbar(snackbar).show()
+                }
+            }
+        }
         if (pendingColdFileIntent != null) {
             handleIncomingFileIntent(pendingColdFileIntent)
         }
@@ -754,7 +819,11 @@ class BrowserActivity :
         searchSuggestionClient.cancel()
         findInPageController?.cancelAnimations()
         homeView?.let { CorsacMotion.cancelAndReset(it) }
-        crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
+        tabCrashOverlayBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
+        if ((isFinishing || isQuitting) && ::sessionRestoreGuard.isInitialized) {
+            binding.browserRoot.removeCallbacks(stableLaunchRunnable)
+            sessionRestoreGuard.markCleanExit()
+        }
         activeSession?.setActive(false)
         if (::tabManager.isInitialized) {
             tabManager.deactivateWarmSessions()
@@ -983,9 +1052,10 @@ class BrowserActivity :
         searchSuggestionClient.shutdown()
         awesomeScreenController?.cancelAnimations()
         findInPageController?.dismiss(animate = false)
+        binding.browserRoot.removeCallbacks(stableLaunchRunnable)
         findInPageController?.cancelAnimations()
         homeView?.let { CorsacMotion.cancelAndReset(it) }
-        crashBannerBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
+        tabCrashOverlayBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
         if (overflowMenuInitialized) {
             overflowMenu.dismiss()
         }
@@ -1010,7 +1080,7 @@ class BrowserActivity :
         if (isFinishing && !isQuitting && ::tabManager.isInitialized) {
             tabManager.persistAsync()
         }
-        crashBannerBinding = null
+        tabCrashOverlayBinding = null
         super.onDestroy()
     }
 
@@ -1287,6 +1357,11 @@ class BrowserActivity :
             if (isActivityStarted) {
                 tabManager.syncTabPriorityHints(tab.id)
             }
+            if (SessionContentDelegate.shouldAutoReloadOnSelect(current.state)) {
+                recoverActiveSession()
+            } else if (SessionContentDelegate.shouldShowCrashOverlayOnSelect(current.state)) {
+                showCrashOverlay(isKilled = false)
+            }
             return
         }
         if (current != null) {
@@ -1313,6 +1388,11 @@ class BrowserActivity :
             nextSession.setActive(true)
         }
         tabManager.syncTabPriorityHints(if (isActivityStarted) tab.id else null)
+        if (SessionContentDelegate.shouldAutoReloadOnSelect(nextSession.state)) {
+            recoverActiveSession()
+        } else if (SessionContentDelegate.shouldShowCrashOverlayOnSelect(nextSession.state)) {
+            showCrashOverlay(isKilled = false)
+        }
         tabManager.sleepIdleTabs(CorsacApplication.from(this).preferences.idleTabSleepTimeoutMs)
     }
 
@@ -1835,38 +1915,86 @@ class BrowserActivity :
         }
     }
 
-    private fun showCrashBanner(@StringRes messageRes: Int) {
-        val banner = crashBannerBinding ?: run {
+    private fun showCrashOverlay(isKilled: Boolean) {
+        val overlay = tabCrashOverlayBinding ?: run {
             val view = layoutInflater.inflate(
-                R.layout.view_crash_banner,
+                R.layout.view_tab_crash_overlay,
                 binding.contentContainer,
                 false,
             )
             binding.contentContainer.addView(view)
-            ViewCrashBannerBinding.bind(view).also {
-                it.crashBannerReload.setOnClickListener { recoverActiveSession() }
-                it.crashBannerClose.setOnClickListener { replaceCrashedSession() }
-                crashBannerBinding = it
+            ViewTabCrashOverlayBinding.bind(view).also {
+                it.tabCrashBtnReload.setOnClickListener { recoverActiveSession() }
+                it.tabCrashBtnClose.setOnClickListener { replaceCrashedSession() }
+                tabCrashOverlayBinding = it
             }
         }
-        banner.crashBannerMessage.setText(messageRes)
-        CorsacMotion.showOverlay(
-            view = banner.root,
-            edge = CorsacMotion.EdgeDirection.TOP,
-            travelDp = 12f,
-            durationMs = CorsacMotion.NORMAL_MS,
+        val baseTokens = ThemeController.activeTokens(this)
+        val isPrivate = activeSession?.isPrivate == true || tabManager.tabStore.activeTab()?.isPrivate == true
+        val effectiveTokens = if (isPrivate) {
+            val privateBg = ContextCompat.getColor(this, R.color.private_chrome_bg)
+            val privateSurface = ContextCompat.getColor(this, R.color.private_chrome_surface)
+            val privateDivider = ContextCompat.getColor(this, R.color.private_chrome_divider)
+            val privateText = ContextCompat.getColor(this, R.color.private_chrome_text)
+            val privateAccent = baseTokens.privateAccent ?: ContextCompat.getColor(this, R.color.private_accent)
+            baseTokens.copy(
+                isDark = true,
+                bg = privateBg,
+                surface = privateSurface,
+                surfaceElevated = privateSurface,
+                divider = privateDivider,
+                textPrimary = privateText,
+                textSecondary = privateText,
+                accent = privateAccent,
+                onAccent = CustomThemeSpec.bestOnColor(privateAccent),
+            )
+        } else {
+            baseTokens
+        }
+        val density = resources.displayMetrics.density
+        val strokePx = effectiveTokens.strokeWidthPx(density)
+        overlay.tabCrashOverlayRoot.setBackgroundColor(effectiveTokens.bg)
+        ThemeApplier.applyCardSurface(
+            view = overlay.tabCrashCard,
+            tokens = effectiveTokens,
+            elevated = true,
+            slot = ShapeSlot.MEDIUM,
         )
+        overlay.tabCrashTitle.setTextColor(effectiveTokens.textPrimary)
+        overlay.tabCrashMessage.setTextColor(effectiveTokens.textSecondary)
+        overlay.tabCrashTitle.setText(
+            if (isKilled) R.string.crash_overlay_title_killed else R.string.crash_overlay_title_crashed,
+        )
+        overlay.tabCrashMessage.setText(
+            if (isKilled) R.string.crash_overlay_message_killed else R.string.crash_overlay_message_crashed,
+        )
+        overlay.tabCrashBtnClose.setTextColor(effectiveTokens.textSecondary)
+        overlay.tabCrashBtnClose.background = CorsacDrawableFactory.interactiveSurface(
+            context = this,
+            fillColor = effectiveTokens.surface,
+            strokeColor = effectiveTokens.divider,
+            rippleColor = effectiveTokens.touchHighlight,
+            shapeStyle = effectiveTokens.shapeStyle,
+            slot = ShapeSlot.SMALL,
+            strokeWidthPx = strokePx,
+        )
+        overlay.tabCrashBtnReload.setTextColor(effectiveTokens.onAccent)
+        overlay.tabCrashBtnReload.background = CorsacDrawableFactory.interactiveSurface(
+            context = this,
+            fillColor = effectiveTokens.accent,
+            strokeColor = effectiveTokens.accent,
+            rippleColor = effectiveTokens.touchHighlight,
+            shapeStyle = effectiveTokens.shapeStyle,
+            slot = ShapeSlot.SMALL,
+            strokeWidthPx = strokePx,
+        )
+        CorsacMotion.fadeIn(overlay.root, CorsacMotion.FAST_MS)
     }
 
     private fun hideCrashBanner() {
-        crashBannerBinding?.root?.let { root ->
+        tabCrashOverlayBinding?.root?.let { root ->
             if (root.visibility == View.VISIBLE) {
-                CorsacMotion.hideOverlay(
-                    view = root,
-                    edge = CorsacMotion.EdgeDirection.TOP,
-                    travelDp = 12f,
-                    durationMs = CorsacMotion.FAST_MS,
-                )
+                CorsacMotion.fadeOut(root, CorsacMotion.FAST_MS)
             }
         }
     }
@@ -2851,6 +2979,7 @@ class BrowserActivity :
 
         private const val DEFAULT_HOME_URL = HomeView.URL_ABOUT_HOME
         private const val BOOKMARK_SNACKBAR_DURATION_MS = 4_000
+        private const val SESSION_RESTORE_SNACKBAR_DURATION_MS = 8_000
         private const val KEY_ACTIVE_TAB_ID = "active_tab_id"
         private const val EXTRA_TOOLBAR_POSITION = "corsac.toolbar_position"
         private const val EXTRA_DYNAMIC_TOOLBAR = "corsac.dynamic_toolbar"

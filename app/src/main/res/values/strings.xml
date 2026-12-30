@@ -37,6 +37,12 @@
     <string name="crash_banner_killed">Tab stopped to save memory</string>
     <string name="crash_banner_reload">Reload</string>
     <string name="crash_banner_close">Close</string>
+    <string name="crash_overlay_title_crashed">Tab crashed</string>
+    <string name="crash_overlay_message_crashed">This tab stopped unexpectedly. Reload to restore the page.</string>
+    <string name="crash_overlay_title_killed">Tab freed by system</string>
+    <string name="crash_overlay_message_killed">Android freed this tab to save memory. Reload to continue.</string>
+    <string name="session_restore_guard_message">Corsac opened a clean home page after repeated startup crashes. Restore previous tabs?</string>
+    <string name="session_restore_guard_action">Restore</string>
     <string name="external_app_dialog_title">Open in external app?</string>
     <string name="external_app_dialog_message">Leave Corsac to open %1$s in %2$s?</string>
     <string name="external_app_open">Open</string>
