@@ -485,37 +485,60 @@ class GeckoRuntimeManager(context: Context) {
         performanceMode: String,
     ): File {
         val tuning = resolveDeviceTuningProfile(appContext, performanceMode)
-        val yaml = buildRuntimeConfigYaml(
-            sendDoNotTrack = sendDoNotTrack,
-            resistFingerprinting = resistFingerprinting,
-            webrtcPolicy = webrtcPolicy,
-            refererTrimmingPolicy = refererTrimmingPolicy,
-            tuning = tuning,
-            blockWebFonts = blockWebFonts,
-            imageLoadingPolicy = imageLoadingPolicy,
-            reduceVisualEffects = reduceVisualEffects,
-            hardenedJsNoJit = hardenedJsNoJit,
-            proxyConfig = proxyConfig,
-        )
-        val cachedFile = cachedConfigFile
-        if (cachedFile != null && cachedConfigYaml == yaml) {
-            return cachedFile
-        }
-        val writeBlock = {
-            val filesDir = appContext.filesDir
-            val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
-            if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != yaml) {
-                filesDir.mkdirs()
-                configFile.writeText(yaml, Charsets.UTF_8)
+        val cachedGpu = GpuCompatibilityDetector.getInMemoryCached()
+        if (cachedGpu != null) {
+            val fastYaml = buildRuntimeConfigYaml(
+                sendDoNotTrack = sendDoNotTrack,
+                resistFingerprinting = resistFingerprinting,
+                webrtcPolicy = webrtcPolicy,
+                refererTrimmingPolicy = refererTrimmingPolicy,
+                tuning = tuning,
+                blockWebFonts = blockWebFonts,
+                imageLoadingPolicy = imageLoadingPolicy,
+                reduceVisualEffects = reduceVisualEffects,
+                hardenedJsNoJit = hardenedJsNoJit,
+                proxyConfig = proxyConfig,
+                gpuProfile = cachedGpu.profile,
+            )
+            val cachedFile = cachedConfigFile
+            if (cachedFile != null && cachedConfigYaml == fastYaml) {
+                return cachedFile
             }
-            cachedConfigFile = configFile
-            cachedConfigYaml = yaml
-            configFile
+        }
+        val buildAndWrite = {
+            val gpuProfile = GpuCompatibilityDetector.detectOrLoad(appContext).profile
+            val yaml = buildRuntimeConfigYaml(
+                sendDoNotTrack = sendDoNotTrack,
+                resistFingerprinting = resistFingerprinting,
+                webrtcPolicy = webrtcPolicy,
+                refererTrimmingPolicy = refererTrimmingPolicy,
+                tuning = tuning,
+                blockWebFonts = blockWebFonts,
+                imageLoadingPolicy = imageLoadingPolicy,
+                reduceVisualEffects = reduceVisualEffects,
+                hardenedJsNoJit = hardenedJsNoJit,
+                proxyConfig = proxyConfig,
+                gpuProfile = gpuProfile,
+            )
+            val cachedFile = cachedConfigFile
+            if (cachedFile != null && cachedConfigYaml == yaml) {
+                cachedFile
+            } else {
+                val filesDir = appContext.filesDir
+                val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
+                if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != yaml) {
+                    filesDir.mkdirs()
+                    configFile.writeText(yaml, Charsets.UTF_8)
+                }
+                cachedConfigFile = configFile
+                cachedConfigYaml = yaml
+                configFile
+            }
         }
         return if (Looper.myLooper() != null && Looper.myLooper() == Looper.getMainLooper()) {
-            runtimeIoExecutor.submit<File> { writeBlock() }.get()
+            runtimeIoExecutor.submit<File> { buildAndWrite() }.get()
         } else {
-            writeBlock()
+            buildAndWrite()
         }
     }
 
@@ -737,6 +760,7 @@ class GeckoRuntimeManager(context: Context) {
             reduceVisualEffects: Boolean = false,
             hardenedJsNoJit: Boolean = false,
             proxyConfig: ProxyConfig = ProxyConfig.DIRECT,
+            gpuProfile: GpuProfile = GpuProfile.MODERN_GPU,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
@@ -744,7 +768,18 @@ class GeckoRuntimeManager(context: Context) {
             val enableBackdropFilter = tuning.backdropFilterEnabled && !reduceVisualEffects
             val enableScrollDrivenAnimations = tuning.scrollDrivenAnimationsEnabled && !reduceVisualEffects
             val enableJit = !hardenedJsNoJit
+            val gpuPolicy = GpuCompatibilityDetector.resolvePolicy(gpuProfile, tuning)
             val proxyBlock = buildProxyYamlBlock(proxyConfig)
+            val softwareWebRenderLine = if (gpuPolicy.forceSoftwareWebRender) {
+                "  gfx.webrender.software: true\n"
+            } else {
+                ""
+            }
+            val programBinaryDiskLine = if (gpuPolicy.disableProgramBinaryDisk) {
+                "  gfx.webrender.program-binary-disk: false\n"
+            } else {
+                ""
+            }
             return "prefs:\n" +
                 "  security.chrome_baseline_csp.enabled: false\n" +
                 "  pdfjs.disabled: false\n" +
@@ -765,10 +800,12 @@ class GeckoRuntimeManager(context: Context) {
                 "  layout.css.backdrop-filter.enabled: $enableBackdropFilter\n" +
                 "  layout.css.scroll-driven-animations.enabled: $enableScrollDrivenAnimations\n" +
                 "  network.http.http3.enable: true\n" +
-                "  gfx.webrender.use-optimized-shaders: ${tuning.webRenderOptimizedShaders}\n" +
-                "  gfx.webrender.precache-shaders: ${tuning.webRenderPrecacheShaders}\n" +
-                "  gfx.webrender.max-partial-present-rects: ${tuning.webRenderMaxPartialPresentRects}\n" +
-                "  gfx.webrender.allow-partial-present-buffer-age: ${tuning.webRenderAllowPartialPresentBufferAge}\n" +
+                softwareWebRenderLine +
+                programBinaryDiskLine +
+                "  gfx.webrender.use-optimized-shaders: ${gpuPolicy.webRenderOptimizedShaders}\n" +
+                "  gfx.webrender.precache-shaders: ${gpuPolicy.webRenderPrecacheShaders}\n" +
+                "  gfx.webrender.max-partial-present-rects: ${gpuPolicy.webRenderMaxPartialPresentRects}\n" +
+                "  gfx.webrender.allow-partial-present-buffer-age: ${gpuPolicy.webRenderAllowPartialPresentBufferAge}\n" +
                 "  nglayout.initialpaint.delay: ${tuning.initialPaintDelayMs}\n" +
                 "  gfx.downloadable_fonts.enabled: ${!blockWebFonts}\n" +
                 "  permissions.default.image: $imageDefault\n" +
@@ -785,8 +822,8 @@ class GeckoRuntimeManager(context: Context) {
                 "  javascript.options.mem.nursery.min_kb: ${tuning.jsNurseryMinKb}\n" +
                 "  javascript.options.mem.nursery.max_kb: ${tuning.jsNurseryMaxKb}\n" +
                 "  layout.css.stylo-threads: ${tuning.styloThreads}\n" +
-                "  gfx.canvas.accelerated: true\n" +
-                "  gfx.canvas.accelerated.async-present: true\n" +
+                "  gfx.canvas.accelerated: ${gpuPolicy.canvasAccelerated}\n" +
+                "  gfx.canvas.accelerated.async-present: ${gpuPolicy.canvasAcceleratedAsyncPresent}\n" +
                 "  gfx.canvas.accelerated.cache-size: ${tuning.canvasAcceleratedCacheSizeMb}\n" +
                 "  gfx.canvas.accelerated.cache-items: ${tuning.canvasAcceleratedCacheItems}\n" +
                 proxyBlock +
