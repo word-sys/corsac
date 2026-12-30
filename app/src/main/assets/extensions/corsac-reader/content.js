@@ -18,6 +18,17 @@
     }
   }
 
+  function countWords(text) {
+    if (!text) {
+      return 0;
+    }
+    const trimmed = String(text).trim();
+    if (!trimmed) {
+      return 0;
+    }
+    return trimmed.split(/\s+/).filter(Boolean).length;
+  }
+
   function parseArticle() {
     try {
       if (typeof Readability !== "function") {
@@ -38,6 +49,9 @@
           error: "not_readerable",
         };
       }
+      const rawText =
+        article.textContent || String(article.content).replace(/<[^>]+>/g, " ");
+      const wordCount = countWords(rawText);
       return {
         type: "article",
         ok: true,
@@ -50,6 +64,7 @@
         dir: article.dir || document.dir || "",
         lang: article.lang || document.documentElement.lang || "",
         length: article.length || 0,
+        wordCount: wordCount,
       };
     } catch (_err) {
       return {

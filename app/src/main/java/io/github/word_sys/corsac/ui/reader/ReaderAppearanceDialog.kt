@@ -112,7 +112,9 @@ class ReaderAppearanceDialog : DialogFragment() {
             updateFontSize(prefs, prefs.readerFontSizePx + CorsacPreferences.READER_FONT_STEP_PX)
         }
 
-        applySelectionState(prefs.readerAppearance)
+        applySelectionState(
+            prefs.effectiveReaderAppearance(ThemeController.activeTokens(requireContext()).isDark),
+        )
     }
 
     override fun onDestroyView() {
@@ -122,14 +124,14 @@ class ReaderAppearanceDialog : DialogFragment() {
 
     private fun updateTheme(prefs: CorsacPreferences, theme: ReaderTheme) {
         prefs.readerTheme = theme
-        val next = prefs.readerAppearance
+        val next = prefs.effectiveReaderAppearance(ThemeController.activeTokens(requireContext()).isDark)
         applySelectionState(next)
         callbacks?.onReaderAppearanceChanged(next)
     }
 
     private fun updateFont(prefs: CorsacPreferences, font: ReaderFont) {
         prefs.readerFont = font
-        val next = prefs.readerAppearance
+        val next = prefs.effectiveReaderAppearance(ThemeController.activeTokens(requireContext()).isDark)
         applySelectionState(next)
         callbacks?.onReaderAppearanceChanged(next)
     }
@@ -141,7 +143,7 @@ class ReaderAppearanceDialog : DialogFragment() {
         )
         if (clamped == prefs.readerFontSizePx) return
         prefs.readerFontSizePx = clamped
-        val next = prefs.readerAppearance
+        val next = prefs.effectiveReaderAppearance(ThemeController.activeTokens(requireContext()).isDark)
         applySelectionState(next)
         callbacks?.onReaderAppearanceChanged(next)
     }

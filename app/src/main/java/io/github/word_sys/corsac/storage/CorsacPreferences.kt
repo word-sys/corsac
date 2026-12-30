@@ -724,6 +724,24 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putString(KEY_READER_THEME, value.prefValue).apply()
         }
 
+    val explicitReaderTheme: ReaderTheme?
+        get() = prefs.getString(KEY_READER_THEME, null)
+            ?.takeIf { it.isNotBlank() }
+            ?.let { ReaderTheme.fromPrefValue(it) }
+
+    fun clearExplicitReaderTheme() {
+        prefs.edit().remove(KEY_READER_THEME).apply()
+    }
+
+    fun effectiveReaderAppearance(isAppPaletteDark: Boolean): ReaderAppearance = ReaderAppearance(
+        theme = io.github.word_sys.corsac.extensions.ReaderModeController.resolveEffectiveReaderTheme(
+            explicitTheme = explicitReaderTheme,
+            isAppPaletteDark = isAppPaletteDark,
+        ),
+        font = readerFont,
+        fontSizePx = readerFontSizePx,
+    )
+
     var readerFont: ReaderFont
         get() = ReaderFont.fromPrefValue(prefs.getString(KEY_READER_FONT, ReaderFont.SANS_SERIF.prefValue))
         set(value) {

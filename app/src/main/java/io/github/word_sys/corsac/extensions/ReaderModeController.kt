@@ -4,13 +4,14 @@ package io.github.word_sys.corsac.extensions
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
-import androidx.core.content.ContextCompat
-import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.ReaderAppearance
+import io.github.word_sys.corsac.storage.ReaderTheme
+import io.github.word_sys.corsac.ui.settings.ThemeController
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.round
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,7 @@ data class ReaderArticle(
     val contentHtml: String,
     val dir: String = "",
     val lang: String = "",
+    val wordCount: Int = 0,
 )
 
 data class ReaderPalette(
@@ -337,6 +339,7 @@ class ReaderModeController(
                         contentHtml = rawContent,
                         dir = json.optString("dir"),
                         lang = json.optString("lang"),
+                        wordCount = json.optInt("wordCount", 0),
                     )
                 } else {
                     null
@@ -382,17 +385,15 @@ class ReaderModeController(
     }
 
     private fun readThemePalette(): ReaderPalette {
-        fun colorHex(resId: Int): String {
-            val color = ContextCompat.getColor(appContext, resId)
-            return String.format(Locale.US, "#%06X", color and 0xFFFFFF)
-        }
+        val tokens = ThemeController.activeTokens(appContext)
+        fun colorHex(color: Int): String = String.format(Locale.US, "#%06X", color and 0xFFFFFF)
         return ReaderPalette(
-            background = colorHex(R.color.chrome_bg),
-            surface = colorHex(R.color.chrome_surface),
-            divider = colorHex(R.color.chrome_divider),
-            textPrimary = colorHex(R.color.chrome_text_primary),
-            textSecondary = colorHex(R.color.chrome_text_secondary),
-            accent = colorHex(R.color.chrome_accent),
+            background = colorHex(tokens.bg),
+            surface = colorHex(tokens.surface),
+            divider = colorHex(tokens.divider),
+            textPrimary = colorHex(tokens.textPrimary),
+            textSecondary = colorHex(tokens.textSecondary),
+            accent = colorHex(tokens.accent),
         )
     }
 
@@ -409,11 +410,39 @@ class ReaderModeController(
         const val ASSET_PATH = "extensions/corsac-reader"
         const val READER_CSS_ASSET_PATH = "extensions/corsac-reader/reader.css"
         const val NATIVE_APP = "corsacReader"
+        const val READING_WORDS_PER_MINUTE = 220
         const val READER_CSP =
             "default-src 'none'; img-src https: http: data:; style-src 'unsafe-inline'; " +
                 "font-src 'none'; script-src 'none'; object-src 'none'; frame-src 'none'; " +
                 "base-uri 'none';"
         private const val PARSE_TIMEOUT_MS = 4_000L
+        private val HTML_TAG_REGEX = Regex("<[^>]+>")
+        private val HTML_ENTITY_REGEX = Regex("&(?:#\\d+|#x[0-9a-fA-F]+|[a-zA-Z]+);")
+        private val WHITESPACE_SPLIT_REGEX = Regex("\\s+")
+
+        fun resolveEffectiveReaderTheme(
+            explicitTheme: ReaderTheme?,
+            isAppPaletteDark: Boolean,
+        ): ReaderTheme = explicitTheme ?: if (isAppPaletteDark) ReaderTheme.DARK else ReaderTheme.LIGHT
+
+        fun countWordsFromHtml(html: String): Int {
+            if (html.isBlank()) return 0
+            val withoutTags = HTML_TAG_REGEX.replace(html, " ")
+            val plain = HTML_ENTITY_REGEX.replace(withoutTags, " ").trim()
+            if (plain.isEmpty()) return 0
+            return plain.split(WHITESPACE_SPLIT_REGEX).count { it.isNotEmpty() }
+        }
+
+        fun estimateReadingTimeMinutes(
+            wordCount: Int,
+            wordsPerMinute: Int = READING_WORDS_PER_MINUTE,
+        ): Int {
+            if (wordCount <= 0 || wordsPerMinute <= 0) return 0
+            return round(wordCount.toDouble() / wordsPerMinute.toDouble()).toInt().coerceAtLeast(1)
+        }
+
+        fun formatReadingTimeBadge(minutes: Int): String =
+            if (minutes <= 0) "" else "~$minutes min read"
 
         private val BLOCKED_CONTAINER_REGEX = Regex(
             "<(script|style|iframe|frame|frameset|object|embed|applet|noscript|template|svg|math)\\b[^>]*>[\\s\\S]*?</\\1\\s*>",
@@ -518,18 +547,40 @@ class ReaderModeController(
                 if (article.siteName.isNotBlank()) add(escapeHtml(article.siteName))
                 if (article.byline.isNotBlank()) add(escapeHtml(article.byline))
             }
-            val metaHtml = if (metaParts.isNotEmpty()) {
-                "<p class=\"corsac-reader-meta\">${metaParts.joinToString(" · ")}</p>"
+            val sanitizedBody = sanitizeArticleHtml(article.contentHtml)
+            val effectiveWordCount = if (article.wordCount > 0) {
+                article.wordCount
+            } else {
+                countWordsFromHtml(sanitizedBody)
+            }
+            val readingMinutes = estimateReadingTimeMinutes(effectiveWordCount)
+            val readingBadge = formatReadingTimeBadge(readingMinutes)
+            val metaRowHtml = if (readingBadge.isNotEmpty() || metaParts.isNotEmpty()) {
+                buildString {
+                    append("<div class=\"corsac-reader-meta-row\">")
+                    if (readingBadge.isNotEmpty()) {
+                        append("<span class=\"corsac-reader-reading-time\">")
+                        append(escapeHtml(readingBadge))
+                        append("</span>")
+                    }
+                    if (metaParts.isNotEmpty()) {
+                        append("<p class=\"corsac-reader-meta\">")
+                        append(metaParts.joinToString(" · "))
+                        append("</p>")
+                    }
+                    append("</div>")
+                }
             } else {
                 ""
             }
-            val sanitizedBody = sanitizeArticleHtml(article.contentHtml)
             val clampedFontSize = appearance.fontSizePx.coerceIn(
                 CorsacPreferences.MIN_READER_FONT_SIZE_PX,
                 CorsacPreferences.MAX_READER_FONT_SIZE_PX,
             )
             val fallbackCss = """
-                :root {
+                :root,
+                html.theme-dark,
+                body.theme-dark {
                     --reader-bg: ${palette.background};
                     --reader-surface: ${palette.surface};
                     --reader-divider: ${palette.divider};
@@ -564,6 +615,24 @@ class ReaderModeController(
                     line-height: 1.25;
                     font-weight: 700;
                 }
+                .corsac-reader-meta-row {
+                    display: flex;
+                    flex-wrap: wrap;
+                    align-items: center;
+                    gap: 8px;
+                }
+                .corsac-reader-reading-time {
+                    display: inline-block;
+                    padding: 2px 6px;
+                    border: 1px solid var(--reader-divider);
+                    background: var(--reader-surface);
+                    color: var(--reader-text);
+                    font-size: 0.78em;
+                    font-weight: 700;
+                    line-height: 1.3;
+                    border-radius: 0;
+                    box-shadow: none;
+                }
                 .corsac-reader-meta {
                     margin: 0;
                     font-size: 0.85em;
@@ -589,10 +658,11 @@ class ReaderModeController(
             val resolvedCss = baseStylesheet?.takeIf { it.isNotBlank() } ?: fallbackCss
             val sizeOverrideCss = ":root { --reader-font-size: ${clampedFontSize}px; }"
             val extraCss = customCss?.takeIf { it.isNotBlank() }.orEmpty()
+            val htmlClassAttr = " class=\"${appearance.theme.cssClass}\""
             val bodyClass = "${appearance.theme.cssClass} ${appearance.font.cssClass}"
             return buildString(sanitizedBody.length + resolvedCss.length + extraCss.length + 512) {
                 append("<!DOCTYPE html>")
-                append("<html").append(langAttr).append(dirAttr).append(">")
+                append("<html").append(htmlClassAttr).append(langAttr).append(dirAttr).append(">")
                 append("<head>")
                 append("<meta charset=\"utf-8\">")
                 append("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
@@ -610,7 +680,7 @@ class ReaderModeController(
                 append("<body class=\"").append(bodyClass).append("\"><main class=\"corsac-reader-main\">")
                 append("<header class=\"corsac-reader-header\">")
                 append("<h1 class=\"corsac-reader-title\">").append(titleText).append("</h1>")
-                append(metaHtml)
+                append(metaRowHtml)
                 append("</header>")
                 append("<article class=\"corsac-reader-body\">")
                 append(sanitizedBody)

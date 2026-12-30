@@ -206,7 +206,11 @@ class CorsacApplication : Application() {
             warmSessionsProvider = {
                 if (tabManagerInitialized) tabManager.warmSessions() else emptyList()
             },
-            appearanceProvider = { preferences.readerAppearance },
+            appearanceProvider = {
+                preferences.effectiveReaderAppearance(
+                    isAppPaletteDark = ThemeController.activeTokens(this).isDark,
+                )
+            },
         )
     }
 
