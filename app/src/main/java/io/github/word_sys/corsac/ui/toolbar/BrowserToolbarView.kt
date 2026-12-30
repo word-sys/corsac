@@ -63,6 +63,9 @@ class BrowserToolbarView @JvmOverloads constructor(
     var onUrlLongClicked: (() -> Unit)? = null
     var onSwipeTab: ((direction: Int) -> Boolean)? = null
     var swipeToSwitchTabsEnabled: Boolean = true
+    var onPullOpenTabTray: (() -> Unit)? = null
+    var pullToTabTrayEnabled: Boolean = true
+    var toolbarPosition: ToolbarPosition = ToolbarPosition.TOP
     var onSecurityClicked: (() -> Unit)? = null
     var onReaderClicked: (() -> Unit)? = null
     var onReaderLongClicked: (() -> Unit)? = null
@@ -349,64 +352,99 @@ class BrowserToolbarView @JvmOverloads constructor(
         val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
         val density = resources.displayMetrics.density
         val swipeThresholdPx = maxOf(SWIPE_THRESHOLD_DP * density, touchSlop * 2f)
-        val maxDragPx = SWIPE_MAX_DRAG_DP * density
+        val maxSwipeDragPx = SWIPE_MAX_DRAG_DP * density
+        val pullThresholdPx = maxOf(PULL_THRESHOLD_DP * density, touchSlop * 2f)
+        val maxPullDragPx = PULL_MAX_DRAG_DP * density
         var downRawX = 0f
         var downRawY = 0f
-        var isSwiping = false
+        var dragAxis = ToolbarDragAxis.NONE
 
         binding.urlDisplay.setOnTouchListener { v, event ->
-            if (!swipeToSwitchTabsEnabled || onSwipeTab == null) {
+            val canSwipe = swipeToSwitchTabsEnabled && onSwipeTab != null
+            val canPull = pullToTabTrayEnabled && onPullOpenTabTray != null
+            if (!canSwipe && !canPull) {
                 return@setOnTouchListener false
             }
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    isSwiping = false
+                    dragAxis = ToolbarDragAxis.NONE
                     false
                 }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = event.rawX - downRawX
                     val dy = event.rawY - downRawY
-                    if (!isSwiping && abs(dx) > touchSlop && abs(dx) > abs(dy) * SWIPE_HORIZONTAL_BIAS) {
-                        isSwiping = true
-                        v.parent?.requestDisallowInterceptTouchEvent(true)
-                        v.cancelLongPress()
-                        v.isPressed = false
+                    if (dragAxis == ToolbarDragAxis.NONE) {
+                        val candidate = resolveDragAxis(dx, dy, touchSlop)
+                        val locked = when (candidate) {
+                            ToolbarDragAxis.HORIZONTAL -> if (canSwipe) ToolbarDragAxis.HORIZONTAL else ToolbarDragAxis.NONE
+                            ToolbarDragAxis.VERTICAL -> if (canPull && isValidPullDirection(dy, toolbarPosition)) {
+                                ToolbarDragAxis.VERTICAL
+                            } else {
+                                ToolbarDragAxis.NONE
+                            }
+                            ToolbarDragAxis.NONE -> ToolbarDragAxis.NONE
+                        }
+                        if (locked != ToolbarDragAxis.NONE) {
+                            dragAxis = locked
+                            v.parent?.requestDisallowInterceptTouchEvent(true)
+                            v.cancelLongPress()
+                            v.isPressed = false
+                        }
                     }
-                    if (isSwiping) {
-                        binding.urlDisplay.translationX =
-                            (dx * SWIPE_DRAG_DAMPING).coerceIn(-maxDragPx, maxDragPx)
-                        true
-                    } else {
-                        false
+                    when (dragAxis) {
+                        ToolbarDragAxis.HORIZONTAL -> {
+                            binding.urlDisplay.translationX =
+                                (dx * SWIPE_DRAG_DAMPING).coerceIn(-maxSwipeDragPx, maxSwipeDragPx)
+                            true
+                        }
+                        ToolbarDragAxis.VERTICAL -> {
+                            binding.urlDisplay.translationY =
+                                (dy * PULL_DRAG_DAMPING).coerceIn(-maxPullDragPx, maxPullDragPx)
+                            true
+                        }
+                        ToolbarDragAxis.NONE -> false
                     }
                 }
                 MotionEvent.ACTION_UP -> {
-                    if (!isSwiping) return@setOnTouchListener false
-                    isSwiping = false
+                    val activeAxis = dragAxis
+                    if (activeAxis == ToolbarDragAxis.NONE) return@setOnTouchListener false
+                    dragAxis = ToolbarDragAxis.NONE
                     v.parent?.requestDisallowInterceptTouchEvent(false)
-                    val dx = event.rawX - downRawX
-                    if (abs(dx) >= swipeThresholdPx) {
-                        val direction = if (dx < 0f) 1 else -1
-                        val switched = onSwipeTab?.invoke(direction) == true
-                        if (switched) {
-                            CorsacMotion.nudgeHorizontal(
-                                binding.urlDisplay,
-                                travelDp = if (direction > 0) 12f else -12f,
-                                durationMs = CorsacMotion.FAST_MS,
-                            )
-                        } else {
-                            snapUrlDisplayBack()
+                    when (activeAxis) {
+                        ToolbarDragAxis.HORIZONTAL -> {
+                            val dx = event.rawX - downRawX
+                            if (abs(dx) >= swipeThresholdPx) {
+                                val direction = if (dx < 0f) 1 else -1
+                                val switched = onSwipeTab?.invoke(direction) == true
+                                if (switched) {
+                                    CorsacMotion.nudgeHorizontal(
+                                        binding.urlDisplay,
+                                        travelDp = if (direction > 0) 12f else -12f,
+                                        durationMs = CorsacMotion.FAST_MS,
+                                    )
+                                } else {
+                                    snapUrlDisplayBack()
+                                }
+                            } else {
+                                snapUrlDisplayBack()
+                            }
                         }
-                    } else {
-                        snapUrlDisplayBack()
+                        ToolbarDragAxis.VERTICAL -> {
+                            val dy = event.rawY - downRawY
+                            snapUrlDisplayBack()
+                            if (shouldTriggerPullTabTray(dy, toolbarPosition, pullThresholdPx)) {
+                                onPullOpenTabTray?.invoke()
+                            }
+                        }
+                        ToolbarDragAxis.NONE -> Unit
                     }
                     true
                 }
                 MotionEvent.ACTION_CANCEL -> {
-                    if (isSwiping) {
-                        isSwiping = false
+                    if (dragAxis != ToolbarDragAxis.NONE) {
+                        dragAxis = ToolbarDragAxis.NONE
                         v.parent?.requestDisallowInterceptTouchEvent(false)
                         CorsacMotion.cancelAndReset(binding.urlDisplay)
                     }
@@ -420,6 +458,7 @@ class BrowserToolbarView @JvmOverloads constructor(
     private fun snapUrlDisplayBack() {
         binding.urlDisplay.animate()
             .translationX(0f)
+            .translationY(0f)
             .setDuration(CorsacMotion.FAST_MS)
             .setInterpolator(CorsacMotion.ENTER_INTERPOLATOR)
             .start()
@@ -706,6 +745,12 @@ class BrowserToolbarView @JvmOverloads constructor(
         }
     }
 
+    enum class ToolbarDragAxis {
+        NONE,
+        HORIZONTAL,
+        VERTICAL,
+    }
+
     companion object {
         private const val PROGRESS_SCALE = 10
         private const val MAX_PROGRESS = 100 * PROGRESS_SCALE
@@ -716,6 +761,34 @@ class BrowserToolbarView @JvmOverloads constructor(
         private const val SWIPE_MAX_DRAG_DP = 18f
         private const val SWIPE_DRAG_DAMPING = 0.25f
         private const val SWIPE_HORIZONTAL_BIAS = 1.25f
+        private const val PULL_THRESHOLD_DP = 44f
+        private const val PULL_MAX_DRAG_DP = 14f
+        private const val PULL_DRAG_DAMPING = 0.25f
+        private const val PULL_VERTICAL_BIAS = 1.25f
+
+        fun isValidPullDirection(dy: Float, position: ToolbarPosition): Boolean = when (position) {
+            ToolbarPosition.TOP -> dy > 0f
+            ToolbarPosition.BOTTOM -> dy < 0f
+        }
+
+        fun resolveDragAxis(dx: Float, dy: Float, touchSlop: Int): ToolbarDragAxis {
+            val absDx = abs(dx)
+            val absDy = abs(dy)
+            return when {
+                absDx > touchSlop && absDx > absDy * SWIPE_HORIZONTAL_BIAS -> ToolbarDragAxis.HORIZONTAL
+                absDy > touchSlop && absDy > absDx * PULL_VERTICAL_BIAS -> ToolbarDragAxis.VERTICAL
+                else -> ToolbarDragAxis.NONE
+            }
+        }
+
+        fun shouldTriggerPullTabTray(
+            dy: Float,
+            position: ToolbarPosition,
+            thresholdPx: Float,
+        ): Boolean = when (position) {
+            ToolbarPosition.TOP -> dy >= thresholdPx
+            ToolbarPosition.BOTTOM -> dy <= -thresholdPx
+        }
 
         fun resolveAdjacentTabId(
             tabs: List<TabModel>,

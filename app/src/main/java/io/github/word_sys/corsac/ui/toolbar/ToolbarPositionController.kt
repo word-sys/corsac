@@ -24,6 +24,7 @@ class ToolbarPositionController(
 
     fun apply(newPosition: ToolbarPosition) {
         position = newPosition
+        toolbar.toolbarPosition = newPosition
         (toolbar.layoutParams as? CoordinatorLayout.LayoutParams)?.let { lp ->
             lp.gravity = if (newPosition == ToolbarPosition.TOP) Gravity.TOP else Gravity.BOTTOM
             toolbar.layoutParams = lp

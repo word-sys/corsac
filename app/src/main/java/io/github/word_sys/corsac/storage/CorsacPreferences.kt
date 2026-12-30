@@ -309,6 +309,12 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_URL_BAR_SWIPE_TABS, value).apply()
         }
 
+    var toolbarPullToTabTrayEnabled: Boolean
+        get() = prefs.getBoolean(KEY_TOOLBAR_PULL_TAB_TRAY, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_TOOLBAR_PULL_TAB_TRAY, value).apply()
+        }
+
     var pullToRefreshEnabled: Boolean
         get() = prefs.getBoolean(KEY_PULL_TO_REFRESH, true)
         set(value) {
@@ -806,6 +812,7 @@ class CorsacPreferences(context: Context) {
         const val KEY_TOOLBAR_POSITION = "pref_toolbar_position"
         const val KEY_HIDE_TOOLBAR_ON_SCROLL = "pref_hide_toolbar_on_scroll"
         const val KEY_URL_BAR_SWIPE_TABS = "pref_url_bar_swipe_tabs"
+        const val KEY_TOOLBAR_PULL_TAB_TRAY = "pref_toolbar_pull_tab_tray"
         const val KEY_PULL_TO_REFRESH = "pref_pull_to_refresh"
         const val KEY_BACKGROUND_MEDIA_PLAYBACK = "pref_background_media_playback"
         const val KEY_HOME_SHOW_WORDMARK = "pref_home_show_wordmark"
@@ -878,6 +885,7 @@ class CorsacPreferences(context: Context) {
             KEY_TOOLBAR_POSITION,
             KEY_HIDE_TOOLBAR_ON_SCROLL,
             KEY_URL_BAR_SWIPE_TABS,
+            KEY_TOOLBAR_PULL_TAB_TRAY,
             KEY_PULL_TO_REFRESH,
             KEY_BACKGROUND_MEDIA_PLAYBACK,
             KEY_PRIVATE_FLAG_SECURE,

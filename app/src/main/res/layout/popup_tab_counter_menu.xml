@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="224dp"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_sharp_popup"
+    android:elevation="0dp"
+    android:orientation="vertical">
+
+    <TextView
+        android:id="@+id/tab_counter_menu_new_tab"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_sharp_ripple"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/touch_target_min"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:singleLine="true"
+        android:text="@string/menu_new_tab"
+        android:textColor="?attr/corsacChromeTextPrimary"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/tab_counter_menu_new_private_tab"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_sharp_ripple"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/touch_target_min"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:singleLine="true"
+        android:text="@string/menu_new_private_tab"
+        android:textColor="?attr/corsacChromeTextPrimary"
+        android:textSize="14sp" />
+
+    <View
+        android:id="@+id/tab_counter_menu_divider"
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="?attr/corsacChromeDivider" />
+
+    <TextView
+        android:id="@+id/tab_counter_menu_close_tab"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_sharp_ripple"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/touch_target_min"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:singleLine="true"
+        android:text="@string/tab_counter_menu_close_tab"
+        android:textColor="?attr/corsacChromeTextPrimary"
+        android:textSize="14sp" />
+
+    <TextView
+        android:id="@+id/tab_counter_menu_reopen_closed"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_sharp_ripple"
+        android:ellipsize="end"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/touch_target_min"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:singleLine="true"
+        android:text="@string/tab_counter_menu_reopen_closed"
+        android:textColor="?attr/corsacChromeTextPrimary"
+        android:textSize="14sp" />
+</LinearLayout>

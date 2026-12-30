@@ -73,6 +73,13 @@
             app:summary="@string/pref_url_bar_swipe_tabs_summary"
             app:title="@string/pref_url_bar_swipe_tabs_title" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="pref_toolbar_pull_tab_tray"
+            app:summary="@string/pref_toolbar_pull_tab_tray_summary"
+            app:title="@string/pref_toolbar_pull_tab_tray_title" />
+
         <ListPreference
             app:entries="@array/pref_app_theme_entries"
             app:entryValues="@array/pref_app_theme_values"

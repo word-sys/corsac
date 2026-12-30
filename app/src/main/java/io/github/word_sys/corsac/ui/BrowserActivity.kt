@@ -93,6 +93,7 @@ import io.github.word_sys.corsac.ui.theme.ThemeManager
 import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
 import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
+import io.github.word_sys.corsac.ui.toolbar.TabCounterMenuPopup
 import io.github.word_sys.corsac.util.NotificationPermissionHelper
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
@@ -201,6 +202,11 @@ class BrowserActivity :
     private val tabHistoryPopup: TabHistoryPopup by lazy {
         tabHistoryPopupInitialized = true
         TabHistoryPopup(this)
+    }
+    private var tabCounterMenuInitialized = false
+    private val tabCounterMenuPopup: TabCounterMenuPopup by lazy {
+        tabCounterMenuInitialized = true
+        TabCounterMenuPopup(this)
     }
     private var overflowMenuJob: Job? = null
     private var pinnedExtensionAction: ExtensionActionState? = null
@@ -608,7 +614,8 @@ class BrowserActivity :
         applyToolbarPositionFromIntent(intent)
         applyDynamicToolbarFromIntent(intent)
         binding.browserToolbar.onTabsClicked = { openTabTray() }
-        binding.browserToolbar.onTabsLongClicked = { showNewContainerTabDialog() }
+        binding.browserToolbar.onTabsLongClicked = { showTabCounterMenu() }
+        binding.browserToolbar.onPullOpenTabTray = { openTabTray() }
         binding.browserToolbar.onPinnedExtensionClicked = {
             pinnedExtensionAction?.takeIf { it.enabled }?.rawAction?.click()
         }
@@ -949,6 +956,9 @@ class BrowserActivity :
         if (tabHistoryPopupInitialized && tabHistoryPopup.isShowing) {
             tabHistoryPopup.dismiss()
         }
+        if (tabCounterMenuInitialized && tabCounterMenuPopup.isShowing) {
+            tabCounterMenuPopup.dismiss()
+        }
         if (awesomeScreenController?.isShowing == true) {
             awesomeScreenController?.dismiss(animate = false)
         }
@@ -1060,6 +1070,7 @@ class BrowserActivity :
             awesomeScreenController?.isShowing == true ||
             (overflowMenuInitialized && overflowMenu.isShowing) ||
             (tabHistoryPopupInitialized && tabHistoryPopup.isShowing) ||
+            (tabCounterMenuInitialized && tabCounterMenuPopup.isShowing) ||
             supportFragmentManager.backStackEntryCount > 0 ||
             currentSession?.state?.isReaderActive == true ||
             currentSession?.state?.canGoBack == true ||
@@ -1096,6 +1107,11 @@ class BrowserActivity :
         }
         if (tabHistoryPopupInitialized && tabHistoryPopup.isShowing) {
             tabHistoryPopup.dismiss()
+            updateBackCallbackEnabled()
+            return
+        }
+        if (tabCounterMenuInitialized && tabCounterMenuPopup.isShowing) {
+            tabCounterMenuPopup.dismiss()
             updateBackCallbackEnabled()
             return
         }
@@ -1154,6 +1170,9 @@ class BrowserActivity :
         }
         if (tabHistoryPopupInitialized) {
             tabHistoryPopup.dismiss()
+        }
+        if (tabCounterMenuInitialized) {
+            tabCounterMenuPopup.dismiss()
         }
         pendingDownloadCancel?.invoke()
         pendingDownloadCancel = null
@@ -1570,6 +1589,9 @@ class BrowserActivity :
     }
 
     private fun openTabTray() {
+        if (tabCounterMenuInitialized && tabCounterMenuPopup.isShowing) {
+            tabCounterMenuPopup.dismiss()
+        }
         if (supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) != null) return
         activeSession?.let { session ->
             tabManager.captureThumbnail(session.tabId, binding.geckoView)
@@ -3044,6 +3066,7 @@ class BrowserActivity :
             dynamicToolbarController.isEnabled = prefs.hideToolbarOnScroll
         }
         binding.browserToolbar.swipeToSwitchTabsEnabled = prefs.urlBarSwipeToSwitchTabs
+        binding.browserToolbar.pullToTabTrayEnabled = prefs.toolbarPullToTabTrayEnabled
         homeView?.applyLayoutConfig(prefs.homeLayoutConfig)
         pullToRefreshPrefEnabled = prefs.pullToRefreshEnabled
         updateSwipeRefreshEnabled()
@@ -3059,6 +3082,30 @@ class BrowserActivity :
         ) ?: return false
         tabManager.selectTab(targetId)
         return true
+    }
+
+    private fun showTabCounterMenu() {
+        if (!::tabManager.isInitialized || isDestroyed || isFinishing) return
+        val activeId = tabManager.tabStore.activeTab()?.id
+        tabCounterMenuPopup.show(
+            anchor = binding.browserToolbar.binding.btnTabs,
+            toolbarPosition = toolbarPositionController.position,
+            state = TabCounterMenuPopup.State(
+                canCloseCurrentTab = activeId != null,
+                canReopenClosedTab = tabManager.pendingUndoBatch() != null,
+            ),
+            callbacks = object : TabCounterMenuPopup.Callbacks {
+                override fun onNewTab() = openUrlInSession(configuredHomepageUrl(), isPrivate = false)
+                override fun onNewPrivateTab() = openUrlInSession(DEFAULT_HOME_URL, isPrivate = true)
+                override fun onCloseCurrentTab() {
+                    tabManager.tabStore.activeTab()?.id?.let { handleCloseTab(it, fromTray = false) }
+                }
+                override fun onReopenLastClosedTab() {
+                    tabManager.undoClose()
+                }
+            },
+        )
+        updateBackCallbackEnabled()
     }
 
     private fun applyToolbarPositionFromIntent(intent: Intent?) {

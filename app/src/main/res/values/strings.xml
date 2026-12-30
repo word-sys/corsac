@@ -173,6 +173,8 @@
     <string name="cd_search_tabs">Search tabs</string>
     <string name="tab_tray_search_hint">Search open tabs</string>
     <string name="tab_tray_empty_search">No matching tabs</string>
+    <string name="tab_counter_menu_close_tab">Close current tab</string>
+    <string name="tab_counter_menu_reopen_closed">Reopen last closed tab</string>
     <string name="cd_new_tab">New tab</string>
     <string name="cd_close_tab">Close tab</string>
     <string name="cd_close_tab_tray">Close tab tray</string>
@@ -362,6 +364,8 @@
     <string name="pref_hide_toolbar_summary">Automatically hide the address bar while scrolling webpages</string>
     <string name="pref_url_bar_swipe_tabs_title">Swipe address bar to switch tabs</string>
     <string name="pref_url_bar_swipe_tabs_summary">Swipe left or right on the address bar to move between open tabs</string>
+    <string name="pref_toolbar_pull_tab_tray_title">Pull toolbar to open tabs</string>
+    <string name="pref_toolbar_pull_tab_tray_summary">Pull down on a top toolbar, or up on a bottom toolbar, to open the tab tray</string>
     <string name="pref_app_theme_title">App theme</string>
     <string name="theme_preset_light">Ultra-Sharp Light</string>
     <string name="theme_preset_dark">Ultra-Sharp Dark</string>

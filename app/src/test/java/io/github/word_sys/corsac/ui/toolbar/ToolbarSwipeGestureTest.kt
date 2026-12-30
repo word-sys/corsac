@@ -2,24 +2,31 @@
 package io.github.word_sys.corsac.ui.toolbar
 
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
 import android.os.Looper
 import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.preference.PreferenceManager
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.tabs.TabModel
+import io.github.word_sys.corsac.ui.settings.ThemeController
 import java.util.concurrent.TimeUnit
 import kotlin.math.roundToInt
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -32,6 +39,9 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [23])
 class ToolbarSwipeGestureTest {
+    @get:Rule
+    val stateResetRule = TestStateResetRule()
+
     private lateinit var context: Context
     private lateinit var activityController: ActivityController<AppCompatActivity>
     private lateinit var toolbar: BrowserToolbarView
@@ -235,5 +245,174 @@ class ToolbarSwipeGestureTest {
         assertFalse(prefs.urlBarSwipeToSwitchTabs)
         assertEquals(listOf(CorsacPreferences.KEY_URL_BAR_SWIPE_TABS), seen)
         prefs.unregisterListener(listener)
+    }
+
+    @Test
+    fun pullDownAtTopAndPullUpAtBottomOpenTabTrayWithoutTriggeringSwipeOrClick() {
+        var pulls = 0
+        var swipes = 0
+        var clicks = 0
+        toolbar.onPullOpenTabTray = { pulls++ }
+        toolbar.onSwipeTab = {
+            swipes++
+            true
+        }
+        toolbar.onUrlClicked = { clicks++ }
+
+        val target = toolbar.binding.urlDisplay
+        toolbar.toolbarPosition = ToolbarPosition.TOP
+        dispatchDrag(target, startX = 120f, startY = 8f, endX = 120f, endY = 96f)
+        assertEquals(1, pulls)
+        assertEquals(0, swipes)
+        assertEquals(0, clicks)
+
+        toolbar.toolbarPosition = ToolbarPosition.BOTTOM
+        dispatchDrag(target, startX = 120f, startY = 96f, endX = 120f, endY = 8f)
+        assertEquals(2, pulls)
+        assertEquals(0, swipes)
+        assertEquals(0, clicks)
+    }
+
+    @Test
+    fun wrongPullDirectionAndShortPullDoNotOpenTabTray() {
+        var pulls = 0
+        var clicks = 0
+        toolbar.onPullOpenTabTray = { pulls++ }
+        toolbar.onUrlClicked = { clicks++ }
+
+        val target = toolbar.binding.urlDisplay
+        val touchSlop = ViewConfiguration.get(context).scaledTouchSlop
+
+        toolbar.toolbarPosition = ToolbarPosition.TOP
+        dispatchDrag(target, startX = 120f, startY = 96f, endX = 120f, endY = 8f)
+        assertEquals(0, pulls)
+
+        toolbar.toolbarPosition = ToolbarPosition.BOTTOM
+        dispatchDrag(target, startX = 120f, startY = 8f, endX = 120f, endY = 96f)
+        assertEquals(0, pulls)
+
+        toolbar.toolbarPosition = ToolbarPosition.TOP
+        dispatchDrag(target, startX = 120f, startY = 8f, endX = 120f, endY = 8f + touchSlop + 8f)
+        assertEquals(0, pulls)
+        assertEquals(0, clicks)
+
+        assertFalse(BrowserToolbarView.isValidPullDirection(-10f, ToolbarPosition.TOP))
+        assertTrue(BrowserToolbarView.isValidPullDirection(10f, ToolbarPosition.TOP))
+        assertFalse(BrowserToolbarView.isValidPullDirection(10f, ToolbarPosition.BOTTOM))
+        assertTrue(BrowserToolbarView.isValidPullDirection(-10f, ToolbarPosition.BOTTOM))
+        assertEquals(
+            BrowserToolbarView.ToolbarDragAxis.VERTICAL,
+            BrowserToolbarView.resolveDragAxis(dx = 4f, dy = 40f, touchSlop = touchSlop),
+        )
+        assertEquals(
+            BrowserToolbarView.ToolbarDragAxis.HORIZONTAL,
+            BrowserToolbarView.resolveDragAxis(dx = 40f, dy = 4f, touchSlop = touchSlop),
+        )
+        assertTrue(BrowserToolbarView.shouldTriggerPullTabTray(50f, ToolbarPosition.TOP, 44f))
+        assertFalse(BrowserToolbarView.shouldTriggerPullTabTray(30f, ToolbarPosition.TOP, 44f))
+        assertTrue(BrowserToolbarView.shouldTriggerPullTabTray(-50f, ToolbarPosition.BOTTOM, 44f))
+        assertFalse(BrowserToolbarView.shouldTriggerPullTabTray(-30f, ToolbarPosition.BOTTOM, 44f))
+    }
+
+    @Test
+    fun disabledPullToTabTrayToggleIgnoresVerticalPullAndPrefNotifiesChromeListeners() {
+        val prefs = CorsacPreferences(context)
+        assertTrue(prefs.toolbarPullToTabTrayEnabled)
+        assertTrue(CorsacPreferences.KEY_TOOLBAR_PULL_TAB_TRAY in CorsacPreferences.BROWSER_CHROME_KEYS)
+
+        val seen = mutableListOf<String>()
+        val listener = CorsacPreferences.ChangeListener { seen.add(it) }
+        prefs.registerListener(listener)
+        prefs.toolbarPullToTabTrayEnabled = false
+        assertFalse(prefs.toolbarPullToTabTrayEnabled)
+        assertEquals(listOf(CorsacPreferences.KEY_TOOLBAR_PULL_TAB_TRAY), seen)
+        prefs.unregisterListener(listener)
+
+        var pulls = 0
+        toolbar.onPullOpenTabTray = { pulls++ }
+        toolbar.pullToTabTrayEnabled = false
+        toolbar.toolbarPosition = ToolbarPosition.TOP
+        dispatchDrag(toolbar.binding.urlDisplay, startX = 120f, startY = 8f, endX = 120f, endY = 96f)
+        assertEquals(0, pulls)
+    }
+
+    @Test
+    fun tabCounterMenuPopupAppliesThemeAndDispatchesAllFourActions() {
+        val activity = activityController.get()
+        val popup = TabCounterMenuPopup(activity)
+        val tokens = ThemeController.activeTokens(activity)
+        val events = mutableListOf<String>()
+        val callbacks = object : TabCounterMenuPopup.Callbacks {
+            override fun onNewTab() {
+                events.add("new")
+            }
+
+            override fun onNewPrivateTab() {
+                events.add("private")
+            }
+
+            override fun onCloseCurrentTab() {
+                events.add("close")
+            }
+
+            override fun onReopenLastClosedTab() {
+                events.add("reopen")
+            }
+        }
+
+        // Disabled close & reopen actions
+        popup.show(
+            anchor = toolbar.binding.btnTabs,
+            toolbarPosition = ToolbarPosition.TOP,
+            state = TabCounterMenuPopup.State(canCloseCurrentTab = false, canReopenClosedTab = false),
+            callbacks = callbacks,
+        )
+        assertTrue(popup.isShowing)
+        val rootDisabled = popup.popupContentView
+        assertNotNull(rootDisabled)
+        val surface = rootDisabled!!.background as? GradientDrawable
+        assertNotNull(surface)
+        assertEquals(tokens.surfaceElevated, solidColorOf(surface!!))
+        assertFalse(rootDisabled.findViewById<TextView>(R.id.tab_counter_menu_close_tab).isEnabled)
+        assertFalse(rootDisabled.findViewById<TextView>(R.id.tab_counter_menu_reopen_closed).isEnabled)
+        rootDisabled.findViewById<TextView>(R.id.tab_counter_menu_close_tab).performClick()
+        rootDisabled.findViewById<TextView>(R.id.tab_counter_menu_reopen_closed).performClick()
+        assertTrue(events.isEmpty())
+        popup.dismiss()
+        assertFalse(popup.isShowing)
+
+        // Dispatch each of the 4 actions
+        val expected = listOf(
+            R.id.tab_counter_menu_new_tab to "new",
+            R.id.tab_counter_menu_new_private_tab to "private",
+            R.id.tab_counter_menu_close_tab to "close",
+            R.id.tab_counter_menu_reopen_closed to "reopen",
+        )
+        for ((viewId, label) in expected) {
+            popup.show(
+                anchor = toolbar.binding.btnTabs,
+                toolbarPosition = ToolbarPosition.BOTTOM,
+                state = TabCounterMenuPopup.State(canCloseCurrentTab = true, canReopenClosedTab = true),
+                callbacks = callbacks,
+            )
+            assertTrue(popup.isShowing)
+            val content = popup.popupContentView!!
+            assertEquals(tokens.textPrimary, content.findViewById<TextView>(viewId).currentTextColor)
+            content.findViewById<TextView>(viewId).performClick()
+            assertFalse(popup.isShowing)
+            assertEquals(label, events.last())
+        }
+        assertEquals(listOf("new", "private", "close", "reopen"), events)
+    }
+
+    private fun solidColorOf(drawable: GradientDrawable): Int? {
+        val stateField = GradientDrawable::class.java.getDeclaredField("mGradientState").apply {
+            isAccessible = true
+        }
+        val state = stateField.get(drawable) ?: return null
+        val colorsField = state.javaClass.getDeclaredField("mSolidColors").apply {
+            isAccessible = true
+        }
+        return (colorsField.get(state) as? ColorStateList)?.defaultColor
     }
 }
