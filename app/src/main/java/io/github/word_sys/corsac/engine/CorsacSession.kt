@@ -6,6 +6,7 @@ import java.lang.ref.WeakReference
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.WebExtension
 import org.mozilla.geckoview.WebExtensionController
 
@@ -16,6 +17,25 @@ open class CorsacSession(
     desktopMode: Boolean = false,
     useTrackingProtection: Boolean = true,
 ) {
+    interface MediaSessionListener {
+        fun onMediaActivated(tabId: String, isPrivate: Boolean, mediaSession: MediaSession) {}
+        fun onMediaDeactivated(tabId: String, isPrivate: Boolean, mediaSession: MediaSession) {}
+        fun onMediaMetadata(
+            tabId: String,
+            isPrivate: Boolean,
+            mediaSession: MediaSession,
+            metadata: MediaSession.Metadata,
+        ) {}
+        fun onMediaFeatures(tabId: String, isPrivate: Boolean, features: Long) {}
+        fun onMediaPlay(tabId: String, isPrivate: Boolean, mediaSession: MediaSession) {}
+        fun onMediaPause(tabId: String, isPrivate: Boolean, mediaSession: MediaSession) {}
+        fun onMediaStop(tabId: String, isPrivate: Boolean, mediaSession: MediaSession) {}
+        fun onMediaPositionState(
+            tabId: String,
+            isPrivate: Boolean,
+            state: MediaSession.PositionState,
+        ) {}
+    }
     private val settings = GeckoSessionSettings.Builder()
         .usePrivateMode(isPrivate)
         .contextId(contextId)
@@ -54,6 +74,8 @@ open class CorsacSession(
 
     var contentListener: SessionContentDelegate.Listener? = null
 
+    var mediaSessionListener: MediaSessionListener? = null
+
     private var promptActivityRef: WeakReference<Activity?> = WeakReference(null)
 
     val promptDelegate: SessionPromptDelegate = SessionPromptDelegate { promptActivityRef.get() }
@@ -78,6 +100,53 @@ open class CorsacSession(
         }
         if (session.promptDelegate == null) {
             session.promptDelegate = promptDelegate
+        }
+        if (session.mediaSessionDelegate == null) {
+            session.mediaSessionDelegate = object : MediaSession.Delegate {
+                override fun onActivated(geckoSession: GeckoSession, mediaSession: MediaSession) {
+                    mediaSessionListener?.onMediaActivated(tabId, isPrivate, mediaSession)
+                }
+
+                override fun onDeactivated(geckoSession: GeckoSession, mediaSession: MediaSession) {
+                    mediaSessionListener?.onMediaDeactivated(tabId, isPrivate, mediaSession)
+                }
+
+                override fun onMetadata(
+                    geckoSession: GeckoSession,
+                    mediaSession: MediaSession,
+                    meta: MediaSession.Metadata,
+                ) {
+                    mediaSessionListener?.onMediaMetadata(tabId, isPrivate, mediaSession, meta)
+                }
+
+                override fun onFeatures(
+                    geckoSession: GeckoSession,
+                    mediaSession: MediaSession,
+                    features: Long,
+                ) {
+                    mediaSessionListener?.onMediaFeatures(tabId, isPrivate, features)
+                }
+
+                override fun onPlay(geckoSession: GeckoSession, mediaSession: MediaSession) {
+                    mediaSessionListener?.onMediaPlay(tabId, isPrivate, mediaSession)
+                }
+
+                override fun onPause(geckoSession: GeckoSession, mediaSession: MediaSession) {
+                    mediaSessionListener?.onMediaPause(tabId, isPrivate, mediaSession)
+                }
+
+                override fun onStop(geckoSession: GeckoSession, mediaSession: MediaSession) {
+                    mediaSessionListener?.onMediaStop(tabId, isPrivate, mediaSession)
+                }
+
+                override fun onPositionState(
+                    geckoSession: GeckoSession,
+                    mediaSession: MediaSession,
+                    state: MediaSession.PositionState,
+                ) {
+                    mediaSessionListener?.onMediaPositionState(tabId, isPrivate, state)
+                }
+            }
         }
     }
 
@@ -113,6 +182,8 @@ open class CorsacSession(
         session.scrollDelegate = null
         session.permissionDelegate = null
         session.printDelegate = null
+        session.mediaSessionDelegate = null
+        mediaSessionListener = null
         if (session.isOpen) {
             session.close()
         }

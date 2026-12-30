@@ -180,6 +180,16 @@
     <string name="private_notification_title">Private browsing</string>
     <string name="private_notification_text">Tap to close all private tabs</string>
     <string name="private_notification_action_close">Close private tabs</string>
+    <string name="pref_background_media_title">Play media in background</string>
+    <string name="pref_background_media_summary">Keep audio and video playing in the background with lock-screen controls</string>
+    <string name="media_notification_channel_name">Media playback</string>
+    <string name="media_notification_private_title">Private media playback</string>
+    <string name="media_notification_private_artist">Private tab</string>
+    <string name="media_notification_default_title">Playing media</string>
+    <string name="media_action_play">Play</string>
+    <string name="media_action_pause">Pause</string>
+    <string name="media_action_next">Next</string>
+    <string name="media_action_close">Close</string>
     <string name="home_private_title">Private browsing</string>
     <string name="home_private_notice">Corsac won\'t save your browsing history, cookies, or site data from private tabs. Downloaded files and bookmarks are still kept.</string>
     <string name="intent_process_text_search">Search with Corsac</string>

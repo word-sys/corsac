@@ -128,10 +128,14 @@ class TabManager(
 
     fun warmSessions(): List<CorsacSession> = sessionPool.warmSessions()
 
-    fun deactivateWarmSessions() {
+    fun deactivateWarmSessions(keepAliveTabIds: Set<String> = emptySet()) {
         sessionPool.warmSessions().forEach { session ->
-            session.setActive(false)
-            session.setPriorityHint(false)
+            if (session.tabId in keepAliveTabIds) {
+                session.setPriorityHint(true)
+            } else {
+                session.setActive(false)
+                session.setPriorityHint(false)
+            }
         }
     }
 
@@ -144,11 +148,13 @@ class TabManager(
     fun sleepIdleTabs(
         maxIdleMs: Long,
         nowMs: Long = System.currentTimeMillis(),
+        keepAliveTabIds: Set<String> = emptySet(),
     ): List<String> {
         val evicted = sessionPool.evictIdleSessions(
             maxIdleMs = maxIdleMs,
             nowMs = nowMs,
             protectedTabId = tabStore.activeTabId(),
+            additionalProtectedTabIds = keepAliveTabIds,
         )
         if (evicted.isNotEmpty()) {
             persistAsync()

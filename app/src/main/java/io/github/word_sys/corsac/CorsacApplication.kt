@@ -21,6 +21,7 @@ import io.github.word_sys.corsac.extensions.CorsacExtensionTabDelegate
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.extensions.ExtensionManager
 import io.github.word_sys.corsac.extensions.ReaderModeController
+import io.github.word_sys.corsac.media.BackgroundMediaController
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.ContainerStore
 import io.github.word_sys.corsac.storage.CorsacDatabase
@@ -102,6 +103,9 @@ class CorsacApplication : Application() {
         }
     }
     val memoryPressureManager: MemoryPressureManager = MemoryPressureManager()
+    val backgroundMediaController: BackgroundMediaController by lazy {
+        BackgroundMediaController(this) { preferences.backgroundMediaPlaybackEnabled }
+    }
     val privateLockGate: PrivateLockGate by lazy {
         PrivateLockGate(
             lockEnabledProvider = { preferences.lockPrivateAndBackupEnabled },
@@ -140,9 +144,11 @@ class CorsacApplication : Application() {
             manager.onSessionCreated = { session ->
                 extensionManager.bindSessionDelegates(session)
                 readerModeController.bindSession(session)
+                session.mediaSessionListener = backgroundMediaController.createSessionListener()
             }
             manager.onSessionClosing = { session ->
                 val closingUrl = session.state.url
+                backgroundMediaController.onTabClosed(session.tabId)
                 extensionManager.onSessionClosing(session)
                 readerModeController.onSessionClosing(session)
                 if (closingUrl.startsWith("file://", ignoreCase = true)) {

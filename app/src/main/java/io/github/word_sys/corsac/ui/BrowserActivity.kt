@@ -306,6 +306,16 @@ class BrowserActivity :
     }
 
     private val preferenceChangeListener = CorsacPreferences.ChangeListener { key ->
+        if (key == CorsacPreferences.KEY_BACKGROUND_MEDIA_PLAYBACK) {
+            runOnUiThread {
+                if (!isDestroyed) {
+                    val app = CorsacApplication.from(this)
+                    app.backgroundMediaController.onBackgroundPlaybackPreferenceChanged(
+                        app.preferences.backgroundMediaPlaybackEnabled,
+                    )
+                }
+            }
+        }
         if (key in CorsacPreferences.BROWSER_CHROME_KEYS) {
             runOnUiThread {
                 if (!isDestroyed && ::toolbarPositionController.isInitialized) {
@@ -828,7 +838,13 @@ class BrowserActivity :
         val app = CorsacApplication.from(this)
         app.privateTimeoutController.onAppForegrounded()
         if (::tabManager.isInitialized) {
-            tabManager.sleepIdleTabs(app.preferences.idleTabSleepTimeoutMs)
+            val keepTabId = app.backgroundMediaController.keepAliveTabIdForBackground(
+                app.preferences.backgroundMediaPlaybackEnabled,
+            )
+            tabManager.sleepIdleTabs(
+                maxIdleMs = app.preferences.idleTabSleepTimeoutMs,
+                keepAliveTabIds = setOfNotNull(keepTabId),
+            )
         }
         val session = activeSession ?: return
         val current = binding.geckoView.session
@@ -858,9 +874,22 @@ class BrowserActivity :
             binding.browserRoot.removeCallbacks(stableLaunchRunnable)
             sessionRestoreGuard.markCleanExit()
         }
-        activeSession?.setActive(false)
+        val app = CorsacApplication.from(this)
+        val keepTabId = if (!isQuitting) {
+            app.backgroundMediaController.keepAliveTabIdForBackground(
+                app.preferences.backgroundMediaPlaybackEnabled,
+            )
+        } else {
+            null
+        }
+        if (isQuitting) {
+            app.backgroundMediaController.stopAll()
+        }
+        if (activeSession?.tabId != keepTabId) {
+            activeSession?.setActive(false)
+        }
         if (::tabManager.isInitialized) {
-            tabManager.deactivateWarmSessions()
+            tabManager.deactivateWarmSessions(keepAliveTabIds = setOfNotNull(keepTabId))
             if (!isQuitting) {
                 tabManager.persistAsync()
             }

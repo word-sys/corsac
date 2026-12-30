@@ -159,6 +159,7 @@ class SessionPool(
         maxIdleMs: Long,
         nowMs: Long = System.currentTimeMillis(),
         protectedTabId: String? = tabStore.activeTabId(),
+        additionalProtectedTabIds: Set<String> = emptySet(),
     ): List<String> {
         if (maxIdleMs <= 0L) return emptyList()
         var evicted: MutableList<Pair<String, CorsacSession>>? = null
@@ -167,7 +168,7 @@ class SessionPool(
             val iterator = sessions.entries.iterator()
             while (iterator.hasNext()) {
                 val entry = iterator.next()
-                if (entry.key == protectedTabId) continue
+                if (entry.key == protectedTabId || entry.key in additionalProtectedTabIds) continue
                 val tab = tabStore.getTab(entry.key) ?: continue
                 if (nowMs - tab.lastAccessedAt >= maxIdleMs) {
                     if (evicted == null) {

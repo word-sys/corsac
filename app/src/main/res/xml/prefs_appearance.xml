@@ -37,6 +37,13 @@
             app:summary="@string/pref_pull_to_refresh_summary"
             app:title="@string/pref_pull_to_refresh_title" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="pref_background_media_playback"
+            app:summary="@string/pref_background_media_summary"
+            app:title="@string/pref_background_media_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory

@@ -315,6 +315,12 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_PULL_TO_REFRESH, value).apply()
         }
 
+    var backgroundMediaPlaybackEnabled: Boolean
+        get() = prefs.getBoolean(KEY_BACKGROUND_MEDIA_PLAYBACK, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_BACKGROUND_MEDIA_PLAYBACK, value).apply()
+        }
+
     var searchSuggestionsEnabled: Boolean
         get() = prefs.getBoolean(KEY_SEARCH_SUGGESTIONS, true)
         set(value) {
@@ -801,6 +807,7 @@ class CorsacPreferences(context: Context) {
         const val KEY_HIDE_TOOLBAR_ON_SCROLL = "pref_hide_toolbar_on_scroll"
         const val KEY_URL_BAR_SWIPE_TABS = "pref_url_bar_swipe_tabs"
         const val KEY_PULL_TO_REFRESH = "pref_pull_to_refresh"
+        const val KEY_BACKGROUND_MEDIA_PLAYBACK = "pref_background_media_playback"
         const val KEY_HOME_SHOW_WORDMARK = "pref_home_show_wordmark"
         const val KEY_HOME_SHOW_QUICK_CHIPS = "pref_home_show_quick_chips"
         const val KEY_HOME_SHOW_TOP_SITES = "pref_home_show_top_sites"
@@ -872,6 +879,7 @@ class CorsacPreferences(context: Context) {
             KEY_HIDE_TOOLBAR_ON_SCROLL,
             KEY_URL_BAR_SWIPE_TABS,
             KEY_PULL_TO_REFRESH,
+            KEY_BACKGROUND_MEDIA_PLAYBACK,
             KEY_PRIVATE_FLAG_SECURE,
             KEY_HOME_SHOW_WORDMARK,
             KEY_HOME_SHOW_QUICK_CHIPS,
