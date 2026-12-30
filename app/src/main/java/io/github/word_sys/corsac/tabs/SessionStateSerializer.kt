@@ -33,9 +33,13 @@ class SessionStateSerializer private constructor(
 
     private val lock = Any()
     private val lastWrittenStateByTabId = HashMap<String, String>()
+    private val unloadedDiskStateTabIds = HashSet<String>()
     private var lastWrittenTabsJson: String? = null
     @Volatile
     internal var stateFileWriteCount: Int = 0
+        private set
+    @Volatile
+    internal var stateFileReadCount: Int = 0
         private set
     @Volatile
     internal var tabsFileWriteCount: Int = 0
@@ -62,6 +66,7 @@ class SessionStateSerializer private constructor(
                 val stateTarget = stateFile(tab.id)
                 val state = tab.serializedState
                 if (!state.isNullOrBlank()) {
+                    unloadedDiskStateTabIds.remove(tab.id)
                     if (lastWrittenStateByTabId[tab.id] != state || !stateTarget.exists()) {
                         if (writeAtomically(stateTarget, state)) {
                             lastWrittenStateByTabId[tab.id] = state
@@ -69,7 +74,10 @@ class SessionStateSerializer private constructor(
                         }
                     }
                     expectedStateNames.add(stateTarget.name)
+                } else if (tab.id in unloadedDiskStateTabIds && stateTarget.exists()) {
+                    expectedStateNames.add(stateTarget.name)
                 } else {
+                    unloadedDiskStateTabIds.remove(tab.id)
                     lastWrittenStateByTabId.remove(tab.id)
                     if (stateTarget.exists()) {
                         stateTarget.delete()
@@ -78,6 +86,7 @@ class SessionStateSerializer private constructor(
                 tabsArray.put(tab.toMetadataJson())
             }
             lastWrittenStateByTabId.keys.retainAll(activeIds)
+            unloadedDiskStateTabIds.retainAll(activeIds)
 
             val persistedActiveId = activeTabId
                 ?.takeIf { id -> normalTabs.any { it.id == id } }
@@ -112,6 +121,7 @@ class SessionStateSerializer private constructor(
             if (!sessionsDir.exists() && !sessionsDir.mkdirs()) {
                 return
             }
+            unloadedDiskStateTabIds.remove(tab.id)
             val target = stateFile(tab.id)
             if (lastWrittenStateByTabId[tab.id] == state && target.exists()) {
                 return
@@ -125,6 +135,7 @@ class SessionStateSerializer private constructor(
 
     fun deleteTabState(tabId: String) {
         synchronized(lock) {
+            unloadedDiskStateTabIds.remove(tabId)
             lastWrittenStateByTabId.remove(tabId)
             val target = stateFile(tabId)
             val tmp = File(sessionsDir, "${target.name}$TMP_SUFFIX")
@@ -133,21 +144,77 @@ class SessionStateSerializer private constructor(
         }
     }
 
-    fun load(): RestoredSession {
+    fun hasUnloadedTabState(tabId: String): Boolean =
+        synchronized(lock) { tabId in unloadedDiskStateTabIds }
+
+    fun loadTabState(tabId: String): String? {
         return if (Looper.myLooper() != null && Looper.myLooper() == Looper.getMainLooper()) {
             try {
-                ioExecutor.submit<RestoredSession> { loadInternal() }.get()
+                ioExecutor.submit<String?> { loadTabStateInternal(tabId) }.get()
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            loadTabStateInternal(tabId)
+        }
+    }
+
+    private fun loadTabStateInternal(tabId: String): String? {
+        synchronized(lock) {
+            lastWrittenStateByTabId[tabId]?.let {
+                unloadedDiskStateTabIds.remove(tabId)
+                return it
+            }
+            val file = stateFile(tabId)
+            if (!file.exists()) {
+                unloadedDiskStateTabIds.remove(tabId)
+                return null
+            }
+            val content = try {
+                file.readText(Charsets.UTF_8).takeIf { it.isNotBlank() }
+            } catch (_: IOException) {
+                null
+            }
+            stateFileReadCount++
+            unloadedDiskStateTabIds.remove(tabId)
+            if (content != null) {
+                lastWrittenStateByTabId[tabId] = content
+            }
+            return content
+        }
+    }
+
+    fun load(eagerAllStates: Boolean = false): RestoredSession {
+        return if (Looper.myLooper() != null && Looper.myLooper() == Looper.getMainLooper()) {
+            try {
+                ioExecutor.submit<RestoredSession> { loadInternal(eagerAllStates) }.get()
             } catch (_: Exception) {
                 RestoredSession(emptyList(), null)
             }
         } else {
-            loadInternal()
+            loadInternal(eagerAllStates)
         }
     }
 
-    private fun loadInternal(): RestoredSession {
+    private data class ParsedTabMetadata(
+        val id: String,
+        val url: String,
+        val title: String,
+        val isDesktopMode: Boolean,
+        val parentTabId: String?,
+        val createdAt: Long,
+        val lastAccessedAt: Long,
+        val thumbnailPath: String?,
+        val containerId: String?,
+        val isPinned: Boolean,
+    )
+
+    private fun loadInternal(eagerAllStates: Boolean): RestoredSession {
         synchronized(lock) {
             if (!tabsFile.exists()) {
+                lastWrittenStateByTabId.clear()
+                unloadedDiskStateTabIds.clear()
+                lastWrittenTabsJson = null
                 pruneOrphansLocked(emptySet())
                 return RestoredSession(emptyList(), null)
             }
@@ -161,8 +228,7 @@ class SessionStateSerializer private constructor(
             }
 
             val tabsArray = root.optJSONArray(KEY_TABS) ?: JSONArray()
-            val expectedStateNames = HashSet<String>(tabsArray.length())
-            val restoredTabs = mutableListOf<TabModel>()
+            val parsed = ArrayList<ParsedTabMetadata>(tabsArray.length())
 
             for (i in 0 until tabsArray.length()) {
                 val obj = tabsArray.optJSONObject(i) ?: continue
@@ -172,52 +238,77 @@ class SessionStateSerializer private constructor(
                 val id = obj.optString(KEY_ID)
                 if (id.isBlank()) continue
 
-                val file = stateFile(id)
-                val serialized = if (file.exists()) {
-                    try {
-                        expectedStateNames.add(file.name)
-                        file.readText(Charsets.UTF_8).takeIf { it.isNotBlank() }
-                    } catch (_: IOException) {
-                        null
-                    }
-                } else {
-                    null
-                }
-
                 val createdAt = obj.optLong(KEY_CREATED_AT, 0L)
-                restoredTabs.add(
-                    TabModel(
+                parsed.add(
+                    ParsedTabMetadata(
                         id = id,
                         url = obj.optString(KEY_URL),
                         title = obj.optString(KEY_TITLE),
-                        isPrivate = false,
                         isDesktopMode = obj.optBoolean(KEY_IS_DESKTOP_MODE, false),
                         parentTabId = obj.optString(KEY_PARENT_TAB_ID).takeIf { it.isNotBlank() },
                         createdAt = createdAt,
                         lastAccessedAt = obj.optLong(KEY_LAST_ACCESSED_AT, createdAt),
                         thumbnailPath = obj.optString(KEY_THUMBNAIL_PATH).takeIf { it.isNotBlank() },
-                        isSuspended = true,
-                        serializedState = serialized,
                         containerId = containerId,
                         isPinned = obj.optBoolean(KEY_IS_PINNED, false),
                     ),
                 )
             }
 
-            pruneOrphansLocked(expectedStateNames)
-            lastWrittenStateByTabId.clear()
-            restoredTabs.forEach { tab ->
-                val state = tab.serializedState
-                if (!state.isNullOrBlank()) {
-                    lastWrittenStateByTabId[tab.id] = state
-                }
-            }
-            lastWrittenTabsJson = null
-
             val savedActive = root.optString(KEY_ACTIVE_TAB_ID).takeIf { it.isNotBlank() }
             val resolvedActive = savedActive
-                ?.takeIf { id -> restoredTabs.any { it.id == id } }
-                ?: restoredTabs.firstOrNull()?.id
+                ?.takeIf { id -> parsed.any { it.id == id } }
+                ?: parsed.firstOrNull()?.id
+
+            val expectedStateNames = HashSet<String>(parsed.size)
+            val restoredTabs = ArrayList<TabModel>(parsed.size)
+            lastWrittenStateByTabId.clear()
+            unloadedDiskStateTabIds.clear()
+
+            for (entry in parsed) {
+                val file = stateFile(entry.id)
+                val serialized = if (file.exists()) {
+                    expectedStateNames.add(file.name)
+                    if (eagerAllStates || entry.id == resolvedActive) {
+                        val content = try {
+                            file.readText(Charsets.UTF_8).takeIf { it.isNotBlank() }
+                        } catch (_: IOException) {
+                            null
+                        }
+                        stateFileReadCount++
+                        if (content != null) {
+                            lastWrittenStateByTabId[entry.id] = content
+                        }
+                        content
+                    } else {
+                        unloadedDiskStateTabIds.add(entry.id)
+                        null
+                    }
+                } else {
+                    null
+                }
+
+                restoredTabs.add(
+                    TabModel(
+                        id = entry.id,
+                        url = entry.url,
+                        title = entry.title,
+                        isPrivate = false,
+                        isDesktopMode = entry.isDesktopMode,
+                        parentTabId = entry.parentTabId,
+                        createdAt = entry.createdAt,
+                        lastAccessedAt = entry.lastAccessedAt,
+                        thumbnailPath = entry.thumbnailPath,
+                        isSuspended = true,
+                        serializedState = serialized,
+                        containerId = entry.containerId,
+                        isPinned = entry.isPinned,
+                    ),
+                )
+            }
+
+            pruneOrphansLocked(expectedStateNames)
+            lastWrittenTabsJson = null
 
             return RestoredSession(tabs = restoredTabs, activeTabId = resolvedActive)
         }
@@ -226,6 +317,7 @@ class SessionStateSerializer private constructor(
     fun clearAll() {
         synchronized(lock) {
             lastWrittenStateByTabId.clear()
+            unloadedDiskStateTabIds.clear()
             lastWrittenTabsJson = null
             if (!sessionsDir.exists()) return
             sessionsDir.listFiles()?.forEach { file ->

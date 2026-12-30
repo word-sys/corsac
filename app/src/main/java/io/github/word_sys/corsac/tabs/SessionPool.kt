@@ -42,6 +42,7 @@ class SessionPool(
 
     var onSessionCreated: ((CorsacSession) -> Unit)? = null
     var onSessionClosing: ((CorsacSession) -> Unit)? = null
+    var lazyStateLoader: ((String) -> String?)? = null
 
     fun acquire(
         tab: TabModel,
@@ -79,7 +80,17 @@ class SessionPool(
         }
         onSessionCreated?.invoke(session)
         if (tab.isSuspended || !tab.serializedState.isNullOrEmpty()) {
-            val restored = tab.serializedState?.let { session.restoreState(it) } == true
+            val stateToRestore = tab.serializedState
+                ?: lazyStateLoader?.invoke(tab.id)?.also { loaded ->
+                    tabStore.update(tab.id) { current ->
+                        if (current.serializedState.isNullOrEmpty()) {
+                            current.copy(serializedState = loaded)
+                        } else {
+                            current
+                        }
+                    }
+                }
+            val restored = stateToRestore?.let { session.restoreState(it) } == true
             if (!restored && tab.url.isNotBlank()) {
                 session.loadUrl(tab.url)
             }

@@ -186,6 +186,9 @@ class TabManager(
 
     init {
         tabStore.addListener(privateStateListener)
+        if (sessionPool.lazyStateLoader == null) {
+            sessionPool.lazyStateLoader = { tabId -> serializer.loadTabState(tabId) }
+        }
     }
 
     fun restoreOrCreateInitialTab(
@@ -791,7 +794,22 @@ class TabManager(
     }
 
     private fun enrichFromWarmSession(tab: TabModel): TabModel {
-        val sessionState = sessionPool.get(tab.id)?.state ?: return tab.copy(isSuspended = true)
+        val sessionState = sessionPool.get(tab.id)?.state
+        if (sessionState == null) {
+            val lazyState = if (tab.serializedState.isNullOrBlank() &&
+                !tab.isPrivate &&
+                !isDisposableContainer(tab.containerId) &&
+                serializer.hasUnloadedTabState(tab.id)
+            ) {
+                serializer.loadTabState(tab.id)
+            } else {
+                tab.serializedState
+            }
+            return tab.copy(
+                serializedState = lazyState,
+                isSuspended = true,
+            )
+        }
         return tab.copy(
             url = sessionState.url.ifBlank { tab.url },
             title = sessionState.title.ifBlank { tab.title },

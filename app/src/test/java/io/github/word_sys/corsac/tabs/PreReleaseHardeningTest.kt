@@ -266,4 +266,79 @@ class PreReleaseHardeningTest {
             db.close()
         }
     }
+
+    @Test
+    fun lazySessionStateLoadingDefersBackgroundReadsPreservesFilesAndRestoresOnWakeAndClose() {
+        val dir = tempFolder.newFolder("lazy-sessions")
+        val thumbsDir = tempFolder.newFolder("lazy-thumbs")
+        val writer = SessionStateSerializer(dir)
+        val t1 = TabModel(id = "t1", url = "https://one.example/", serializedState = "{\"tab\":1}")
+        val t2 = TabModel(id = "t2", url = "https://two.example/", serializedState = "{\"tab\":2}")
+        val t3 = TabModel(id = "t3", url = "https://three.example/", serializedState = "{\"tab\":3}")
+
+        writer.save(listOf(t1, t2, t3), activeTabId = "t1")
+        val orphanFile = File(dir, "state_orphan.json").apply { writeText("stale") }
+
+        val serializer = SessionStateSerializer(dir)
+        val restored = serializer.load()
+        assertEquals(1, serializer.stateFileReadCount)
+        assertEquals("{\"tab\":1}", restored.tabs.first { it.id == "t1" }.serializedState)
+        assertNull(restored.tabs.first { it.id == "t2" }.serializedState)
+        assertNull(restored.tabs.first { it.id == "t3" }.serializedState)
+        assertTrue(serializer.hasUnloadedTabState("t2"))
+        assertTrue(serializer.hasUnloadedTabState("t3"))
+        assertFalse(orphanFile.exists())
+        assertTrue(File(dir, "state_t2.json").exists())
+        assertTrue(File(dir, "state_t3.json").exists())
+
+        // Saving with a newly added tab keeps unloaded background state files intact with zero rewrites.
+        val t4 = TabModel(id = "t4", url = "https://four.example/")
+        serializer.save(restored.tabs + t4, activeTabId = "t1")
+        assertEquals(0, serializer.stateFileWriteCount)
+        assertTrue(File(dir, "state_t2.json").exists())
+        assertTrue(File(dir, "state_t3.json").exists())
+
+        val restoredByTab = HashMap<String, String>()
+        val store = TabStore()
+        store.addAll(restored.tabs + t4, restored.activeTabId)
+        val pool = SessionPool(
+            tabStore = store,
+            maxWarmSessions = 4,
+            sessionFactory = { tab ->
+                object : CorsacSession(tabId = tab.id, isPrivate = tab.isPrivate) {
+                    override fun restoreState(serializedState: String): Boolean {
+                        restoredByTab[tab.id] = serializedState
+                        return true
+                    }
+                }
+            },
+            sessionOpener = { _, _ -> },
+        )
+        val manager = TabManager(
+            tabStore = store,
+            sessionPool = pool,
+            serializer = serializer,
+            thumbnailManager = TabThumbnailManager(thumbsDir),
+            runtimeProvider = { error("GeckoRuntime not needed") },
+            runIo = { it() },
+        )
+
+        // Waking background tab t2 lazily reads state_t2.json and populates both session and TabStore.
+        pool.acquire(store.getTab("t2")!!)
+        assertEquals(2, serializer.stateFileReadCount)
+        assertEquals("{\"tab\":2}", restoredByTab["t2"])
+        assertEquals("{\"tab\":2}", store.getTab("t2")?.serializedState)
+        assertFalse(serializer.hasUnloadedTabState("t2"))
+
+        // Closing still-unloaded suspended tab t3 enriches undo/recently-closed with its state.
+        val closedBatch = manager.closeTab("t3")!!
+        assertEquals(3, serializer.stateFileReadCount)
+        assertEquals("{\"tab\":3}", closedBatch.entries.single().tab.serializedState)
+        assertEquals("{\"tab\":3}", manager.recentlyClosedTabs().first().serializedState)
+        assertFalse(serializer.hasUnloadedTabState("t3"))
+
+        val undone = manager.undoClose()!!
+        assertEquals("t3", undone.id)
+        assertEquals("{\"tab\":3}", undone.serializedState)
+    }
 }

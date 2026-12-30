@@ -27,6 +27,33 @@ import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoWebExecutor
 import org.mozilla.geckoview.WebRequest
 
+internal class RuntimeScopedCache<K : Any, V : Any>(
+    private val factory: (K) -> V,
+) {
+    private val lock = Any()
+    private var cachedKey: K? = null
+    private var cachedValue: V? = null
+
+    fun get(key: K): V = synchronized(lock) {
+        val existing = cachedValue
+        if (cachedKey === key && existing != null) {
+            existing
+        } else {
+            factory(key).also { created ->
+                cachedKey = key
+                cachedValue = created
+            }
+        }
+    }
+
+    fun clear() {
+        synchronized(lock) {
+            cachedKey = null
+            cachedValue = null
+        }
+    }
+}
+
 class FaviconCache(
     context: Context,
     diskDir: File? = null,
@@ -34,11 +61,21 @@ class FaviconCache(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     maxMemoryBytes: Int = MAX_MEMORY_BYTES,
     private val maxDiskBytes: Long = MAX_DISK_BYTES,
+    private val nowMs: () -> Long = { System.currentTimeMillis() },
+    private val diskSweepIntervalWrites: Int = DEFAULT_DISK_SWEEP_INTERVAL_WRITES,
 ) {
     private val appContext = context.applicationContext
     private val diskDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         diskDir ?: File(appContext.cacheDir, FAVICONS_DIR_NAME)
     }
+    private val webExecutorCache = RuntimeScopedCache<GeckoRuntime, GeckoWebExecutor> { runtime ->
+        GeckoWebExecutor(runtime)
+    }
+    private val sweepLock = Any()
+    private var writesSinceLastSweep: Int = 0
+    @Volatile
+    internal var diskSweepCount: Int = 0
+        private set
     private val memoryCache = object : LruCache<String, Bitmap>(maxMemoryBytes) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             value.allocationByteCount.coerceAtLeast(1)
@@ -73,7 +110,11 @@ class FaviconCache(
                 val decoded = runCatching { BitmapFactory.decodeFile(diskFile.absolutePath) }.getOrNull()
                 if (decoded != null) {
                     val normalized = scaleToIconSize(decoded)
-                    diskFile.setLastModified(System.currentTimeMillis())
+                    val now = nowMs()
+                    val lastMod = diskFile.lastModified()
+                    if (lastMod <= 0L || now - lastMod >= MTIME_TOUCH_INTERVAL_MS) {
+                        diskFile.setLastModified(now)
+                    }
                     memoryCache.put(key, normalized)
                     return@withContext normalized
                 }
@@ -88,7 +129,7 @@ class FaviconCache(
                 val normalized = scaleToIconSize(fetched)
                 memoryCache.put(key, normalized)
                 writePngAtomically(diskFile, normalized)
-                enforceDiskBudget()
+                maybeEnforceDiskBudget()
                 return@withContext normalized
             }
 
@@ -103,7 +144,7 @@ class FaviconCache(
         memoryCache.put(key, normalized)
         withContext(ioDispatcher) {
             writePngAtomically(File(diskDir, "$key$PNG_SUFFIX"), normalized)
-            enforceDiskBudget()
+            maybeEnforceDiskBudget()
         }
     }
 
@@ -150,6 +191,9 @@ class FaviconCache(
     suspend fun clear() {
         memoryCache.evictAll()
         monogramCache.evictAll()
+        synchronized(sweepLock) {
+            writesSinceLastSweep = 0
+        }
         withContext(ioDispatcher) {
             if (!diskDir.exists()) return@withContext
             diskDir.listFiles()?.forEach { file ->
@@ -190,7 +234,7 @@ class FaviconCache(
             val request = WebRequest.Builder(targetUrl)
                 .method("GET")
                 .build()
-            val response = GeckoWebExecutor(runtime)
+            val response = webExecutorCache.get(runtime)
                 .fetch(request, GeckoWebExecutor.FETCH_FLAGS_ANONYMOUS)
                 .poll(FETCH_TIMEOUT_MS)
                 ?: return null
@@ -274,12 +318,26 @@ class FaviconCache(
 
     suspend fun sweepDiskCache() {
         withContext(ioDispatcher) {
-            enforceDiskBudget()
+            synchronized(sweepLock) {
+                writesSinceLastSweep = 0
+                enforceDiskBudgetLocked()
+            }
         }
     }
 
-    private fun enforceDiskBudget() {
+    private fun maybeEnforceDiskBudget() {
+        synchronized(sweepLock) {
+            writesSinceLastSweep++
+            if (writesSinceLastSweep >= diskSweepIntervalWrites.coerceAtLeast(1)) {
+                writesSinceLastSweep = 0
+                enforceDiskBudgetLocked()
+            }
+        }
+    }
+
+    private fun enforceDiskBudgetLocked() {
         if (!diskDir.exists()) return
+        diskSweepCount++
         val files = diskDir.listFiles()?.toMutableList() ?: return
         var totalSize = 0L
         val pngFiles = ArrayList<File>(files.size)
@@ -313,6 +371,8 @@ class FaviconCache(
         const val MAX_MEMORY_BYTES = 2 * 1024 * 1024
         private const val MAX_MONOGRAM_CACHE_BYTES = 256 * 1024
         const val MAX_DISK_BYTES = 8L * 1024L * 1024L
+        const val MTIME_TOUCH_INTERVAL_MS = 24L * 60L * 60L * 1000L
+        const val DEFAULT_DISK_SWEEP_INTERVAL_WRITES = 16
         private const val MAX_DOWNLOAD_BYTES = 256 * 1024
         private const val FETCH_TIMEOUT_MS = 3_000L
         private const val PNG_SUFFIX = ".png"
