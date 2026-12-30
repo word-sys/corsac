@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.StatFs
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Base64
@@ -66,6 +67,7 @@ class CorsacDownloadManager(
 
     internal var progressThrottleMs: Long = DEFAULT_PROGRESS_THROTTLE_MS
     internal var legacyOutputDirOverride: File? = null
+    internal var availableStorageBytesProvider: () -> Long = ::queryAvailableStorageBytes
     internal var httpStreamOpener: (
         url: String,
         rangeStart: Long,
@@ -102,6 +104,12 @@ class CorsacDownloadManager(
 
         data class Failed(
             val filename: String,
+        ) : DownloadOutcome()
+
+        data class InsufficientStorage(
+            val filename: String,
+            val requiredBytes: Long,
+            val availableBytes: Long,
         ) : DownloadOutcome()
     }
 
@@ -279,6 +287,18 @@ class CorsacDownloadManager(
                 }
             }
 
+            val remainingBytes = if (resolvedTotal > startBytes) resolvedTotal - startBytes else -1L
+            val storageCheck = evaluateAvailableStorage(remainingBytes, availableStorageBytesProvider())
+            if (!storageCheck.hasEnoughSpace) {
+                dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
+                DownloadNotificationController.showFailed(appContext, rowId, entity.filename)
+                return@withContext DownloadOutcome.InsufficientStorage(
+                    filename = entity.filename,
+                    requiredBytes = storageCheck.requiredBytes,
+                    availableBytes = storageCheck.availableBytes,
+                )
+            }
+
             streamAndFinalize(
                 rowId = rowId,
                 input = response.inputStream,
@@ -348,6 +368,14 @@ class CorsacDownloadManager(
         referer: String?,
         cookie: String?,
     ): DownloadOutcome = withContext(ioDispatcher) {
+        val storageCheck = evaluateAvailableStorage(totalBytes, availableStorageBytesProvider())
+        if (!storageCheck.hasEnoughSpace) {
+            return@withContext DownloadOutcome.InsufficientStorage(
+                filename = filename,
+                requiredBytes = storageCheck.requiredBytes,
+                availableBytes = storageCheck.availableBytes,
+            )
+        }
         val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
             ?: return@withContext DownloadOutcome.Failed(filename)
         return@withContext runCatching {
@@ -433,6 +461,15 @@ class CorsacDownloadManager(
         mimeType: String?,
         totalBytes: Long,
     ): DownloadOutcome = withContext(ioDispatcher) {
+        val storageCheck = evaluateAvailableStorage(totalBytes, availableStorageBytesProvider())
+        if (!storageCheck.hasEnoughSpace) {
+            runCatching { input.close() }
+            return@withContext DownloadOutcome.InsufficientStorage(
+                filename = filename,
+                requiredBytes = storageCheck.requiredBytes,
+                availableBytes = storageCheck.availableBytes,
+            )
+        }
         val rowId = insertDownloadRow(
             systemDownloadId = -1L,
             url = url,
@@ -770,7 +807,55 @@ class CorsacDownloadManager(
         return meta.substringBefore(';').trim().takeIf { it.contains('/') }
     }
 
+    private fun queryAvailableStorageBytes(): Long = runCatching {
+        val targetDir = sequenceOf(
+            legacyOutputDirOverride,
+            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+            appContext.cacheDir,
+            Environment.getDataDirectory(),
+        ).firstOrNull { it != null && it.exists() } ?: return -1L
+        val stat = StatFs(targetDir.path)
+        if (stat.blockCountLong <= 0L) -1L else stat.availableBytes
+    }.getOrDefault(-1L)
+
     companion object {
+        const val MIN_STORAGE_MARGIN_BYTES = 16L * 1024L * 1024L
+
+        data class StorageCheckResult(
+            val hasEnoughSpace: Boolean,
+            val requiredBytes: Long,
+            val availableBytes: Long,
+        )
+
+        fun evaluateAvailableStorage(
+            contentLengthBytes: Long,
+            availableBytes: Long,
+            marginBytes: Long = MIN_STORAGE_MARGIN_BYTES,
+        ): StorageCheckResult {
+            val safeMargin = marginBytes.coerceAtLeast(0L)
+            val requiredBytes = if (contentLengthBytes > 0L) {
+                if (contentLengthBytes > Long.MAX_VALUE - safeMargin) {
+                    Long.MAX_VALUE
+                } else {
+                    contentLengthBytes + safeMargin
+                }
+            } else {
+                safeMargin
+            }
+            if (availableBytes < 0L) {
+                return StorageCheckResult(
+                    hasEnoughSpace = true,
+                    requiredBytes = requiredBytes,
+                    availableBytes = availableBytes,
+                )
+            }
+            return StorageCheckResult(
+                hasEnoughSpace = availableBytes >= requiredBytes,
+                requiredBytes = requiredBytes,
+                availableBytes = availableBytes,
+            )
+        }
+
         private const val STAGING_DIR_NAME = "downloads_part"
         private const val STREAM_BUFFER_BYTES = 16 * 1024
         private const val DEFAULT_PROGRESS_THROTTLE_MS = 400L

@@ -4,6 +4,7 @@ package io.github.word_sys.corsac
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -200,6 +201,13 @@ class CorsacApplication : Application() {
             },
             appearanceProvider = { preferences.readerAppearance },
         )
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (GeckoRuntimeManager.isAnyRuntimeInitialized()) {
+            runtimeManager.onConfigurationChanged(newConfig)
+        }
     }
 
     override fun onCreate() {

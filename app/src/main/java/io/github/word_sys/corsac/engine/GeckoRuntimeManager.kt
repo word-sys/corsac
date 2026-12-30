@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.engine
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
 import android.os.Looper
@@ -402,6 +403,13 @@ class GeckoRuntimeManager(context: Context) {
             fingerprintingProtectionPrivateBrowsing = fppPrivate,
             globalPrivacyControl = prefs.globalPrivacyControlEnabled,
         )
+    }
+
+    fun onConfigurationChanged(newConfig: Configuration): Boolean {
+        val runtime = runtimeInstance ?: return false
+        if (Looper.myLooper() != Looper.getMainLooper()) return false
+        runCatching { runtime.configurationChanged(newConfig) }
+        return true
     }
 
     fun warmUpForUrlTapIfEligible(context: Context = appContext): Boolean {
@@ -1293,5 +1301,7 @@ class GeckoRuntimeManager(context: Context) {
 
         @Volatile
         private var runtimeInstance: GeckoRuntime? = null
+
+        fun isAnyRuntimeInitialized(): Boolean = runtimeInstance != null
     }
 }

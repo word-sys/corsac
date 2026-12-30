@@ -230,6 +230,7 @@
     <string name="download_started">Downloading %1$s</string>
     <string name="download_completed">Downloaded %1$s</string>
     <string name="download_failed">Download failed: %1$s</string>
+    <string name="download_insufficient_storage">Not enough storage space to download %1$s</string>
     <string name="download_permission_denied">Storage permission is required to save downloads</string>
     <string name="action_open">Open</string>
     <string name="action_view_downloads">View Downloads</string>

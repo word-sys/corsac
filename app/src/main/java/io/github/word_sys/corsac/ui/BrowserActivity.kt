@@ -37,6 +37,7 @@ import io.github.word_sys.corsac.downloads.CorsacDownloadManager
 import io.github.word_sys.corsac.downloads.FilenameSanitizer
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.FullscreenManager
+import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.engine.SessionContentDelegate
 import io.github.word_sys.corsac.engine.SessionHistoryDelegate
 import io.github.word_sys.corsac.engine.SessionNavigationDelegate
@@ -781,6 +782,10 @@ class BrowserActivity :
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        (applicationContext as? CorsacApplication)
+            ?.takeIf { GeckoRuntimeManager.isAnyRuntimeInitialized() }
+            ?.runtimeManager
+            ?.onConfigurationChanged(newConfig)
         binding.browserToolbar.post {
             if (!isDestroyed) {
                 dynamicToolbarController.onToolbarPositionChanged()
@@ -2325,6 +2330,12 @@ class BrowserActivity :
             -> Unit
             is CorsacDownloadManager.DownloadOutcome.Failed -> {
                 showSnackbar(getString(R.string.download_failed, outcome.filename))
+            }
+            is CorsacDownloadManager.DownloadOutcome.InsufficientStorage -> {
+                showSnackbar(
+                    getString(R.string.download_insufficient_storage, outcome.filename),
+                    Snackbar.LENGTH_LONG,
+                )
             }
         }
     }
