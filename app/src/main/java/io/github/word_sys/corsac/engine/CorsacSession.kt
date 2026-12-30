@@ -124,6 +124,17 @@ open class CorsacSession(
         }
     }
 
+    open fun setPriorityHint(highPriority: Boolean) {
+        val hint = if (highPriority) {
+            GeckoSession.PRIORITY_HIGH
+        } else {
+            GeckoSession.PRIORITY_DEFAULT
+        }
+        if (session.isOpen) {
+            session.setPriorityHint(hint)
+        }
+    }
+
     fun setExtensionTabDelegate(
         extension: WebExtension,
         delegate: WebExtension.SessionTabDelegate?,

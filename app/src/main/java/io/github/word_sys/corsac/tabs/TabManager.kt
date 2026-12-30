@@ -131,6 +131,13 @@ class TabManager(
     fun deactivateWarmSessions() {
         sessionPool.warmSessions().forEach { session ->
             session.setActive(false)
+            session.setPriorityHint(false)
+        }
+    }
+
+    fun syncTabPriorityHints(activeTabId: String?) {
+        sessionPool.warmSessions().forEach { session ->
+            session.setPriorityHint(activeTabId != null && session.tabId == activeTabId)
         }
     }
 

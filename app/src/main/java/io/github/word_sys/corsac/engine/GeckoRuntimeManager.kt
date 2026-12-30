@@ -395,6 +395,18 @@ class GeckoRuntimeManager(context: Context) {
         )
     }
 
+    fun warmUpForUrlTapIfEligible(context: Context = appContext): Boolean {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            ?: return false
+        val memInfo = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(memInfo)
+        if (!shouldWarmUpOnUrlTap(memInfo.totalMem, am.isLowRamDevice)) {
+            return false
+        }
+        getOrCreate().warmUp()
+        return true
+    }
+
     fun prewarmRuntimeConfigOnIo(prefs: CorsacPreferences) {
         ensureRuntimeConfigFile(
             sendDoNotTrack = prefs.sendDoNotTrackEnabled,
@@ -732,6 +744,11 @@ class GeckoRuntimeManager(context: Context) {
             canvasAcceleratedCacheItems = 4096,
             bfcacheMaxTotalViewers = 3,
         )
+
+        internal fun shouldWarmUpOnUrlTap(
+            totalMemBytes: Long,
+            isLowRamDevice: Boolean,
+        ): Boolean = !isLowRamDevice && totalMemBytes > SessionPool.LOW_RAM_THRESHOLD_BYTES
 
         internal fun computeEngineTuningProfile(
             sdkInt: Int,

@@ -563,6 +563,11 @@ class BrowserActivity :
         app.extensionManager.actionDelegate.setPopupHandler(extensionPopupHandler)
         binding.browserToolbar.onUrlClicked = {
             ensureAwesomeScreenController().show(currentTabState().url)
+            binding.browserRoot.post {
+                if (!isDestroyed && !isQuitting) {
+                    app.runtimeManager.warmUpForUrlTapIfEligible(this)
+                }
+            }
         }
         binding.browserToolbar.onUrlLongClicked = { copyCurrentUrl() }
         binding.browserToolbar.onSwipeTab = { direction -> switchTabBySwipe(direction) }
@@ -731,6 +736,9 @@ class BrowserActivity :
             binding.geckoView.setSession(session.session)
         }
         session.setActive(true)
+        if (::tabManager.isInitialized) {
+            tabManager.syncTabPriorityHints(session.tabId)
+        }
     }
 
     override fun onStop() {
@@ -1182,6 +1190,7 @@ class BrowserActivity :
             binding.geckoView.releaseSession()
         }
         activeSession = null
+        tabManager.syncTabPriorityHints(null)
         CorsacApplication.from(this).extensionManager.setActiveTabSession(null)
         tabManager.tabStore.update(tab.id) { it.copy(url = homeUrl) }
         hideCrashBanner()
@@ -1225,6 +1234,7 @@ class BrowserActivity :
                 binding.geckoView.releaseSession()
             }
             activeSession = null
+            tabManager.syncTabPriorityHints(null)
             CorsacApplication.from(this).extensionManager.setActiveTabSession(null)
             hideCrashBanner()
             currentScrollY = 0
@@ -1259,6 +1269,9 @@ class BrowserActivity :
             binding.browserToolbar.setContainer(resolveContainerForTab(tab))
             applySystemBarPrivacyTint(tab.isPrivate)
             binding.browserToolbar.render(current.state)
+            if (isActivityStarted) {
+                tabManager.syncTabPriorityHints(tab.id)
+            }
             return
         }
         if (current != null) {
@@ -1284,6 +1297,7 @@ class BrowserActivity :
         if (isActivityStarted) {
             nextSession.setActive(true)
         }
+        tabManager.syncTabPriorityHints(if (isActivityStarted) tab.id else null)
         tabManager.sleepIdleTabs(CorsacApplication.from(this).preferences.idleTabSleepTimeoutMs)
     }
 
