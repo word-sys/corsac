@@ -142,7 +142,7 @@ class EngineDiagnosticsDialogTest {
         assertTrue(
             autoSnapshot.rows.any {
                 it.label == "Graphics Mode & GPU Class" &&
-                    it.value.contains("Auto -> Hardware WebRender") &&
+                    it.value.contains("Auto -> Software WebRender") &&
                     it.value.contains("Legacy Adreno 3xx")
             },
         )

@@ -921,3 +921,62 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 - **APZ Scroll & Fling Audit:**
   - Explicitly emitted `apz.overscroll.enabled: true` (`StaticPrefList.yaml:779`) while keeping GeckoView's calibrated Android OverScroller fling curve (`geckoview-prefs.js:44`, `apz.fling_friction = 0.004`, `apz.android.chrome_fling_physics.* = 0.015 / 0.35 / 0.1`) across 60 Hz and 90/120 Hz displays.
   - Live `scripts/bench-scroll-jank.sh` and nursery A/B benchmark captures on Galaxy S10+ (`SM-G975F`) are pending USB debugging authorization.
+
+## v0.5.0 — Samsung Galaxy Tab A 9.7 (`SM-P550`, `Adreno 306`, 2 GB RAM) Live QA & Benchmarks
+
+- **Date (UTC):** `2026-12-30`
+- **Device:** Samsung Galaxy Tab A 9.7 S Pen (`SM-P550`, serial `14da31450c78dd8e`), Snapdragon 410 (`armeabi-v7a`), Android `7.1.1` (API `25`), `1,890 MiB` RAM (`Ultra-Low 2 GB` tier), `768×1024 @ 160 dpi` (`4:3`)
+- **Graphics Profile:** `Auto -> Software WebRender · Legacy Adreno 3xx` (`Adreno (TM) 306`, `OpenGL ES 3.0 V@145.0 AU@`, `AV1 HW: Unavailable`) — see `docs/GPU_COMPATIBILITY.md` for full glitch-free verification details and root-cause analysis.
+- **Additional Fixes Verified During QA:**
+  - Fixed cold-start `EXTRA_OPEN_IN_ACTIVE_TAB` tab stacking in `TabManager.restoreOrCreateInitialTab()` / `BrowserActivity` so repeated benchmark launches stay strictly at `[1]` tab.
+  - Updated `scripts/bench-speedometer.sh` so `--clean-primary` runs `pm clear` before **each** run (not only before warmup), fixing a Run 2 stall caused by dirty profile state after `am force-stop` on non-debuggable release APKs.
+
+### Memory (`scripts/bench-memory.sh`) — `v0.5.0` vs. `v0.4.0`
+
+| Scenario | Processes | Total PSS (`v0.5.0`) | Total RSS (`v0.5.0`) | Max VSZ (`v0.5.0`) | `v0.4.0` PSS | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `idle-home` *(zero Gecko spawn)* | `1` | **`26,146 KB` (`25.53 MiB`)** | `61,984 KB` (`60.53 MiB`) | `964,068 KB` (`941.47 MiB`) | — | — |
+| `1-tab` (`example.com`) | `4` | **`211,874 KB` (`206.91 MiB`)** | `386,084 KB` (`377.04 MiB`) | `1,475,080 KB` (`1,440.51 MiB`) | `375,042 KB` (`366.25 MiB`) | **`-163,168 KB` (`-43.5%`)** |
+| `3-tabs` (`example.com`, Wikipedia, PDF.js) | `4` | **`370,095 KB` (`361.42 MiB`)** | `590,148 KB` (`576.32 MiB`) | `1,508,812 KB` (`1,473.45 MiB`) | `426,742 KB` (`416.74 MiB`) | **`-56,647 KB` (`-13.3%`)** |
+
+### Cold Start (`scripts/bench-cold-start.sh`, `5` runs)
+
+| Scenario | `TotalTime` (`min / median / max`) | `WaitTime` (`min / median / max`) | `v0.4.0` Median | Delta |
+| :--- | ---: | ---: | ---: | ---: |
+| Restored `example.com` | **`860 / 1,107 / 1,133 ms`** | `905 / 1,140 / 1,162 ms` | `1,201 ms` (`max 1,789 ms`) | **`-94 ms` (`-7.8%`)** |
+| Clean `about:home` | **`902 / 932 / 935 ms`** | `929 / 966 / 970 ms` | — | — |
+
+### Cold-Link FCP (`scripts/bench-cold-link.sh`, `5` runs, `--clean-primary`)
+
+| Metric | Min | Median | Max |
+| :--- | ---: | ---: | ---: |
+| `ColdLaunchToFCP` | `4,940.49 ms` | **`5,043.05 ms`** | `5,075.56 ms` |
+| `LaunchToHttpReq` | `4,465.80 ms` | `4,533.05 ms` | `4,590.04 ms` |
+| `PageFCP` | `531.0 ms` | **`577.0 ms`** | `637.0 ms` |
+| `ActivityTotalTime` | `1,089.0 ms` | `1,094.0 ms` | `1,197.0 ms` |
+
+### Scroll Jank (`scripts/bench-scroll-jank.sh`, `3` runs, `12` swipes, Software WebRender)
+
+| Metric | Min | Median | Max |
+| :--- | ---: | ---: | ---: |
+| Janky frames (`%`) | `2.93%` | **`5.92%`** | `7.27%` |
+| `p50` frame time | `8.0 ms` | **`9.0 ms`** | `9.0 ms` |
+| `p90` frame time | `13.0 ms` | **`14.0 ms`** | `14.0 ms` |
+| `p95` frame time | `15.0 ms` | `19.0 ms` | `20.0 ms` |
+| `p99` frame time | `22.0 ms` | `23.0 ms` | `27.0 ms` |
+
+*(Per-run frames: `330 / 341 / 338`, janky: `24 (7.27%) / 10 (2.93%) / 20 (5.92%)`.)*
+
+### Speedometer 3.1 (`scripts/bench-speedometer.sh`, strict 1-tab, `--clean-primary --runs 3 --cooldown 30`)
+
+| Run | Score | Delta | Geomean |
+| :--- | ---: | ---: | ---: |
+| Run 1/3 | **`1.06`** | `±0.03` | `944.74 ms` |
+| Run 2/3 | **`1.06`** | `±0.03` | `941.89 ms` |
+| Run 3/3 | **`1.05`** | `±0.03` | `952.19 ms` |
+| **Summary** | **`min=1.05 median=1.06 mean=1.06 max=1.06`** | — | **`median=944.74 ms`** |
+
+- **Slowest suites (median run):** `TodoMVC-jQuery=2,902.4 ms`, `NewsSite-Next=2,252.7 ms`, `React-Stockcharts-SVG=2,091.9 ms`, `NewsSite-Nuxt=2,006.6 ms`, `Perf-Dashboard=1,872.2 ms`.
+- **Battery / Thermal:** USB-powered, steady `6%` (`24.7–25.7°C`), zero throttling, zero crashes.
+- **Post-Benchmark Logcat Audit (`41,700` lines):** `0` fatal crashes, `0` real `lmkd` kills targeting `corsac` (`21` `Killing ... corsac` lines were strictly `stop io.github.word_sys.corsac` from `am force-stop`/`pm clear`).
+- **Host Regression Gate:** `suites=85 tests=431 failures=0 errors=0 skipped=0`, `0` Kotlin warnings, `lint={'Warning': 147}` (`0` errors).

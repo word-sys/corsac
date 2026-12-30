@@ -140,7 +140,7 @@ class GpuCompatibilityDetectorTest {
         assertTrue(adreno3xxYaml.contains("  gfx.webrender.allow-partial-present-buffer-age: false\n"))
         assertTrue(adreno3xxYaml.contains("  gfx.canvas.accelerated: false\n"))
         assertTrue(adreno3xxYaml.contains("  gfx.canvas.accelerated.async-present: false\n"))
-        assertFalse(adreno3xxYaml.contains("  gfx.webrender.software: true\n"))
+        assertTrue(adreno3xxYaml.contains("  gfx.webrender.software: true\n"))
         assertFalse(adreno3xxYaml.contains("  gfx.webrender.all: true\n"))
 
         val maliMidgardYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(

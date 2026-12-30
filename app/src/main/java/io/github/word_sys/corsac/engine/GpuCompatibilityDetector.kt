@@ -110,8 +110,12 @@ object GpuCompatibilityDetector {
             )
         }
         val autoPolicy = when (profile) {
+            // Hardware WebRender on SM-P550 (Adreno 306, OpenGL ES 3.0 V@145.0) renders solid
+            // black tiles below 512px even with GL_QCOM_tiled_rendering, program binaries, partial
+            // present, and optimized shaders disabled. Default Adreno 3xx to Software WebRender
+            // in Auto mode; users can still opt into Hardware WebRender manually in Settings.
             GpuProfile.LEGACY_ADRENO_3XX -> GpuRuntimePolicy(
-                forceSoftwareWebRender = false,
+                forceSoftwareWebRender = true,
                 forceHardwareWebRender = false,
                 webRenderOptimizedShaders = false,
                 webRenderPrecacheShaders = false,

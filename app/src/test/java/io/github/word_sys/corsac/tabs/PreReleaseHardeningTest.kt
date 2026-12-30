@@ -341,4 +341,47 @@ class PreReleaseHardeningTest {
         assertEquals("t3", undone.id)
         assertEquals("{\"tab\":3}", undone.serializedState)
     }
+
+    @Test
+    fun restoreOrCreateInitialTabReplacesActiveTabInPlaceWhenRequested() {
+        val dir = tempFolder.newFolder("replace-active-sessions")
+        val thumbsDir = tempFolder.newFolder("replace-active-thumbs")
+        val serializer = SessionStateSerializer(dir)
+        val saved = TabModel(
+            id = "saved1",
+            url = "https://previous.example/",
+            title = "Previous",
+            serializedState = "{\"prev\":1}",
+        )
+        serializer.save(listOf(saved), activeTabId = saved.id)
+
+        val store = TabStore()
+        val pool = SessionPool(
+            tabStore = store,
+            maxWarmSessions = 3,
+            sessionFactory = { tab -> CorsacSession(tabId = tab.id, isPrivate = tab.isPrivate) },
+            sessionOpener = { _, _ -> },
+        )
+        val manager = TabManager(
+            tabStore = store,
+            sessionPool = pool,
+            serializer = serializer,
+            thumbnailManager = TabThumbnailManager(thumbsDir),
+            runtimeProvider = { error("GeckoRuntime not needed") },
+            runIo = { it() },
+        )
+
+        val result = manager.restoreOrCreateInitialTab(
+            initialUrl = "http://127.0.0.1:8000/",
+            defaultUrl = "about:home",
+            restoreSavedTabs = true,
+            replaceActiveTab = true,
+        )
+        assertEquals(1, store.allTabs().size)
+        assertEquals("saved1", result.id)
+        assertEquals("http://127.0.0.1:8000/", result.url)
+        assertEquals("", result.title)
+        assertFalse(result.isSuspended)
+        assertNull(result.serializedState)
+    }
 }

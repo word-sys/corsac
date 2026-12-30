@@ -31,7 +31,7 @@ Options:
   --iterations <N>        Override Speedometer 3.1 iterationCount (default: 10)
   --package <pkg>         Primary package name (default: io.github.word_sys.corsac)
   --activity <comp>       Primary launch component (default: io.github.word_sys.corsac/.ui.BrowserActivity)
-  --clean-primary         Run pm clear on the primary package before warmup for strict 0-tab start
+  --clean-primary         Run pm clear on the primary package before warmup and each run for strict 1-tab isolation
   --compare-firefox       Also benchmark org.mozilla.firefox and print comparison table
   --compare-package <pkg> Also benchmark an alternate browser package
   --baseline <score>      Numeric baseline score (e.g. 8.19) to compare Corsac median against
@@ -531,7 +531,10 @@ try:
         for idx in range(1, runs + 1):
             run_counter += 1
             adb("shell", "am", "force-stop", pkg, check=False)
-            adb("shell", "run-as", pkg, "rm", "-rf", "files/sessions", check=False)
+            if clean_primary and pkg == primary_pkg:
+                adb("shell", "pm", "clear", pkg, check=False)
+            else:
+                adb("shell", "run-as", pkg, "rm", "-rf", "files/sessions", check=False)
             time.sleep(2 if idx == 1 else max(2, cooldown))
             with state_lock:
                 active_run_id = run_counter

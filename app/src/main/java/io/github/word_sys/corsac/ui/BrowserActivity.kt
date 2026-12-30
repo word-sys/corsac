@@ -801,6 +801,7 @@ class BrowserActivity :
                         initialUrl = initialView?.url,
                         defaultUrl = configuredHomepageUrl(),
                         restoreSavedTabs = app.preferences.restoreTabsOnStartup,
+                        replaceActiveTab = intent?.getBooleanExtra(EXTRA_OPEN_IN_ACTIVE_TAB, false) == true,
                     )
                 }
             } else {
@@ -813,6 +814,7 @@ class BrowserActivity :
                     initialUrl = initialView?.url,
                     defaultUrl = configuredHomepageUrl(),
                     restoreSavedTabs = app.preferences.restoreTabsOnStartup,
+                    replaceActiveTab = intent?.getBooleanExtra(EXTRA_OPEN_IN_ACTIVE_TAB, false) == true,
                 )
             }
         } else {

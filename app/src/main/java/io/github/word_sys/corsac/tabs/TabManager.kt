@@ -196,6 +196,7 @@ class TabManager(
         defaultUrl: String,
         restoreSavedTabs: Boolean = true,
         deferPersistOnCreate: Boolean = false,
+        replaceActiveTab: Boolean = false,
     ): TabModel {
         if (!restoredFromDisk) {
             restoredFromDisk = true
@@ -207,6 +208,29 @@ class TabManager(
             }
         }
         if (!initialUrl.isNullOrBlank()) {
+            if (replaceActiveTab) {
+                val active = tabStore.activeTab()
+                if (active != null && !active.isPrivate) {
+                    sessionPool.release(active.id, closeSession = true)
+                    val updated = tabStore.update(active.id) { current ->
+                        current.copy(
+                            url = initialUrl,
+                            title = "",
+                            isSuspended = false,
+                            serializedState = null,
+                        )
+                    } ?: active.copy(
+                        url = initialUrl,
+                        title = "",
+                        isSuspended = false,
+                        serializedState = null,
+                    )
+                    if (!deferPersistOnCreate) {
+                        persistAsync()
+                    }
+                    return updated
+                }
+            }
             return createTab(
                 url = initialUrl,
                 isPrivate = false,
