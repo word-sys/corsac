@@ -147,6 +147,10 @@ class BrowserActivity :
             loadUrlInActiveTab(url)
         }
 
+        override fun onPreconnectUrl(url: String) {
+            triggerLocalPreconnect(url)
+        }
+
         override fun onTopSiteLongClick(site: TopSite) {
             TopSitesAdapter.showItemActionsDialog(
                 activity = this@BrowserActivity,
@@ -1094,6 +1098,7 @@ class BrowserActivity :
                     },
                 )
             },
+            onSiteTouchDown = { site -> triggerLocalPreconnect(site.url) },
         )
         controller.topSitesBinding.topSitesRecycler.apply {
             layoutManager = TopSitesAdapter.createListLayoutManager(this@BrowserActivity)
@@ -1117,6 +1122,7 @@ class BrowserActivity :
                 loadUrlInActiveTab(searchUrl)
             },
             onInsertSuggestion = { query -> controller.setInputText(query) },
+            onUrlTouchDown = { url -> triggerLocalPreconnect(url) },
         )
         controller.recyclerView.adapter = awesomeAdapter
         controller.connectLiveQueries(
@@ -1146,6 +1152,15 @@ class BrowserActivity :
         view.callbacks = homeViewCallbacks
         homeView = view
         return view
+    }
+
+    private fun triggerLocalPreconnect(url: String) {
+        val app = CorsacApplication.from(this)
+        app.runtimeManager.speculativePreconnect(
+            url = url,
+            isPrivate = currentTabState().isPrivate,
+            prefs = app.preferences,
+        )
     }
 
     private fun refreshTopSites(sites: List<TopSite> = topSitesStore.getAll()) {

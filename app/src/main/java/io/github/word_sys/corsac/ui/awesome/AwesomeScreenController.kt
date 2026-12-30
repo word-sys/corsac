@@ -539,6 +539,18 @@ class AwesomeScreenController(
         private const val MAX_HISTORY_RESULTS = 6
         private const val MAX_PANEL_ITEMS = 50
 
+        fun preconnectUrlForItem(item: AwesomeItem, isPrivate: Boolean): String? {
+            if (isPrivate) return null
+            return when (item) {
+                is AwesomeItem.BookmarkRow -> item.url
+                is AwesomeItem.HistoryRow -> item.url
+                is AwesomeItem.Header,
+                is AwesomeItem.SwitchToTab,
+                is AwesomeItem.SearchSuggestion,
+                -> null
+            }
+        }
+
         fun normalizeUrlForDedup(url: String): String {
             val trimmed = url.trim()
             if (trimmed.isEmpty()) return ""

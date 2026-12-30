@@ -33,6 +33,7 @@ class HomeView @JvmOverloads constructor(
 
     interface Callbacks {
         fun onOpenUrl(url: String)
+        fun onPreconnectUrl(url: String) {}
         fun onTopSiteLongClick(site: TopSite)
         fun onOpenBookmarks()
         fun onOpenHistory()
@@ -73,6 +74,11 @@ class HomeView @JvmOverloads constructor(
     private val topSitesAdapter = TopSitesAdapter(
         onSiteClick = { site -> callbacks?.onOpenUrl(site.url) },
         onSiteLongClick = { site -> callbacks?.onTopSiteLongClick(site) },
+        onSiteTouchDown = { site ->
+            if (lastRenderedPrivateMode != true) {
+                callbacks?.onPreconnectUrl(site.url)
+            }
+        },
     )
 
     init {

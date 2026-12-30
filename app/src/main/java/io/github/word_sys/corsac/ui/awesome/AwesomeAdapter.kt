@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui.awesome
 
+import android.annotation.SuppressLint
 import android.content.res.ColorStateList
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.core.content.ContextCompat
@@ -57,6 +59,7 @@ class AwesomeAdapter(
     private val onSwitchToTab: (String) -> Unit,
     private val onSearchQuery: (String) -> Unit,
     private val onInsertSuggestion: (String) -> Unit,
+    private val onUrlTouchDown: ((String) -> Unit)? = null,
 ) : ListAdapter<AwesomeItem, RecyclerView.ViewHolder>(DIFF_CALLBACK) {
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
@@ -122,6 +125,7 @@ class AwesomeAdapter(
             ThemeController.resolveThemeColor(binding.root.context, R.attr.corsacChromeAccent, R.color.chrome_accent),
         )
 
+        @SuppressLint("ClickableViewAccessibility")
         fun bindBookmark(item: AwesomeItem.BookmarkRow) {
             binding.suggestionIcon.setImageResource(R.drawable.ic_star_filled)
             ImageViewCompat.setImageTintList(binding.suggestionIcon, accentTint)
@@ -129,9 +133,22 @@ class AwesomeAdapter(
             binding.suggestionSubtitle.text = item.url
             binding.suggestionSubtitle.visibility = View.VISIBLE
             binding.suggestionInsert.visibility = View.GONE
+            binding.root.setOnTouchListener(
+                if (onUrlTouchDown != null) {
+                    View.OnTouchListener { _, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            onUrlTouchDown.invoke(item.url)
+                        }
+                        false
+                    }
+                } else {
+                    null
+                },
+            )
             binding.root.setOnClickListener { onNavigateUrl(item.url) }
         }
 
+        @SuppressLint("ClickableViewAccessibility")
         fun bindHistory(item: AwesomeItem.HistoryRow) {
             binding.suggestionIcon.setImageResource(R.drawable.ic_reader)
             ImageViewCompat.setImageTintList(binding.suggestionIcon, secondaryTint)
@@ -139,9 +156,22 @@ class AwesomeAdapter(
             binding.suggestionSubtitle.text = item.url
             binding.suggestionSubtitle.visibility = View.VISIBLE
             binding.suggestionInsert.visibility = View.GONE
+            binding.root.setOnTouchListener(
+                if (onUrlTouchDown != null) {
+                    View.OnTouchListener { _, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            onUrlTouchDown.invoke(item.url)
+                        }
+                        false
+                    }
+                } else {
+                    null
+                },
+            )
             binding.root.setOnClickListener { onNavigateUrl(item.url) }
         }
 
+        @SuppressLint("ClickableViewAccessibility")
         fun bindSearch(item: AwesomeItem.SearchSuggestion) {
             binding.suggestionIcon.setImageResource(R.drawable.ic_search)
             ImageViewCompat.setImageTintList(binding.suggestionIcon, secondaryTint)
@@ -149,6 +179,7 @@ class AwesomeAdapter(
             binding.suggestionSubtitle.visibility = View.GONE
             binding.suggestionInsert.visibility = View.VISIBLE
             ImageViewCompat.setImageTintList(binding.suggestionInsert, secondaryTint)
+            binding.root.setOnTouchListener(null)
             binding.suggestionInsert.setOnClickListener { onInsertSuggestion(item.query) }
             binding.root.setOnClickListener { onSearchQuery(item.query) }
         }

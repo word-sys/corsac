@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui.home
 
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import androidx.appcompat.app.AlertDialog
@@ -27,6 +29,7 @@ class TopSitesAdapter(
     private val onSiteClick: (TopSite) -> Unit,
     private val onSiteLongClick: (TopSite) -> Unit,
     private val faviconProvider: ((String) -> Bitmap?)? = null,
+    private val onSiteTouchDown: ((TopSite) -> Unit)? = null,
 ) : ListAdapter<TopSite, TopSitesAdapter.ViewHolder>(DIFF_CALLBACK) {
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
@@ -46,6 +49,7 @@ class TopSitesAdapter(
         private val binding: ItemTopSiteBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        @SuppressLint("ClickableViewAccessibility")
         fun bind(site: TopSite) {
             val context = binding.root.context
             val label = site.title.ifBlank { Uri.parse(site.url).host ?: site.url }
@@ -72,6 +76,18 @@ class TopSitesAdapter(
                 binding.topSiteMonogram.text = label.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
             }
 
+            binding.root.setOnTouchListener(
+                if (onSiteTouchDown != null) {
+                    View.OnTouchListener { _, event ->
+                        if (event.actionMasked == MotionEvent.ACTION_DOWN) {
+                            onSiteTouchDown.invoke(site)
+                        }
+                        false
+                    }
+                } else {
+                    null
+                },
+            )
             binding.root.setOnClickListener { onSiteClick(site) }
             binding.root.setOnLongClickListener {
                 onSiteLongClick(site)

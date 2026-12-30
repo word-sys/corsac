@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.engine
 
 import android.app.ActivityManager
 import android.content.Context
+import android.net.Uri
 import android.os.Build
 import android.os.Looper
 import io.github.word_sys.corsac.BuildConfig
@@ -11,10 +12,12 @@ import io.github.word_sys.corsac.storage.ProxyConfig
 import io.github.word_sys.corsac.tabs.SessionPool
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import java.io.File
+import java.util.Locale
 import java.util.concurrent.Executors
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
+import org.mozilla.geckoview.GeckoWebExecutor
 
 class GeckoRuntimeManager(context: Context) {
     data class WebRtcPrefs(
@@ -108,6 +111,12 @@ class GeckoRuntimeManager(context: Context) {
     private var cachedConfigYaml: String? = null
     @Volatile
     private var cachedConfigFile: File? = null
+    @Volatile
+    private var webExecutor: GeckoWebExecutor? = null
+    @Volatile
+    private var lastPreconnectOrigin: String? = null
+    @Volatile
+    private var lastPreconnectAtMs: Long = 0L
 
     internal var onApplyRuntimeUpdate: ((RuntimeSettingUpdate) -> Unit)? = null
 
@@ -407,6 +416,33 @@ class GeckoRuntimeManager(context: Context) {
         return true
     }
 
+    fun speculativePreconnect(
+        url: String?,
+        isPrivate: Boolean,
+        prefs: CorsacPreferences? = attachedPreferences,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Boolean {
+        val runtime = runtimeInstance ?: return false
+        val effectivePrefs = prefs ?: CorsacPreferences(appContext)
+        val origin = resolveSpeculativePreconnectOrigin(
+            url = url,
+            isPrivate = isPrivate,
+            proxyConfig = effectivePrefs.proxyConfig,
+        ) ?: return false
+        val prevOrigin = lastPreconnectOrigin
+        val prevAt = lastPreconnectAtMs
+        if (prevOrigin == origin && nowMs >= prevAt && (nowMs - prevAt) < SPECULATIVE_PRECONNECT_COOLDOWN_MS) {
+            return false
+        }
+        lastPreconnectOrigin = origin
+        lastPreconnectAtMs = nowMs
+        return runCatching {
+            val executor = webExecutor ?: GeckoWebExecutor(runtime).also { webExecutor = it }
+            executor.speculativeConnect(origin)
+            true
+        }.getOrDefault(false)
+    }
+
     fun prewarmRuntimeConfigOnIo(prefs: CorsacPreferences) {
         ensureRuntimeConfigFile(
             sendDoNotTrack = prefs.sendDoNotTrackEnabled,
@@ -599,6 +635,29 @@ class GeckoRuntimeManager(context: Context) {
 
     companion object {
         private const val RUNTIME_CONFIG_FILENAME = "corsac-geckoview-config.yaml"
+        internal const val SPECULATIVE_PRECONNECT_COOLDOWN_MS = 3_000L
+
+        internal fun resolveSpeculativePreconnectOrigin(
+            url: String?,
+            isPrivate: Boolean,
+            proxyConfig: ProxyConfig,
+        ): String? {
+            if (isPrivate || proxyConfig.mode != ProxyConfig.MODE_SYSTEM) {
+                return null
+            }
+            val raw = url?.trim().orEmpty()
+            if (raw.isEmpty() || raw.contains('\u0000') || raw.contains('\r') || raw.contains('\n')) {
+                return null
+            }
+            val parsed = runCatching { Uri.parse(raw) }.getOrNull() ?: return null
+            val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return null
+            if (scheme != "http" && scheme != "https") {
+                return null
+            }
+            val host = parsed.host?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val portPart = if (parsed.port > 0) ":${parsed.port}" else ""
+            return "$scheme://$host$portPart/"
+        }
         private val runtimeIoExecutor = Executors.newSingleThreadExecutor { runnable ->
             Thread(runnable, "CorsacRuntimeIO").apply {
                 isDaemon = true
@@ -922,6 +981,8 @@ class GeckoRuntimeManager(context: Context) {
                 "  layout.css.backdrop-filter.enabled: $enableBackdropFilter\n" +
                 "  layout.css.scroll-driven-animations.enabled: $enableScrollDrivenAnimations\n" +
                 "  network.http.http3.enable: true\n" +
+                "  network.http.http3.enable_0rtt: true\n" +
+                "  network.early-hints.enabled: true\n" +
                 webRenderModeLine +
                 programBinaryDiskLine +
                 "  gfx.webrender.use-optimized-shaders: ${gpuPolicy.webRenderOptimizedShaders}\n" +
