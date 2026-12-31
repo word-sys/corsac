@@ -126,6 +126,9 @@ android {
         includeInBundle = false
     }
 
+    experimentalProperties["android.experimental.r8.dex-startup-optimization"] = true
+    experimentalProperties["android.experimental.art-profile-r8-rewriting"] = true
+
     packaging {
         resources {
             excludes += listOf(
