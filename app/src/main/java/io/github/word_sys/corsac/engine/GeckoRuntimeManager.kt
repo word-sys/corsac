@@ -68,6 +68,12 @@ class GeckoRuntimeManager(context: Context) {
         val jsSelfHostedCache: Boolean = false,
         val jsBaselineOffthreadStrategy: Int = 2,
         val bfcacheMaxTotalViewers: Int = 2,
+        val scriptNavigationCacheEnabled: Boolean = false,
+        val scriptSpeculateAsyncEnabled: Boolean = false,
+        val scriptSpeculateNonParserInsertedEnabled: Boolean = false,
+        val scriptDiskCacheDelayMs: Int = 10000,
+        val networkBufferCacheSize: Int = 16384,
+        val jsCompactOnUserInactiveDelayMs: Int = 15000,
     )
 
     data class TrackingProtectionConfig(
@@ -792,6 +798,12 @@ class GeckoRuntimeManager(context: Context) {
             jsSelfHostedCache = false,
             jsBaselineOffthreadStrategy = 2,
             bfcacheMaxTotalViewers = 1,
+            scriptNavigationCacheEnabled = false,
+            scriptSpeculateAsyncEnabled = false,
+            scriptSpeculateNonParserInsertedEnabled = false,
+            scriptDiskCacheDelayMs = 10000,
+            networkBufferCacheSize = 16384,
+            jsCompactOnUserInactiveDelayMs = 10000,
         )
 
         internal val LEGACY_LOW_RAM_TUNING = EngineTuningProfile(
@@ -824,6 +836,12 @@ class GeckoRuntimeManager(context: Context) {
             canvasAcceleratedCacheSizeMb = 64,
             canvasAcceleratedCacheItems = 2048,
             bfcacheMaxTotalViewers = 2,
+            scriptNavigationCacheEnabled = false,
+            scriptSpeculateAsyncEnabled = false,
+            scriptSpeculateNonParserInsertedEnabled = false,
+            scriptDiskCacheDelayMs = 10000,
+            networkBufferCacheSize = 16384,
+            jsCompactOnUserInactiveDelayMs = 15000,
         )
 
         internal val MODERN_HIGH_RAM_TUNING = EngineTuningProfile(
@@ -858,6 +876,12 @@ class GeckoRuntimeManager(context: Context) {
             jsSelfHostedCache = true,
             jsBaselineOffthreadStrategy = 3,
             bfcacheMaxTotalViewers = 5,
+            scriptNavigationCacheEnabled = true,
+            scriptSpeculateAsyncEnabled = true,
+            scriptSpeculateNonParserInsertedEnabled = true,
+            scriptDiskCacheDelayMs = 4000,
+            networkBufferCacheSize = 32768,
+            jsCompactOnUserInactiveDelayMs = 60000,
         )
 
         internal val BALANCED_TUNING = EngineTuningProfile(
@@ -890,6 +914,12 @@ class GeckoRuntimeManager(context: Context) {
             canvasAcceleratedCacheSizeMb = 128,
             canvasAcceleratedCacheItems = 4096,
             bfcacheMaxTotalViewers = 3,
+            scriptNavigationCacheEnabled = true,
+            scriptSpeculateAsyncEnabled = true,
+            scriptSpeculateNonParserInsertedEnabled = true,
+            scriptDiskCacheDelayMs = 6000,
+            networkBufferCacheSize = 16384,
+            jsCompactOnUserInactiveDelayMs = 30000,
         )
 
         internal fun shouldWarmUpOnUrlTap(
@@ -1064,6 +1094,12 @@ class GeckoRuntimeManager(context: Context) {
                 "  browser.sessionhistory.max_total_viewers: ${tuning.bfcacheMaxTotalViewers}\n" +
                 "  dom.script_loader.bytecode_cache.enabled: true\n" +
                 "  dom.script_loader.bytecode_cache.strategy: ${tuning.jsBytecodeCacheStrategy}\n" +
+                "  dom.script_loader.experimental.navigation_cache: ${tuning.scriptNavigationCacheEnabled}\n" +
+                "  dom.script_loader.experimental.navigation_cache.check_memory_pressure: true\n" +
+                "  dom.script_loader.external_scripts.speculate_async.enabled: ${tuning.scriptSpeculateAsyncEnabled}\n" +
+                "  dom.script_loader.external_scripts.speculate_non_parser_inserted.enabled: ${tuning.scriptSpeculateNonParserInsertedEnabled}\n" +
+                "  dom.script_loader.disk_cache_delay_ms: ${tuning.scriptDiskCacheDelayMs}\n" +
+                "  network.buffer.cache.size: ${tuning.networkBufferCacheSize}\n" +
                 "  network.dnsCacheEntries: ${tuning.dnsCacheEntries}\n" +
                 "  network.dnsCacheExpiration: ${tuning.dnsCacheExpirationSeconds}\n" +
                 "  layout.css.backdrop-filter.enabled: $enableBackdropFilter\n" +
@@ -1093,6 +1129,7 @@ class GeckoRuntimeManager(context: Context) {
                 "  javascript.options.mem.gc_max_parallel_marking_threads: ${tuning.jsGcMaxParallelMarkingThreads}\n" +
                 "  javascript.options.mem.nursery.min_kb: ${tuning.jsNurseryMinKb}\n" +
                 "  javascript.options.mem.nursery.max_kb: ${tuning.jsNurseryMaxKb}\n" +
+                "  javascript.options.compact_on_user_inactive_delay: ${tuning.jsCompactOnUserInactiveDelayMs}\n" +
                 "  layout.css.stylo-threads: ${tuning.styloThreads}\n" +
                 "  gfx.canvas.accelerated: ${gpuPolicy.canvasAccelerated}\n" +
                 "  gfx.canvas.accelerated.async-present: ${gpuPolicy.canvasAcceleratedAsyncPresent}\n" +

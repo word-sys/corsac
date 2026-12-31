@@ -276,4 +276,55 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("layout.css.scroll-driven-animations.enabled: false"))
         assertTrue(yaml.contains("browser.sessionhistory.max_total_viewers: 1"))
     }
+
+    @Test
+    fun tierRuntimeYamlEmitsNavigationCacheSpeculationBufferAndCompactGcPrefs() {
+        val ultraYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING,
+        )
+        assertTrue(ultraYaml.contains("dom.script_loader.experimental.navigation_cache: false"))
+        assertTrue(ultraYaml.contains("dom.script_loader.experimental.navigation_cache.check_memory_pressure: true"))
+        assertTrue(ultraYaml.contains("dom.script_loader.external_scripts.speculate_async.enabled: false"))
+        assertTrue(ultraYaml.contains("dom.script_loader.external_scripts.speculate_non_parser_inserted.enabled: false"))
+        assertTrue(ultraYaml.contains("dom.script_loader.disk_cache_delay_ms: 10000"))
+        assertTrue(ultraYaml.contains("network.buffer.cache.size: 16384"))
+        assertTrue(ultraYaml.contains("javascript.options.compact_on_user_inactive_delay: 10000"))
+
+        val legacyYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING,
+        )
+        assertTrue(legacyYaml.contains("dom.script_loader.experimental.navigation_cache: false"))
+        assertTrue(legacyYaml.contains("dom.script_loader.experimental.navigation_cache.check_memory_pressure: true"))
+        assertTrue(legacyYaml.contains("dom.script_loader.external_scripts.speculate_async.enabled: false"))
+        assertTrue(legacyYaml.contains("dom.script_loader.external_scripts.speculate_non_parser_inserted.enabled: false"))
+        assertTrue(legacyYaml.contains("dom.script_loader.disk_cache_delay_ms: 10000"))
+        assertTrue(legacyYaml.contains("network.buffer.cache.size: 16384"))
+        assertTrue(legacyYaml.contains("javascript.options.compact_on_user_inactive_delay: 15000"))
+
+        val balancedYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.BALANCED_TUNING,
+        )
+        assertTrue(balancedYaml.contains("dom.script_loader.experimental.navigation_cache: true"))
+        assertTrue(balancedYaml.contains("dom.script_loader.experimental.navigation_cache.check_memory_pressure: true"))
+        assertTrue(balancedYaml.contains("dom.script_loader.external_scripts.speculate_async.enabled: true"))
+        assertTrue(balancedYaml.contains("dom.script_loader.external_scripts.speculate_non_parser_inserted.enabled: true"))
+        assertTrue(balancedYaml.contains("dom.script_loader.disk_cache_delay_ms: 6000"))
+        assertTrue(balancedYaml.contains("network.buffer.cache.size: 16384"))
+        assertTrue(balancedYaml.contains("javascript.options.compact_on_user_inactive_delay: 30000"))
+
+        val modernYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+        )
+        assertTrue(modernYaml.contains("dom.script_loader.experimental.navigation_cache: true"))
+        assertTrue(modernYaml.contains("dom.script_loader.experimental.navigation_cache.check_memory_pressure: true"))
+        assertTrue(modernYaml.contains("dom.script_loader.external_scripts.speculate_async.enabled: true"))
+        assertTrue(modernYaml.contains("dom.script_loader.external_scripts.speculate_non_parser_inserted.enabled: true"))
+        assertTrue(modernYaml.contains("dom.script_loader.disk_cache_delay_ms: 4000"))
+        assertTrue(modernYaml.contains("network.buffer.cache.size: 32768"))
+        assertTrue(modernYaml.contains("javascript.options.compact_on_user_inactive_delay: 60000"))
+    }
 }
