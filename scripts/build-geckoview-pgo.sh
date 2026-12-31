@@ -154,6 +154,7 @@ PGO_ABI_DIR="$PGO_ROOT/$abi_slug"
 RAW_DIR="$PGO_ABI_DIR/raw"
 GEN_APK="$PGO_ABI_DIR/geckoview_example-pgo-gen.apk"
 MERGED_PROFDATA="$PGO_ABI_DIR/merged.profdata"
+ORDERFILE="$PGO_ABI_DIR/orderfile.txt"
 JARLOG_FILE="$PGO_ABI_DIR/en-US.log"
 PROFILE_META="$PGO_ABI_DIR/profile-meta.env"
 USE_BUILD_LOG="$PGO_ABI_DIR/pgo-use-build.log"
@@ -161,6 +162,7 @@ USE_BUILD_LOG="$PGO_ABI_DIR/pgo-use-build.log"
 CS_RAW_DIR="$PGO_ABI_DIR/raw-cs"
 CS_GEN_APK="$PGO_ABI_DIR/geckoview_example-cspgo-gen.apk"
 MERGED_CS_PROFDATA="$PGO_ABI_DIR/merged-cs.profdata"
+CS_ORDERFILE="$PGO_ABI_DIR/orderfile-cs.txt"
 CS_PROFILE_META="$PGO_ABI_DIR/profile-cs-meta.env"
 CS_USE_BUILD_LOG="$PGO_ABI_DIR/cspgo-use-build.log"
 
@@ -169,6 +171,7 @@ if [[ "$cs_pgo" -eq 1 ]]; then
   ACTIVE_GEN_APK="$CS_GEN_APK"
   ACTIVE_RAW_DIR="$CS_RAW_DIR"
   ACTIVE_PROFDATA="$MERGED_CS_PROFDATA"
+  ACTIVE_ORDERFILE="$CS_ORDERFILE"
   ACTIVE_PROFILE_META="$CS_PROFILE_META"
   ACTIVE_USE_BUILD_LOG="$CS_USE_BUILD_LOG"
 else
@@ -176,6 +179,7 @@ else
   ACTIVE_GEN_APK="$GEN_APK"
   ACTIVE_RAW_DIR="$RAW_DIR"
   ACTIVE_PROFDATA="$MERGED_PROFDATA"
+  ACTIVE_ORDERFILE="$ORDERFILE"
   ACTIVE_PROFILE_META="$PROFILE_META"
   ACTIVE_USE_BUILD_LOG="$USE_BUILD_LOG"
 fi
@@ -225,6 +229,25 @@ verify_patch_0014_applied() {
   fi
 }
 
+is_patch_0017_applied() {
+  local boot_h="$GECKO_DIR/toolkit/xre/Bootstrap.h"
+  local boot_cpp="$GECKO_DIR/toolkit/xre/Bootstrap.cpp"
+  local apk_open="$GECKO_DIR/mozglue/android/APKOpen.cpp"
+  local content_parent="$GECKO_DIR/dom/ipc/ContentParent.cpp"
+  [[ -f "$boot_h" && -f "$boot_cpp" && -f "$apk_open" && -f "$content_parent" ]] &&
+    grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$boot_h" &&
+    grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$boot_cpp" &&
+    grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$apk_open" &&
+    grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$content_parent"
+}
+
+verify_patch_0017_applied() {
+  if ! is_patch_0017_applied; then
+    echo "Patch 0017 (Android CS-PGO profraw dump) must be applied before CS-PGO generation; run ./scripts/apply-patches.sh first." >&2
+    exit 1
+  fi
+}
+
 render_cs_generate_mozconfig() {
   python3 - "$mozconfig_src" "$abi_slug" "$MERGED_PROFDATA" <<'PYEOF'
 import pathlib, re, sys
@@ -232,6 +255,7 @@ src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 abi_slug = sys.argv[2]
 stage1_profdata = sys.argv[3]
 src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_PROFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
+src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_ORDERFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
 src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_JARLOG:-\}\".*?\nfi\n?", "", src, flags=re.S)
 out_lines = []
 for line in src.splitlines():
@@ -247,7 +271,7 @@ out_lines.append("")
 out_lines.append("# Clang 21 two-stage Context-Sensitive PGO (CS-PGO) after stage-1 PGO inlining.")
 out_lines.append("ac_add_options --enable-profile-use=cross")
 out_lines.append(f'ac_add_options --with-pgo-profile-path="{stage1_profdata}"')
-out_lines.append('CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -fcs-profile-generate"')
+out_lines.append('CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -DCORSAC_CS_PROFILE_GENERATE -fcs-profile-generate"')
 out_lines.append('export LDFLAGS="$LDFLAGS -fcs-profile-generate -Wl,--lto-cs-profile-generate"')
 out_lines.append('ac_add_options --enable-optimize="$CORSAC_OPT_FLAGS"')
 print("\n".join(out_lines))
@@ -260,6 +284,7 @@ import pathlib, re, sys
 src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 abi_slug = sys.argv[2]
 src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_PROFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
+src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_ORDERFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
 src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_JARLOG:-\}\".*?\nfi\n?", "", src, flags=re.S)
 out_lines = []
 for line in src.splitlines():
@@ -269,11 +294,15 @@ for line in src.splitlines():
         continue
     elif line.startswith("export LDFLAGS="):
         continue
+    elif line.startswith("ac_add_options --enable-optimize="):
+        continue
     else:
         out_lines.append(line)
 out_lines.append("")
-out_lines.append("# Clang 21 + Rust 1.94.1 cross-language PGO instrumentation (activates MOZ_PGO_RUST=1).")
+out_lines.append("# Clang 21 + Rust 1.94.1 cross-language PGO + temporal trace instrumentation (activates MOZ_PGO_RUST=1).")
 out_lines.append("ac_add_options --enable-profile-generate=cross")
+out_lines.append('CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -mllvm=-pgo-temporal-instrumentation"')
+out_lines.append('ac_add_options --enable-optimize="$CORSAC_OPT_FLAGS"')
 print("\n".join(out_lines))
 PYEOF
 }
@@ -341,11 +370,16 @@ run_generate() {
   if is_patch_0014_applied; then
     patch14_status="yes"
   fi
+  local patch17_status="no"
+  if is_patch_0017_applied; then
+    patch17_status="yes"
+  fi
 
   if [[ "$dry_run" -eq 1 ]]; then
     echo "PGO_STAGE=generate"
     echo "CS_PGO=$cs_pgo"
     echo "PATCH_0014_APPLIED=$patch14_status"
+    echo "PATCH_0017_APPLIED=$patch17_status"
     echo "PGO_ABI=$build_abi"
     echo "RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-default}"
     echo "RUST_VERSION=$RUST_ACTUAL_VERSION"
@@ -365,9 +399,12 @@ run_generate() {
     return 0
   fi
 
-  if [[ "$cs_pgo" -eq 1 && ! -f "$MERGED_PROFDATA" ]]; then
-    echo "Missing stage-1 profile $MERGED_PROFDATA; run --generate/--collect without --cs-pgo first." >&2
-    exit 1
+  if [[ "$cs_pgo" -eq 1 ]]; then
+    verify_patch_0017_applied
+    if [[ ! -f "$MERGED_PROFDATA" ]]; then
+      echo "Missing stage-1 profile $MERGED_PROFDATA; run --generate/--collect without --cs-pgo first." >&2
+      exit 1
+    fi
   fi
 
   if [[ ! -x "$GECKO_DIR/mach" ]]; then
@@ -891,6 +928,16 @@ PYEOF
   else
     "$LLVM_PROFDATA" merge -o "$ACTIVE_PROFDATA" "${profraw_files[@]}"
   fi
+  local orderfile_symbols=0
+  rm -f "$ACTIVE_ORDERFILE"
+  if "$LLVM_PROFDATA" order "$ACTIVE_PROFDATA" -o "$ACTIVE_ORDERFILE" 2>/dev/null; then
+    orderfile_symbols="$(grep -cvE '^[[:space:]]*(#|$)' "$ACTIVE_ORDERFILE" || true)"
+    if [[ "$orderfile_symbols" -eq 0 ]]; then
+      rm -f "$ACTIVE_ORDERFILE"
+    fi
+  else
+    rm -f "$ACTIVE_ORDERFILE"
+  fi
   if [[ -s "$ACTIVE_RAW_DIR/en-US.log" ]]; then
     cp "$ACTIVE_RAW_DIR/en-US.log" "$JARLOG_FILE"
     echo "JARLOG_BYTES=$(stat -c '%s' "$JARLOG_FILE")"
@@ -913,6 +960,7 @@ DEVICE_MODEL="$device_model"
 DEVICE_ABI=$device_abi
 PROFRAW_COUNT=${#profraw_files[@]}
 RUST_PROFILED_FUNCTIONS=$rust_funcs
+ORDERFILE_SYMBOLS=$orderfile_symbols
 MERGED_PROFDATA_SHA256=$merged_sha
 COLLECTED_AT_UTC=$collected_at
 EOF
@@ -921,6 +969,10 @@ EOF
   echo "MERGED_PROFDATA_BYTES=$(stat -c '%s' "$ACTIVE_PROFDATA")"
   echo "MERGED_PROFDATA_SHA256=$merged_sha"
   echo "RUST_PROFILED_FUNCTIONS=$rust_funcs"
+  if [[ -s "$ACTIVE_ORDERFILE" ]]; then
+    echo "ORDERFILE_PATH=$ACTIVE_ORDERFILE"
+  fi
+  echo "ORDERFILE_SYMBOLS=$orderfile_symbols"
   echo "PROFILE_META=$ACTIVE_PROFILE_META"
   "$LLVM_PROFDATA" show --topn=10 "$ACTIVE_PROFDATA"
 
@@ -944,11 +996,16 @@ run_use() {
   if is_patch_0014_applied; then
     patch14_status="yes"
   fi
+  local patch17_status="no"
+  if is_patch_0017_applied; then
+    patch17_status="yes"
+  fi
 
   if [[ "$dry_run" -eq 1 ]]; then
     echo "PGO_STAGE=use"
     echo "CS_PGO=$cs_pgo"
     echo "PATCH_0014_APPLIED=$patch14_status"
+    echo "PATCH_0017_APPLIED=$patch17_status"
     echo "PGO_ABI=$build_abi"
     echo "RUSTUP_TOOLCHAIN=${RUSTUP_TOOLCHAIN:-default}"
     echo "RUST_VERSION=$RUST_ACTUAL_VERSION"
@@ -956,6 +1013,7 @@ run_use() {
     echo "CLANG_VERSION=$CLANG_VERSION"
     echo "MOZ_PGO_RUST=1"
     echo "CORSAC_PGO_PROFILE=$ACTIVE_PROFDATA"
+    echo "CORSAC_PGO_ORDERFILE=$ACTIVE_ORDERFILE"
     echo "CORSAC_PGO_JARLOG=$JARLOG_FILE"
     echo "MOZCONFIG_SRC=$mozconfig_src"
     echo "--- EFFECTIVE MOZCONFIG ---"
@@ -986,6 +1044,9 @@ run_use() {
 
   mkdir -p "$PGO_ABI_DIR"
   export CORSAC_PGO_PROFILE="$ACTIVE_PROFDATA"
+  if [[ -s "$ACTIVE_ORDERFILE" ]]; then
+    export CORSAC_PGO_ORDERFILE="$ACTIVE_ORDERFILE"
+  fi
   if [[ -s "$JARLOG_FILE" ]]; then
     export CORSAC_PGO_JARLOG="$JARLOG_FILE"
   fi

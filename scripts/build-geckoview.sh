@@ -67,7 +67,7 @@ esac
 
 pgo_abi_dir="$REPO_ROOT/upstream/pgo-profiles/$abi_slug"
 if [[ "$no_pgo" -eq 1 ]]; then
-  unset CORSAC_PGO_PROFILE CORSAC_PGO_JARLOG || true
+  unset CORSAC_PGO_PROFILE CORSAC_PGO_ORDERFILE CORSAC_PGO_JARLOG || true
 else
   if [[ -z "$pgo_profile" && -f "$pgo_abi_dir/merged.profdata" ]]; then
     pgo_profile="$pgo_abi_dir/merged.profdata"
@@ -88,6 +88,13 @@ else
       fi
     fi
     export CORSAC_PGO_PROFILE="$pgo_profile"
+    if [[ -z "${CORSAC_PGO_ORDERFILE:-}" ]]; then
+      if [[ "$(basename "$pgo_profile")" == "merged-cs.profdata" && -s "$pgo_abi_dir/orderfile-cs.txt" ]]; then
+        export CORSAC_PGO_ORDERFILE="$pgo_abi_dir/orderfile-cs.txt"
+      elif [[ -s "$pgo_abi_dir/orderfile.txt" ]]; then
+        export CORSAC_PGO_ORDERFILE="$pgo_abi_dir/orderfile.txt"
+      fi
+    fi
     if [[ -z "${CORSAC_PGO_JARLOG:-}" && -s "$pgo_abi_dir/en-US.log" ]]; then
       export CORSAC_PGO_JARLOG="$pgo_abi_dir/en-US.log"
     fi

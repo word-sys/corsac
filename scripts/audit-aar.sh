@@ -10,22 +10,26 @@ set +a
 
 explicit_abi=""
 target_arg=""
+require_gnu_hash=0
 for arg in "$@"; do
   case "$arg" in
     --abi=armeabi-v7a|--abi=arm64-v8a)
       explicit_abi="${arg#--abi=}"
       ;;
+    --require-gnu-hash)
+      require_gnu_hash=1
+      ;;
     -h|--help)
-      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [path-to-aar]"
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--require-gnu-hash] [path-to-aar]"
       exit 0
       ;;
     -*)
-      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [path-to-aar]" >&2
+      echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--require-gnu-hash] [path-to-aar]" >&2
       exit 2
       ;;
     *)
       if [[ -n "$target_arg" ]]; then
-        echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [path-to-aar]" >&2
+        echo "Usage: $0 [--abi=armeabi-v7a|arm64-v8a] [--require-gnu-hash] [path-to-aar]" >&2
         exit 2
       fi
       target_arg="$arg"
@@ -55,7 +59,7 @@ if [[ ! -f "$TARGET" ]]; then
   exit 1
 fi
 
-python3 - "$TARGET" "$ANDROID_MIN_SDK" "$expected_abi" <<'PY'
+python3 - "$TARGET" "$ANDROID_MIN_SDK" "$expected_abi" "$require_gnu_hash" <<'PY'
 import pathlib
 import re
 import struct
@@ -66,6 +70,7 @@ import zipfile
 aar_path = pathlib.Path(sys.argv[1])
 expected_min_sdk = sys.argv[2]
 expected_abi = sys.argv[3]
+require_gnu_hash = sys.argv[4] == "1"
 
 ANDROID_NS = "{http://schemas.android.com/apk/res/android}"
 BAD_RES_NAME_RE = re.compile(r"(firefox|fenix|mozilla_logo)", re.I)
@@ -73,7 +78,9 @@ BAD_BRAND_TEXT_RE = re.compile(r"\b(firefox|fenix|mozilla firefox)\b", re.I)
 
 PT_LOAD = 1
 PT_DYNAMIC = 2
+DT_HASH = 0x04
 DT_INIT = 0x0C
+DT_GNU_HASH = 0x6FFFFEF5
 MIN_ARM64_PAGE_ALIGN = 16384
 STD_DT_RELR_TAGS = {
     0x23: "DT_RELRSZ",
@@ -90,14 +97,16 @@ SHT_RELR = 0x13
 SHT_ANDROID_RELR = 0x6FFFFF00
 
 
-def check_relr_api23_safety(
+def check_elf_dynamic_api23_safety(
     data: bytes,
     ei_class: int,
     so_name: str,
     errors: list[str],
-) -> tuple[bool, bool]:
+) -> tuple[bool, bool, bool, bool]:
     ok = True
     has_dt_init = False
+    has_gnu_hash = False
+    has_sysv_hash = False
     found_std_relr = []
     found_android_relr = []
     has_sht_relr = False
@@ -106,7 +115,7 @@ def check_relr_api23_safety(
     if ei_class == 1:
         if len(data) < 52:
             errors.append(f"Truncated ELF32 header: {so_name}")
-            return False, False
+            return False, False, False, False
         e_phoff = struct.unpack_from("<I", data, 28)[0]
         e_shoff = struct.unpack_from("<I", data, 32)[0]
         e_phentsize, e_phnum = struct.unpack_from("<HH", data, 42)
@@ -115,7 +124,7 @@ def check_relr_api23_safety(
     else:
         if len(data) < 64:
             errors.append(f"Truncated ELF64 header: {so_name}")
-            return False, False
+            return False, False, False, False
         e_phoff = struct.unpack_from("<Q", data, 32)[0]
         e_shoff = struct.unpack_from("<Q", data, 40)[0]
         e_phentsize, e_phnum = struct.unpack_from("<HH", data, 54)
@@ -144,6 +153,10 @@ def check_relr_api23_safety(
                         break
                     if d_tag == DT_INIT and d_val != 0:
                         has_dt_init = True
+                    elif d_tag == DT_GNU_HASH and d_val != 0:
+                        has_gnu_hash = True
+                    elif d_tag == DT_HASH and d_val != 0:
+                        has_sysv_hash = True
                     elif d_tag in ANDROID_DT_RELR_TAGS:
                         found_android_relr.append((d_tag, ANDROID_DT_RELR_TAGS[d_tag]))
                     elif d_tag in STD_DT_RELR_TAGS:
@@ -187,7 +200,7 @@ def check_relr_api23_safety(
             )
         ok = False
 
-    return ok, (ok and uses_std_relr and has_dt_init)
+    return ok, (ok and uses_std_relr and has_dt_init), has_gnu_hash, has_sysv_hash
 
 
 def check_elf64_16k_alignment(data: bytes, so_name: str, errors: list[str]) -> bool:
@@ -268,6 +281,8 @@ with zipfile.ZipFile(aar_path) as zf:
 
     elf_count = 0
     relrhack_count = 0
+    gnu_hash_count = 0
+    sysv_hash_count = 0
     for so_name in sorted(so_entries):
         if not so_name.startswith(f"jni/{expected_abi}/"):
             errors.append(f"Library outside {expected_abi}: {so_name}")
@@ -292,11 +307,23 @@ with zipfile.ZipFile(aar_path) as zf:
                 continue
             if not check_elf64_16k_alignment(data, so_name, errors):
                 continue
-        relr_ok, uses_relrhack = check_relr_api23_safety(data, ei_class, so_name, errors)
+        relr_ok, uses_relrhack, has_gnu_hash, has_sysv_hash = check_elf_dynamic_api23_safety(
+            data, ei_class, so_name, errors
+        )
         if not relr_ok:
+            continue
+        if require_gnu_hash and so_name in (
+            f"jni/{expected_abi}/libxul.so",
+            f"jni/{expected_abi}/libmozglue.so",
+        ) and not has_gnu_hash:
+            errors.append(f"{so_name}: missing DT_GNU_HASH (0x{DT_GNU_HASH:x})")
             continue
         if uses_relrhack:
             relrhack_count += 1
+        if has_gnu_hash:
+            gnu_hash_count += 1
+        if has_sysv_hash:
+            sysv_hash_count += 1
         elf_count += 1
 
     res_entries = [n for n in names if n.startswith("res/")]
@@ -316,8 +343,12 @@ if errors:
     sys.exit(1)
 
 relr_summary = f"relrhack-safe({relrhack_count})" if relrhack_count > 0 else "none"
+if gnu_hash_count > 0:
+    hash_summary = f"gnu({gnu_hash_count}/{elf_count})"
+else:
+    hash_summary = f"sysv({sysv_hash_count}/{elf_count})"
 print(
     f"audit-aar: PASS (minSdk={expected_min_sdk}, abi={expected_abi}, "
-    f"{elf_count} {elf_label} libs, relr={relr_summary}, res=clean)"
+    f"{elf_count} {elf_label} libs, relr={relr_summary}, hash={hash_summary}, res=clean)"
 )
 PY
