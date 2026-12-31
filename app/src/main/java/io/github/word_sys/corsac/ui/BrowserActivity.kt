@@ -187,7 +187,7 @@ class BrowserActivity :
         }
 
         override fun onOpenDownloads() {
-            showSnackbar(getString(R.string.menu_downloads))
+            openDownloads()
         }
 
         override fun onOpenExtensions() {

@@ -95,6 +95,10 @@ class ThemeStudioFragment :
     }
 
     override fun onDestroyView() {
+        val host = activity as? SettingsActivity
+        if (host != null && !host.isFinishing && !host.isDestroyed) {
+            host.applyChromeTokens(ThemeController.activeTokens(host))
+        }
         _binding = null
         super.onDestroyView()
     }
@@ -361,6 +365,15 @@ class ThemeStudioFragment :
         val density = resources.displayMetrics.density
         val strokeWidth = tokens.strokeWidthPx(density)
 
+        b.themeStudioRoot.setBackgroundColor(tokens.bg)
+        b.themeStudioPreviewHeading.setTextColor(tokens.textSecondary)
+        b.themeStudioPresetsHeading.setTextColor(tokens.textSecondary)
+        b.themeStudioShapeHeading.setTextColor(tokens.textSecondary)
+        b.themeStudioDensityHeading.setTextColor(tokens.textSecondary)
+        b.themeStudioEditorHeading.setTextColor(tokens.textSecondary)
+        b.themeStudioColorsHeading.setTextColor(tokens.textSecondary)
+        (activity as? SettingsActivity)?.applyChromeTokens(tokens)
+
         // Root preview shell
         b.themePreviewShell.background = CorsacDrawableFactory.surface(
             context = context,
@@ -500,15 +513,19 @@ class ThemeStudioFragment :
         }
         styleSwitch(b.themeStudioBordersSwitch)
         styleSwitch(b.themeStudioDarkSwitch)
+        b.themeStudioBordersSwitch.setTextColor(tokens.textPrimary)
+        b.themeStudioDarkSwitch.setTextColor(tokens.textPrimary)
 
         // Token swatches and hex labels
-        bindTokenRow(b.themeTokenBgSwatch, b.themeTokenBgHex, draft.bg, tokens)
-        bindTokenRow(b.themeTokenSurfaceSwatch, b.themeTokenSurfaceHex, draft.surface, tokens)
-        bindTokenRow(b.themeTokenAccentSwatch, b.themeTokenAccentHex, draft.accent, tokens)
-        bindTokenRow(b.themeTokenTextSwatch, b.themeTokenTextHex, draft.textPrimary, tokens)
-        bindTokenRow(b.themeTokenDividerSwatch, b.themeTokenDividerHex, draft.divider, tokens)
+        bindTokenRow(b.themeTokenBg, b.themeTokenBgSwatch, b.themeTokenBgLabel, b.themeTokenBgHex, draft.bg, tokens)
+        bindTokenRow(b.themeTokenSurface, b.themeTokenSurfaceSwatch, b.themeTokenSurfaceLabel, b.themeTokenSurfaceHex, draft.surface, tokens)
+        bindTokenRow(b.themeTokenAccent, b.themeTokenAccentSwatch, b.themeTokenAccentLabel, b.themeTokenAccentHex, draft.accent, tokens)
+        bindTokenRow(b.themeTokenText, b.themeTokenTextSwatch, b.themeTokenTextLabel, b.themeTokenTextHex, draft.textPrimary, tokens)
+        bindTokenRow(b.themeTokenDivider, b.themeTokenDividerSwatch, b.themeTokenDividerLabel, b.themeTokenDividerHex, draft.divider, tokens)
 
         // Name input box matches current surface style
+        b.themeStudioNameInput.setTextColor(tokens.textPrimary)
+        b.themeStudioNameInput.setHintTextColor(tokens.textSecondary)
         b.themeStudioNameInput.background = CorsacDrawableFactory.surface(
             context = context,
             fillColor = tokens.surface,
@@ -535,13 +552,24 @@ class ThemeStudioFragment :
     }
 
     private fun bindTokenRow(
+        rowView: View,
         swatchView: View,
+        labelView: android.widget.TextView,
         hexView: android.widget.TextView,
         color: Int,
         tokens: ResolvedThemeTokens,
     ) {
         val context = swatchView.context
         val hairline = context.resources.getDimensionPixelSize(R.dimen.chrome_hairline).coerceAtLeast(1)
+        rowView.background = CorsacDrawableFactory.interactiveSurface(
+            context = context,
+            fillColor = Color.TRANSPARENT,
+            strokeColor = Color.TRANSPARENT,
+            rippleColor = tokens.touchHighlight,
+            shapeStyle = tokens.shapeStyle,
+            slot = ShapeSlot.SMALL,
+            strokeWidthPx = 0,
+        )
         swatchView.background = CorsacDrawableFactory.surface(
             context = context,
             fillColor = color,
@@ -550,6 +578,8 @@ class ThemeStudioFragment :
             slot = ShapeSlot.SMALL,
             strokeWidthPx = hairline,
         )
+        labelView.setTextColor(tokens.textPrimary)
+        hexView.setTextColor(tokens.textSecondary)
         hexView.text = CustomThemeSpec.formatHexRgb(color)
     }
 
@@ -754,6 +784,15 @@ class ThemeStudioFragment :
             },
         )
 
+        pickerBinding.pickerHexInput.setTextColor(tokens.textPrimary)
+        pickerBinding.pickerHexInput.setHintTextColor(tokens.textSecondary)
+        pickerBinding.pickerContrastLabel.setTextColor(tokens.textSecondary)
+        pickerBinding.pickerCh1Label.setTextColor(tokens.textPrimary)
+        pickerBinding.pickerCh2Label.setTextColor(tokens.textPrimary)
+        pickerBinding.pickerCh3Label.setTextColor(tokens.textPrimary)
+        pickerBinding.pickerCh1Value.setTextColor(tokens.textSecondary)
+        pickerBinding.pickerCh2Value.setTextColor(tokens.textSecondary)
+        pickerBinding.pickerCh3Value.setTextColor(tokens.textSecondary)
         pickerBinding.pickerHexInput.background = CorsacDrawableFactory.surface(
             context = context,
             fillColor = tokens.surface,

@@ -103,6 +103,7 @@ class BrowserToolbarView @JvmOverloads constructor(
     private var lastRenderedUrl: String? = null
     private var lastRenderedSecure: Boolean? = null
     private var lastRenderedPrivateForChrome: Boolean? = null
+    private var lastRenderedReaderForChrome: Boolean? = null
     private var hasRenderedContainer = false
     private var lastContainerKey: String? = null
     private var lastOverrideZoomPercent: Int = SitePreferencesStore.DEFAULT_ZOOM_PERCENT
@@ -171,7 +172,8 @@ class BrowserToolbarView @JvmOverloads constructor(
         val urlOrSecurityChanged =
             lastRenderedUrl != state.url ||
                 lastRenderedSecure != state.isSecure ||
-                lastRenderedPrivateForChrome != isPrivateMode
+                lastRenderedPrivateForChrome != isPrivateMode ||
+                lastRenderedReaderForChrome != state.isReaderActive
         if (urlOrSecurityChanged) {
             val trimmedUrl = state.url.trim()
             val uri = if (trimmedUrl.isEmpty()) null else Uri.parse(trimmedUrl)
@@ -186,6 +188,9 @@ class BrowserToolbarView @JvmOverloads constructor(
 
             when {
                 trimmedUrl.isEmpty() || scheme == "about" -> {
+                    binding.btnSecurity.visibility = View.GONE
+                }
+                state.isReaderActive && scheme == "data" -> {
                     binding.btnSecurity.visibility = View.GONE
                 }
                 idnInspection?.isSuspicious == true -> {
@@ -216,6 +221,7 @@ class BrowserToolbarView @JvmOverloads constructor(
             lastRenderedUrl = state.url
             lastRenderedSecure = state.isSecure
             lastRenderedPrivateForChrome = isPrivateMode
+            lastRenderedReaderForChrome = state.isReaderActive
         }
 
         val showReader = state.isReaderable || state.isReaderActive
@@ -708,6 +714,7 @@ class BrowserToolbarView @JvmOverloads constructor(
         lastRenderedUrl = null
         lastRenderedSecure = null
         lastRenderedPrivateForChrome = null
+        lastRenderedReaderForChrome = null
         lastReaderActive = null
         lastIsLoading = null
         hasRenderedContainer = false

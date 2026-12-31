@@ -3,6 +3,7 @@ package io.github.word_sys.corsac.ui.settings
 
 import android.content.Context
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.view.View
 import android.widget.EditText
@@ -11,6 +12,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.os.Looper
 import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.SwitchCompat
 import androidx.appcompat.widget.Toolbar
 import androidx.preference.ListPreference
 import androidx.preference.Preference
@@ -218,6 +220,38 @@ class ThemeStudioFragmentTest {
         assertEquals(0f, cornerRadiusOf(cardBg), 0.01f)
         assertFalse(root.findViewById<MaterialButton>(R.id.theme_btn_delete).isEnabled)
         shadowOf(Looper.getMainLooper()).idle()
+
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun selectingAmoledSwatchUpdatesEditorAndHostToolbarLiveAndRestoresOnBack() {
+        ThemeController.setAppThemePalette(context, AppThemePalette.AMOLED)
+        val amoledTokens = ThemeController.activeTokens(context)
+        ThemeController.setAppThemePalette(context, AppThemePalette.LIGHT)
+        val lightTokens = ThemeController.activeTokens(context)
+
+        val controller = Robolectric.buildActivity(SettingsActivity::class.java).setup()
+        val activity = controller.get()
+        val studio = openStudio(activity)
+        val root = studio.requireView()
+        val swatchContainer = root.findViewById<LinearLayout>(R.id.theme_studio_swatch_container)
+        val amoledIndex = AppThemePalette.values().indexOf(AppThemePalette.AMOLED)
+        assertTrue(amoledIndex >= 0)
+
+        swatchContainer.getChildAt(amoledIndex).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(Color.BLACK, (root.findViewById<View>(R.id.theme_studio_root).background as ColorDrawable).color)
+        assertEquals(amoledTokens.textPrimary, root.findViewById<EditText>(R.id.theme_studio_name_input).currentTextColor)
+        assertEquals(amoledTokens.textPrimary, root.findViewById<SwitchCompat>(R.id.theme_studio_borders_switch).currentTextColor)
+        assertEquals(amoledTokens.textPrimary, root.findViewById<SwitchCompat>(R.id.theme_studio_dark_switch).currentTextColor)
+        assertEquals(amoledTokens.textPrimary, root.findViewById<TextView>(R.id.theme_token_bg_label).currentTextColor)
+        assertEquals(Color.BLACK, (activity.findViewById<Toolbar>(R.id.settings_toolbar).background as ColorDrawable).color)
+
+        activity.supportFragmentManager.popBackStackImmediate()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(lightTokens.bg, (activity.findViewById<Toolbar>(R.id.settings_toolbar).background as ColorDrawable).color)
 
         controller.pause().stop().destroy()
     }

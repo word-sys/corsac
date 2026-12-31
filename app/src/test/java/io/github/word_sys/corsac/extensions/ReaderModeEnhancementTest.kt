@@ -2,12 +2,19 @@
 package io.github.word_sys.corsac.extensions
 
 import android.content.Context
+import android.view.View
+import android.widget.ImageView
+import android.widget.TextView
+import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.TestStateResetRule
+import io.github.word_sys.corsac.engine.SessionProgressDelegate
+import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.ReaderAppearance
 import io.github.word_sys.corsac.storage.ReaderTheme
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -16,8 +23,10 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.geckoview.GeckoSession
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -146,5 +155,56 @@ class ReaderModeEnhancementTest {
         assertTrue(css.contains(".corsac-reader-reading-time"))
         assertTrue(css.contains("border-radius: 0;"))
         assertTrue(css.contains("box-shadow: none;"))
+    }
+
+    @Test
+    fun readerModePreservesOriginalUrlSecurityAndHidesDataWarningInToolbar() {
+        var state = TabState(
+            tabId = "tab-reader",
+            url = "https://en.wikipedia.org/wiki/Corsac_fox",
+            isSecure = true,
+            isReaderable = true,
+            isReaderActive = true,
+        )
+        val delegate = SessionProgressDelegate { transform -> state = transform(state) }
+        val dummySession = GeckoSession()
+
+        delegate.onPageStart(dummySession, "data:text/html;charset=utf-8;base64,PGh0bWw+")
+        assertEquals("https://en.wikipedia.org/wiki/Corsac_fox", state.url)
+        assertTrue(state.isLoading)
+        assertTrue(SessionProgressDelegate.shouldPreserveSecurityInReader(state, null))
+        assertTrue(SessionProgressDelegate.shouldPreserveSecurityInReader(state, ""))
+        assertFalse(SessionProgressDelegate.shouldPreserveSecurityInReader(state, "en.wikipedia.org"))
+
+        delegate.onPageStart(dummySession, "https://example.org/next")
+        assertEquals("https://example.org/next", state.url)
+
+        val themedContext = ThemeController.wrapWithActiveTheme(context)
+        val toolbar = BrowserToolbarView(themedContext)
+        val activeReaderState = TabState(
+            tabId = "tab-reader",
+            url = "https://en.wikipedia.org/wiki/Corsac_fox",
+            isSecure = true,
+            isReaderable = true,
+            isReaderActive = true,
+        )
+        toolbar.render(activeReaderState)
+        val urlText = toolbar.findViewById<TextView>(R.id.url_display).text.toString()
+        val securityIcon = toolbar.findViewById<ImageView>(R.id.btn_security)
+        val readerBtn = toolbar.findViewById<ImageView>(R.id.btn_reader)
+        assertTrue(urlText.contains("en.wikipedia.org"))
+        assertFalse(urlText.contains("data:text/html"))
+        assertEquals(View.VISIBLE, securityIcon.visibility)
+        assertEquals(R.drawable.ic_lock, shadowOf(securityIcon.drawable).createdFromResId)
+        assertTrue(readerBtn.isSelected)
+
+        // Defensive fallback: if a data: URI ever arrives while Reader is active, hide warning triangle.
+        toolbar.render(
+            activeReaderState.copy(
+                url = "data:text/html;charset=utf-8;base64,PGh0bWw+",
+                isSecure = false,
+            ),
+        )
+        assertEquals(View.GONE, securityIcon.visibility)
     }
 }

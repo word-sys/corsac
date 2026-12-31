@@ -8,7 +8,14 @@ class SessionProgressDelegate(
 ) : GeckoSession.ProgressDelegate {
 
     override fun onPageStart(session: GeckoSession, url: String) {
-        updateState { it.copy(url = url, isLoading = true, progress = 0) }
+        val isDataUri = url.startsWith("data:", ignoreCase = true)
+        updateState { state ->
+            if (isDataUri && state.isReaderActive) {
+                state.copy(isLoading = true, progress = 0)
+            } else {
+                state.copy(url = url, isLoading = true, progress = 0)
+            }
+        }
     }
 
     override fun onPageStop(session: GeckoSession, success: Boolean) {
@@ -28,11 +35,15 @@ class SessionProgressDelegate(
         session: GeckoSession,
         securityInfo: GeckoSession.ProgressDelegate.SecurityInformation,
     ) {
-        updateState {
-            it.copy(
-                isSecure = securityInfo.isSecure,
-                securityInfo = securityInfo,
-            )
+        updateState { state ->
+            if (shouldPreserveSecurityInReader(state, securityInfo.host)) {
+                state
+            } else {
+                state.copy(
+                    isSecure = securityInfo.isSecure,
+                    securityInfo = securityInfo,
+                )
+            }
         }
     }
 
@@ -41,5 +52,12 @@ class SessionProgressDelegate(
         sessionState: GeckoSession.SessionState,
     ) {
         updateState { it.copy(lastSessionState = sessionState.toString()) }
+    }
+
+    companion object {
+        internal fun shouldPreserveSecurityInReader(
+            state: TabState,
+            host: String?,
+        ): Boolean = state.isReaderActive && host.isNullOrBlank()
     }
 }

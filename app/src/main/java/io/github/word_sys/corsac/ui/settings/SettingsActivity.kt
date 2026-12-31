@@ -42,12 +42,7 @@ class SettingsActivity :
             includeIme = true,
         )
 
-        val tokens = ThemeController.activeTokens(this)
-        ThemeApplier.applySystemBars(window, tokens)
-        binding.settingsRoot.setBackgroundColor(tokens.bg)
-        binding.settingsToolbar.setBackgroundColor(tokens.bg)
-        binding.settingsToolbar.setTitleTextColor(tokens.textPrimary)
-        binding.settingsToolbar.navigationIcon?.setTint(tokens.textPrimary)
+        applyChromeTokens(ThemeController.activeTokens(this))
 
         binding.settingsToolbar.setNavigationOnClickListener { handleBackNavigation() }
         backCallback = onBackPressedDispatcher.addCallback(this, enabled = false) {
@@ -61,6 +56,14 @@ class SettingsActivity :
                 .commit()
         }
         syncToolbarTitle()
+    }
+
+    internal fun applyChromeTokens(tokens: ResolvedThemeTokens) {
+        ThemeApplier.applySystemBars(window, tokens)
+        binding.settingsRoot.setBackgroundColor(tokens.bg)
+        binding.settingsToolbar.setBackgroundColor(tokens.bg)
+        binding.settingsToolbar.setTitleTextColor(tokens.textPrimary)
+        binding.settingsToolbar.navigationIcon?.setTint(tokens.textPrimary)
     }
 
     override fun onResume() {
