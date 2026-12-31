@@ -1,0 +1,74 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?Bar=C4=B1n=20G=C3=BCzeldemirci?= <baringuzeldemir@gmail.com>
+Date: Thu, 31 Dec 2026 21:09:43 +0300
+Subject: [PATCH 17/17] enable android cs pgo profraw dump
+
+---
+ dom/ipc/ContentParent.cpp   | 3 ++-
+ mozglue/android/APKOpen.cpp | 2 +-
+ toolkit/xre/Bootstrap.cpp   | 4 ++--
+ toolkit/xre/Bootstrap.h     | 2 +-
+ 4 files changed, 6 insertions(+), 5 deletions(-)
+
+diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
+index e46f84904f..ca795e8ebc 100644
+--- a/dom/ipc/ContentParent.cpp
++++ b/dom/ipc/ContentParent.cpp
+@@ -1909,7 +1909,8 @@ void ContentParent::MarkAsDead() {
+   // Prevent this process from being re-used.
+   PreallocatedProcessManager::Erase(this);
+ 
+-#if defined(MOZ_WIDGET_ANDROID) && !defined(MOZ_PROFILE_GENERATE)
++#if defined(MOZ_WIDGET_ANDROID) && !defined(MOZ_PROFILE_GENERATE) && \
++    !defined(CORSAC_CS_PROFILE_GENERATE)
+   if (IsAlive()) {
+     // We're intentionally killing the content process at this point to ensure
+     // that we never have a "dead" content process sitting around and occupying
+diff --git a/mozglue/android/APKOpen.cpp b/mozglue/android/APKOpen.cpp
+index ae8c057a30..274f56ae2f 100644
+--- a/mozglue/android/APKOpen.cpp
++++ b/mozglue/android/APKOpen.cpp
+@@ -473,7 +473,7 @@ Java_org_mozilla_gecko_mozglue_GeckoLoader_nativeRun(JNIEnv* jenv, jclass jc,
+   }
+ 
+ #ifdef MOZ_WIDGET_ANDROID
+-#  ifdef MOZ_PROFILE_GENERATE
++#  if defined(MOZ_PROFILE_GENERATE) || defined(CORSAC_CS_PROFILE_GENERATE)
+   gBootstrap->XRE_WriteLLVMProfData();
+ #  endif
+ #endif
+diff --git a/toolkit/xre/Bootstrap.cpp b/toolkit/xre/Bootstrap.cpp
+index fe113c825c..7059b39eb4 100644
+--- a/toolkit/xre/Bootstrap.cpp
++++ b/toolkit/xre/Bootstrap.cpp
+@@ -13,7 +13,7 @@
+ 
+ #ifdef MOZ_WIDGET_ANDROID
+ #  include "mozilla/jni/Utils.h"
+-#  ifdef MOZ_PROFILE_GENERATE
++#  if defined(MOZ_PROFILE_GENERATE) || defined(CORSAC_CS_PROFILE_GENERATE)
+ extern "C" int __llvm_profile_dump(void);
+ #  endif
+ #endif
+@@ -72,7 +72,7 @@ class BootstrapImpl final : public Bootstrap {
+     ::XRE_SetAndroidChildFds(aEnv, aFds);
+   }
+ 
+-#  ifdef MOZ_PROFILE_GENERATE
++#  if defined(MOZ_PROFILE_GENERATE) || defined(CORSAC_CS_PROFILE_GENERATE)
+   virtual void XRE_WriteLLVMProfData() override {
+     __android_log_print(ANDROID_LOG_INFO, "GeckoLibLoad",
+                         "Calling __llvm_profile_dump()");
+diff --git a/toolkit/xre/Bootstrap.h b/toolkit/xre/Bootstrap.h
+index 5d4d70c8f3..b1c4c24812 100644
+--- a/toolkit/xre/Bootstrap.h
++++ b/toolkit/xre/Bootstrap.h
+@@ -106,7 +106,7 @@ class Bootstrap {
+   virtual void XRE_SetGeckoThreadEnv(JNIEnv* aEnv) = 0;
+ 
+   virtual void XRE_SetAndroidChildFds(JNIEnv* aEnv, jintArray aFds) = 0;
+-#  ifdef MOZ_PROFILE_GENERATE
++#  if defined(MOZ_PROFILE_GENERATE) || defined(CORSAC_CS_PROFILE_GENERATE)
+   virtual void XRE_WriteLLVMProfData() = 0;
+ #  endif
+ #endif

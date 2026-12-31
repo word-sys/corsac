@@ -187,11 +187,22 @@ Corsac never vendors Mozilla Gecko source code. All Android API 23 (`armeabi-v7a
 - **Details:** Disables `GL_QCOM_tiled_rendering` for all `is_adreno_3xx` (expanded from `Adreno (TM) 308` only), extends `requires_alpha_target_full_clear` to `is_adreno_3xx || is_adreno_4xx`, blocks `FEATURE_WEBRENDER_OPTIMIZED_SHADERS` on `Adreno (TM) 3xx`, and extends `FEATURE_CANVAS2D_ACCELERATION` blocklisting to `Mali-4xx`, `PowerVR Rogue G6110`, and `Vivante GC7000UL`.
 - **Rebase Notes:** Check whether upstream broadens `supports_qcom_tiled_rendering` or `requires_alpha_target_full_clear` in `device/gl.rs` on future ESR updates.
 
+### `0017-enable-android-cs-pgo-profraw-dump.patch`
+- **Bugzilla:** N/A (Android two-stage Context-Sensitive PGO profile flushing)
+- **Purpose:** Enable `XRE_WriteLLVMProfData()` (`__llvm_profile_dump()`) and clean Android content-process shutdown during Stage-2 CS-PGO instrumented builds (`--enable-profile-use=cross` + `-fcs-profile-generate`), where Gecko's `MOZ_PROFILE_GENERATE` macro is otherwise undefined.
+- **Files Touched:**
+  - `toolkit/xre/Bootstrap.h`
+  - `toolkit/xre/Bootstrap.cpp`
+  - `mozglue/android/APKOpen.cpp`
+  - `dom/ipc/ContentParent.cpp`
+- **Details:** Extends the four `#ifdef MOZ_PROFILE_GENERATE` guards with `|| defined(CORSAC_CS_PROFILE_GENERATE)` (`!defined(CORSAC_CS_PROFILE_GENERATE)` in `ContentParent::MarkAsDead()`). Has zero effect on standard or release builds unless `-DCORSAC_CS_PROFILE_GENERATE` is explicitly supplied.
+- **Rebase Notes:** Re-verify no new Android-only `MOZ_PROFILE_GENERATE` guards were introduced under `toolkit/xre/`, `mozglue/android/`, or `dom/ipc/`.
+
 ## Point-Release Rebase Procedure
 
 1. Update `ESR_TAG` and `ESR_COMMIT` in `upstream.env`.
 2. Fetch the new commit via `./scripts/fetch-esr153.sh`.
-3. Run `./scripts/apply-patches.sh` and resolve any rejects patch-by-patch in order `0001` → `0016`.
+3. Run `./scripts/apply-patches.sh` and resolve any rejects patch-by-patch in order `0001` → `0017`.
 4. Update `.cargo-checksum.json` if Patch `0011` touches a bumped vendored crate.
 5. Export clean patches with `./scripts/export-patches.sh` and verify replay with `./scripts/apply-patches.sh --check`.
 6. Rebuild with `./scripts/build-geckoview.sh` and re-run all three audits:
