@@ -327,4 +327,38 @@ class GeckoRuntimeManagerTest {
         assertTrue(modernYaml.contains("network.buffer.cache.size: 32768"))
         assertTrue(modernYaml.contains("javascript.options.compact_on_user_inactive_delay: 60000"))
     }
+
+    @Test
+    fun allFourTuningTiersMaintainMonotonicMemoryBufferAndGcDelayBudgets() {
+        val tiers = listOf(
+            GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING,
+            GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING,
+            GeckoRuntimeManager.BALANCED_TUNING,
+            GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+        )
+        for (i in 0 until tiers.lastIndex) {
+            val lower = tiers[i]
+            val higher = tiers[i + 1]
+            assertTrue(lower.memoryCacheCapacityKb <= higher.memoryCacheCapacityKb)
+            assertTrue(lower.jsNurseryMaxKb <= higher.jsNurseryMaxKb)
+            assertTrue(lower.bfcacheMaxTotalViewers <= higher.bfcacheMaxTotalViewers)
+            assertTrue(lower.networkBufferCacheSize <= higher.networkBufferCacheSize)
+            assertTrue(lower.jsCompactOnUserInactiveDelayMs <= higher.jsCompactOnUserInactiveDelayMs)
+            assertTrue(lower.scriptDiskCacheDelayMs >= higher.scriptDiskCacheDelayMs)
+        }
+    }
+
+    @Test
+    fun hardenedJsModePreservesTierNetworkBufferAndCompactGcPrefs() {
+        val yaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            hardenedJsNoJit = true,
+        )
+        assertTrue(yaml.contains("javascript.options.ion: false"))
+        assertTrue(yaml.contains("javascript.options.wasm: false"))
+        assertTrue(yaml.contains("network.buffer.cache.size: 32768"))
+        assertTrue(yaml.contains("dom.script_loader.disk_cache_delay_ms: 4000"))
+        assertTrue(yaml.contains("javascript.options.compact_on_user_inactive_delay: 60000"))
+    }
 }

@@ -2,6 +2,7 @@
 package io.github.word_sys.corsac.ui
 
 import android.content.Context
+import android.content.Intent
 import android.view.View
 import android.widget.FrameLayout
 import androidx.coordinatorlayout.widget.CoordinatorLayout
@@ -159,5 +160,52 @@ class BrowserStartupTest {
         val geckoView = GeckoView(themed)
         dynamic.attachGeckoView(geckoView)
         dynamic.attachGeckoView(geckoView)
+    }
+
+    @Test
+    fun coldHomeWithIntentToolbarPositionOverrideAppliesOnceWithoutEagerInit() {
+        CorsacPreferences(context).toolbarPositionValue = CorsacPreferences.TOOLBAR_POSITION_TOP
+        val intent = Intent(context, BrowserActivity::class.java).apply {
+            putExtra("corsac.toolbar_position", "bottom")
+        }
+
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java, intent)
+            .create()
+            .start()
+            .resume()
+        val activity = controller.get()
+        val app = CorsacApplication.from(activity)
+        try {
+            assertEquals(1, activity.toolbarPositionApplyCountForTesting)
+            val toolbar = activity.findViewById<BrowserToolbarView>(R.id.browser_toolbar)
+            assertEquals(ToolbarPosition.BOTTOM, toolbar.toolbarPosition)
+            assertFalse(app.isDatabaseInitialized)
+            assertFalse(app.isDownloadManagerInitialized)
+            assertFalse(app.isExtensionManagerInitialized)
+            assertFalse(activity.isGeckoViewInflatedForTesting)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun swipeRefreshWrapsPersistentGeckoContainerAcrossLazyInflation() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java)
+            .create()
+            .start()
+            .resume()
+        val activity = controller.get()
+        try {
+            val swipeRefresh = activity.findViewById<View>(R.id.swipe_refresh)
+            val container = activity.findViewById<View>(R.id.gecko_view_container)
+            assertSame(swipeRefresh, container.parent)
+            assertNull(activity.findViewById<View>(R.id.gecko_view))
+
+            val inflated = activity.ensureGeckoViewForTesting()
+            assertSame(swipeRefresh, container.parent)
+            assertSame(container, inflated.parent)
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
 }
