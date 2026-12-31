@@ -52,8 +52,14 @@ class CorsacApplication : Application() {
     val containerStore: ContainerStore by lazy { ContainerStore(this) }
     val themeStore: ThemeStore by lazy { ThemeStore(this) }
     val preferences: CorsacPreferences by lazy { CorsacPreferences(this) }
-    val database: CorsacDatabase by lazy { CorsacDatabase.getInstance(this) }
-    val downloadManager: CorsacDownloadManager by lazy { CorsacDownloadManager(this, database) }
+    val database: CorsacDatabase by lazy {
+        databaseInitialized = true
+        CorsacDatabase.getInstance(this)
+    }
+    val downloadManager: CorsacDownloadManager by lazy {
+        downloadManagerInitialized = true
+        CorsacDownloadManager(this, database)
+    }
     val bookmarkRepository: BookmarkRepository by lazy {
         BookmarkRepository(database.bookmarkDao())
     }
@@ -94,7 +100,17 @@ class CorsacApplication : Application() {
     @Volatile
     private var tabManagerInitialized = false
     @Volatile
+    private var databaseInitialized = false
+    @Volatile
+    private var downloadManagerInitialized = false
+    @Volatile
     private var extensionManagerInitialized = false
+    internal val isDatabaseInitialized: Boolean
+        get() = databaseInitialized
+    internal val isDownloadManagerInitialized: Boolean
+        get() = downloadManagerInitialized
+    internal val isExtensionManagerInitialized: Boolean
+        get() = extensionManagerInitialized
     private val deferredStartupScheduled = AtomicBoolean(false)
 
     val runtimeManager: GeckoRuntimeManager by lazy {
@@ -170,28 +186,16 @@ class CorsacApplication : Application() {
                     }
                 }
             }
-            var lastActiveUserExtensions = 0
             val existingActiveCount = if (extensionManagerInitialized) {
                 extensionManager.activeUserExtensionCount()
             } else {
                 0
             }
             if (existingActiveCount != 0) {
-                lastActiveUserExtensions = existingActiveCount
                 manager.sessionPool.updateMaxWarmSessions(
                     SessionPool.defaultMaxWarmSessions(this, existingActiveCount),
                 )
             }
-            extensionManager.addListener(
-                ExtensionManager.Listener {
-                    val activeUserExtensions = extensionManager.activeUserExtensionCount()
-                    if (activeUserExtensions == lastActiveUserExtensions) return@Listener
-                    lastActiveUserExtensions = activeUserExtensions
-                    val calibratedCap = SessionPool.defaultMaxWarmSessions(this, activeUserExtensions)
-                    manager.sessionPool.updateMaxWarmSessions(calibratedCap)
-                },
-                notifyImmediately = false,
-            )
         }
     }
     val extensionManager: ExtensionManager by lazy {
@@ -206,6 +210,18 @@ class CorsacApplication : Application() {
             )
             manager.setTabDelegate(
                 CorsacExtensionTabDelegate(tabManagerProvider = { tabManager }),
+            )
+            var lastActiveUserExtensions = 0
+            manager.addListener(
+                ExtensionManager.Listener {
+                    if (!tabManagerInitialized) return@Listener
+                    val activeUserExtensions = manager.activeUserExtensionCount()
+                    if (activeUserExtensions == lastActiveUserExtensions) return@Listener
+                    lastActiveUserExtensions = activeUserExtensions
+                    val calibratedCap = SessionPool.defaultMaxWarmSessions(this, activeUserExtensions)
+                    tabManager.sessionPool.updateMaxWarmSessions(calibratedCap)
+                },
+                notifyImmediately = false,
             )
         }
     }

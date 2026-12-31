@@ -140,8 +140,23 @@ class BrowserActivity :
     private var wasActiveSessionLoading: Boolean = false
     private var undoSnackbar: Snackbar? = null
     private lateinit var permissionDelegate: SessionPermissionDelegate
-    private val downloadManager: CorsacDownloadManager
-        get() = CorsacApplication.from(this).downloadManager
+    private fun ensureDownloadManager(): CorsacDownloadManager =
+        CorsacApplication.from(this).downloadManager.also { manager ->
+            if (manager.onXpiResponse !== xpiResponseHandler) {
+                manager.onXpiResponse = xpiResponseHandler
+            }
+        }
+    private var extensionUiObserversBound = false
+    private fun ensureExtensionUiObserversBound(app: CorsacApplication = CorsacApplication.from(this)) {
+        if (extensionUiObserversBound) return
+        extensionUiObserversBound = true
+        val extManager = app.extensionManager
+        extManager.actionDelegate.addListener(extensionActionsListener)
+        extManager.actionDelegate.setPopupHandler(extensionPopupHandler)
+        if (isActivityResumed) {
+            extManager.attachPromptActivity(this)
+        }
+    }
     private val xpiResponseHandler: (WebResponse) -> Boolean = { response ->
         runCatching { response.body?.close() }
         installExtensionFromUrl(response.uri)
@@ -235,12 +250,22 @@ class BrowserActivity :
     private val extensionPopupHandler = CorsacActionDelegate.PopupHandler { extension, _, isToggle ->
         openExtensionPopup(extension, isToggle)
     }
-    private lateinit var topSitesStore: TopSitesStore
+    private val topSitesStore: TopSitesStore by lazy { TopSitesStore(this) }
     private lateinit var topSitesAdapter: TopSitesAdapter
     private lateinit var awesomeAdapter: AwesomeAdapter
     private var pendingInitialWebTabId: String? = null
-    private lateinit var searchEngineStore: SearchEngineStore
-    private lateinit var searchSuggestionClient: SearchSuggestionClient
+    private val searchEngineStore: SearchEngineStore by lazy { SearchEngineStore(this) }
+    private var searchSuggestionClientInitialized = false
+    private val searchSuggestionClient: SearchSuggestionClient by lazy {
+        searchSuggestionClientInitialized = true
+        SearchSuggestionClient(
+            runtimeProvider = { CorsacApplication.from(this).runtimeManager.getOrCreate() },
+        )
+    }
+    internal val toolbarPositionApplyCountForTesting: Int
+        get() = toolbarPositionController.applyCount
+    internal val isSearchSuggestionClientInitializedForTesting: Boolean
+        get() = searchSuggestionClientInitialized
     private var tabCrashOverlayBinding: ViewTabCrashOverlayBinding? = null
     private lateinit var sessionRestoreGuard: SessionRestoreGuard
     private var deferredCrashLoopRestore: SessionStateSerializer.RestoredSession? = null
@@ -549,7 +574,7 @@ class BrowserActivity :
                     val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
                     val userAgent = activeSession?.session?.settings?.userAgentOverride
                     lifecycleScope.launch {
-                        val outcome = downloadManager.handleExternalResponse(
+                        val outcome = ensureDownloadManager().handleExternalResponse(
                             response = response,
                             referer = referer,
                             userAgent = userAgent,
@@ -600,11 +625,21 @@ class BrowserActivity :
 
         permissionDelegate = SessionPermissionDelegate(this)
         fullscreenManager = FullscreenManager(this) { binding.browserToolbar }
+        val app = CorsacApplication.from(this)
         toolbarPositionController = ToolbarPositionController(
             toolbar = binding.browserToolbar,
             contentContainer = binding.contentContainer,
         )
-        toolbarPositionController.apply(ToolbarPosition.TOP)
+        val intentToolbarPosition = resolveToolbarPositionFromIntent(intent)
+        val initialToolbarPosition = if (intentToolbarPosition != null) {
+            hasIntentToolbarPositionOverride = true
+            intentToolbarPosition
+        } else if (app.preferences.isBottomToolbar) {
+            ToolbarPosition.BOTTOM
+        } else {
+            ToolbarPosition.TOP
+        }
+        toolbarPositionController.apply(initialToolbarPosition)
         dynamicToolbarController = DynamicToolbarController(
             toolbar = binding.browserToolbar,
             contentContainer = binding.contentContainer,
@@ -632,22 +667,14 @@ class BrowserActivity :
             dynamicToolbarController.setImeGlideOffset(offsetPx)
             findInPageController?.setImeGlideOffset(offsetPx)
         }
-        val app = CorsacApplication.from(this)
-        downloadManager.onXpiResponse = xpiResponseHandler
         binding.browserToolbar.post {
             if (!isDestroyed) {
                 dynamicToolbarController.onToolbarPositionChanged()
             }
         }
         configureSwipeRefresh()
-        topSitesStore = TopSitesStore(this)
-        searchEngineStore = SearchEngineStore(this)
-        searchSuggestionClient = SearchSuggestionClient(
-            runtimeProvider = { app.runtimeManager.getOrCreate() },
-        )
         applyAppearancePreferences()
         app.preferences.registerListener(preferenceChangeListener)
-        applyToolbarPositionFromIntent(intent)
         applyDynamicToolbarFromIntent(intent)
         binding.browserToolbar.onTabsClicked = { openTabTray() }
         binding.browserToolbar.onTabsLongClicked = { showTabCounterMenu() }
@@ -677,8 +704,6 @@ class BrowserActivity :
         onCloseChildTabToParent = { closeChildTabToParent() }
         onCloseFindInPage = { findInPageController?.dismiss() == true }
         onOpenFindInPage = { openFindInPage() }
-        app.extensionManager.actionDelegate.addListener(extensionActionsListener)
-        app.extensionManager.actionDelegate.setPopupHandler(extensionPopupHandler)
         binding.browserToolbar.onUrlClicked = {
             ensureAwesomeScreenController().show(currentTabState().url)
             binding.browserRoot.post {
@@ -792,11 +817,15 @@ class BrowserActivity :
                             SessionRestoreGuard.CRASH_WINDOW_MS,
                         )
                     }
-                    val initialView = parseExternalIntent(
-                        intent = intent,
-                        activeTab = null,
-                        searchTemplate = searchEngineStore.getActiveEngine().searchUrlTemplate,
-                    )
+                    val initialView = if (isExternalNavigableIntentAction(intent?.action)) {
+                        parseExternalIntent(
+                            intent = intent,
+                            activeTab = null,
+                            searchTemplate = searchEngineStore.getActiveEngine().searchUrlTemplate,
+                        )
+                    } else {
+                        null
+                    }
                     tabManager.restoreOrCreateInitialTab(
                         initialUrl = initialView?.url,
                         defaultUrl = configuredHomepageUrl(),
@@ -959,7 +988,9 @@ class BrowserActivity :
         overflowMenuJob = null
         awesomeScreenController?.cancelPendingWork()
         awesomeScreenController?.cancelAnimations()
-        searchSuggestionClient.cancel()
+        if (searchSuggestionClientInitialized) {
+            searchSuggestionClient.cancel()
+        }
         findInPageController?.cancelAnimations()
         homeView?.let { CorsacMotion.cancelAndReset(it) }
         tabCrashOverlayBinding?.root?.let { CorsacMotion.cancelAndReset(it) }
@@ -1001,7 +1032,10 @@ class BrowserActivity :
         isActivityResumed = true
         applyAppearancePreferences()
         val app = CorsacApplication.from(this)
-        app.extensionManager.attachPromptActivity(this)
+        if (app.isExtensionManagerInitialized || extensionUiObserversBound) {
+            ensureExtensionUiObserversBound(app)
+            app.extensionManager.attachPromptActivity(this)
+        }
         if (activeSession?.state?.isSuspended == true) {
             recoverActiveSession()
         }
@@ -1242,20 +1276,24 @@ class BrowserActivity :
 
     override fun onDestroy() {
         val app = CorsacApplication.from(this)
-        if (downloadManager.onXpiResponse === xpiResponseHandler) {
-            downloadManager.onXpiResponse = null
+        if (app.isDownloadManagerInitialized && app.downloadManager.onXpiResponse === xpiResponseHandler) {
+            app.downloadManager.onXpiResponse = null
         }
         app.preferences.unregisterListener(preferenceChangeListener)
-        val extManager = app.extensionManager
-        extManager.detachPromptActivity(this)
-        extManager.actionDelegate.removeListener(extensionActionsListener)
-        extManager.actionDelegate.clearPopupHandler(extensionPopupHandler)
+        if (app.isExtensionManagerInitialized) {
+            val extManager = app.extensionManager
+            extManager.detachPromptActivity(this)
+            extManager.actionDelegate.removeListener(extensionActionsListener)
+            extManager.actionDelegate.clearPopupHandler(extensionPopupHandler)
+        }
         undoSnackbar?.dismiss()
         undoSnackbar = null
         if (::tabManager.isInitialized) {
             tabManager.tabStore.removeListener(tabStoreListener)
         }
-        searchSuggestionClient.shutdown()
+        if (searchSuggestionClientInitialized) {
+            searchSuggestionClient.shutdown()
+        }
         awesomeScreenController?.cancelAnimations()
         findInPageController?.dismiss(animate = false)
         binding.browserRoot.removeCallbacks(stableLaunchRunnable)
@@ -1488,7 +1526,11 @@ class BrowserActivity :
         }
         activeSession = null
         tabManager.syncTabPriorityHints(null)
-        CorsacApplication.from(this).extensionManager.setActiveTabSession(null)
+        CorsacApplication.from(this).let { app ->
+            if (app.isExtensionManagerInitialized) {
+                app.extensionManager.setActiveTabSession(null)
+            }
+        }
         tabManager.tabStore.update(tab.id) { it.copy(url = homeUrl) }
         hideCrashBanner()
         currentScrollY = 0
@@ -1543,7 +1585,11 @@ class BrowserActivity :
             }
             activeSession = null
             tabManager.syncTabPriorityHints(null)
-            CorsacApplication.from(this).extensionManager.setActiveTabSession(null)
+            CorsacApplication.from(this).let { app ->
+                if (app.isExtensionManagerInitialized) {
+                    app.extensionManager.setActiveTabSession(null)
+                }
+            }
             hideCrashBanner()
             currentScrollY = 0
             dynamicToolbarController.onPageNavigation(animate = false)
@@ -1722,6 +1768,7 @@ class BrowserActivity :
             isPrivate = session.isPrivate,
             javascriptAllowed = session.session.settings.allowJavascript,
         )
+        ensureExtensionUiObserversBound(app)
         app.extensionManager.setActiveTabSession(session)
     }
 
@@ -2352,6 +2399,7 @@ class BrowserActivity :
     private fun openExtensions() {
         if (isDestroyed || isFinishing || supportFragmentManager.isStateSaved) return
         if (supportFragmentManager.findFragmentByTag(ExtensionsFragment.TAG) != null) return
+        ensureExtensionUiObserversBound()
         ExtensionsFragment.newInstance()
             .show(supportFragmentManager, ExtensionsFragment.TAG)
     }
@@ -2389,7 +2437,7 @@ class BrowserActivity :
                 val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
                 val userAgent = activeSession?.session?.settings?.userAgentOverride
                 lifecycleScope.launch {
-                    val outcome = downloadManager.enqueueUrlDownload(
+                    val outcome = ensureDownloadManager().enqueueUrlDownload(
                         url = url,
                         referer = referer,
                         userAgent = userAgent,
@@ -2432,6 +2480,7 @@ class BrowserActivity :
     }
 
     private fun installExtensionFromUrl(url: String) {
+        ensureExtensionUiObserversBound()
         lifecycleScope.launch {
             val result = CorsacApplication.from(this@BrowserActivity)
                 .extensionInstaller
@@ -2459,7 +2508,7 @@ class BrowserActivity :
                 val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
                 val userAgent = activeSession?.session?.settings?.userAgentOverride
                 lifecycleScope.launch {
-                    val outcome = downloadManager.enqueueImageDownload(
+                    val outcome = ensureDownloadManager().enqueueImageDownload(
                         url = url,
                         referer = referer,
                         userAgent = userAgent,
@@ -2569,7 +2618,7 @@ class BrowserActivity :
                     Snackbar.LENGTH_LONG,
                 ).setAction(R.string.action_open) {
                     confirmDangerousOpenIfNeeded(outcome.filename, outcome.mimeType) {
-                        val intent = downloadManager.createOpenIntent(outcome.contentUri, outcome.mimeType)
+                        val intent = ensureDownloadManager().createOpenIntent(outcome.contentUri, outcome.mimeType)
                         try {
                             startActivity(intent)
                         } catch (_: ActivityNotFoundException) {
@@ -2621,7 +2670,12 @@ class BrowserActivity :
             }
             if (isDestroyed || isFinishing) return@launch
             val app = CorsacApplication.from(this@BrowserActivity)
-            val extActions = app.extensionManager.actionDelegate.actionsForSession(activeSession?.session)
+            val extActions = if (app.isExtensionManagerInitialized) {
+                ensureExtensionUiObserversBound(app)
+                app.extensionManager.actionDelegate.actionsForSession(activeSession?.session)
+            } else {
+                emptyList()
+            }
             overflowMenu.show(
                 anchor = binding.browserToolbar.binding.btnMenu,
                 toolbarPosition = toolbarPositionController.position,
@@ -2948,7 +3002,7 @@ class BrowserActivity :
                     session = session.session,
                     url = state.url,
                     title = state.title,
-                    downloadManager = downloadManager,
+                    downloadManager = ensureDownloadManager(),
                 )
                 if (isDestroyed) return@launch
                 when (result) {
@@ -3436,13 +3490,22 @@ class BrowserActivity :
         listDialog.show()
     }
 
-    private fun applyToolbarPositionFromIntent(intent: Intent?) {
-        val extra = intent?.getStringExtra(EXTRA_TOOLBAR_POSITION)?.lowercase() ?: return
-        val nextPosition = when (extra) {
+    private fun isExternalNavigableIntentAction(action: String?): Boolean =
+        action == Intent.ACTION_VIEW ||
+            action == Intent.ACTION_WEB_SEARCH ||
+            action == Intent.ACTION_SEARCH ||
+            action == Intent.ACTION_SEND
+
+    private fun resolveToolbarPositionFromIntent(intent: Intent?): ToolbarPosition? {
+        return when (intent?.getStringExtra(EXTRA_TOOLBAR_POSITION)?.lowercase()) {
             "bottom" -> ToolbarPosition.BOTTOM
             "top" -> ToolbarPosition.TOP
-            else -> return
+            else -> null
         }
+    }
+
+    private fun applyToolbarPositionFromIntent(intent: Intent?) {
+        val nextPosition = resolveToolbarPositionFromIntent(intent) ?: return
         hasIntentToolbarPositionOverride = true
         if (toolbarPositionController.position != nextPosition) {
             toolbarPositionController.apply(nextPosition)

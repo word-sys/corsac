@@ -21,8 +21,14 @@ class ToolbarPositionController(
         private set
 
     private var contentOffsetEnabled: Boolean = true
+    private var hasApplied: Boolean = false
+    internal var applyCount: Int = 0
+        private set
 
     fun apply(newPosition: ToolbarPosition) {
+        if (hasApplied && position == newPosition) return
+        hasApplied = true
+        applyCount++
         position = newPosition
         toolbar.toolbarPosition = newPosition
         (toolbar.layoutParams as? CoordinatorLayout.LayoutParams)?.let { lp ->
