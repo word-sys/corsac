@@ -24,7 +24,7 @@ data class DynamicToolbarLayout(
 class DynamicToolbarController(
     private val toolbar: BrowserToolbarView,
     private val contentContainer: View,
-    private val geckoView: GeckoView,
+    private var geckoView: GeckoView? = null,
     private val positionController: ToolbarPositionController,
 ) : GeckoSession.ScrollDelegate {
 
@@ -112,6 +112,14 @@ class DynamicToolbarController(
         animateOffsetTo(positionController.toolbarHeightPx().toFloat(), animate)
     }
 
+    fun attachGeckoView(view: GeckoView) {
+        if (geckoView === view) return
+        geckoView = view
+        lastAppliedMaxHeight = Int.MIN_VALUE
+        lastAppliedVerticalClipping = Int.MIN_VALUE
+        syncMode()
+    }
+
     fun detach() {
         animator?.cancel()
         animator = null
@@ -162,10 +170,12 @@ class DynamicToolbarController(
         )
         positionController.setContentOffsetEnabled(layout.contentOffsetEnabled)
         // Call setDynamicToolbarMaxHeight before setVerticalClipping because GeckoView resets clipping to 0 on max-height updates.
-        if (layout.dynamicToolbarMaxHeight != lastAppliedMaxHeight) {
-            geckoView.setDynamicToolbarMaxHeight(layout.dynamicToolbarMaxHeight)
-            lastAppliedMaxHeight = layout.dynamicToolbarMaxHeight
-            lastAppliedVerticalClipping = Int.MIN_VALUE
+        geckoView?.let { gv ->
+            if (layout.dynamicToolbarMaxHeight != lastAppliedMaxHeight) {
+                gv.setDynamicToolbarMaxHeight(layout.dynamicToolbarMaxHeight)
+                lastAppliedMaxHeight = layout.dynamicToolbarMaxHeight
+                lastAppliedVerticalClipping = Int.MIN_VALUE
+            }
         }
         baseToolbarTranslationY = layout.toolbarTranslationY
         applyToolbarTranslation()
@@ -173,9 +183,11 @@ class DynamicToolbarController(
             contentContainer.translationY = layout.contentTranslationY
             lastAppliedContentTranslationY = layout.contentTranslationY
         }
-        if (layout.verticalClipping != lastAppliedVerticalClipping) {
-            geckoView.setVerticalClipping(layout.verticalClipping)
-            lastAppliedVerticalClipping = layout.verticalClipping
+        geckoView?.let { gv ->
+            if (layout.verticalClipping != lastAppliedVerticalClipping) {
+                gv.setVerticalClipping(layout.verticalClipping)
+                lastAppliedVerticalClipping = layout.verticalClipping
+            }
         }
         hiddenOffsetPx = layout.clampedHiddenOffsetPx
     }
@@ -247,9 +259,11 @@ class DynamicToolbarController(
             contentContainer.translationY = contentTranslationY
             lastAppliedContentTranslationY = contentTranslationY
         }
-        if (clipping != lastAppliedVerticalClipping) {
-            geckoView.setVerticalClipping(clipping)
-            lastAppliedVerticalClipping = clipping
+        geckoView?.let { gv ->
+            if (clipping != lastAppliedVerticalClipping) {
+                gv.setVerticalClipping(clipping)
+                lastAppliedVerticalClipping = clipping
+            }
         }
     }
 

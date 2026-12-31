@@ -116,6 +116,7 @@ import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 import org.mozilla.geckoview.GeckoSessionSettings
+import org.mozilla.geckoview.GeckoView
 import org.mozilla.geckoview.PanZoomController
 import org.mozilla.geckoview.StorageController
 import org.mozilla.geckoview.WebExtension
@@ -171,6 +172,10 @@ class BrowserActivity :
     private var findInPageController: FindInPageController? = null
     private var awesomeScreenController: AwesomeScreenController? = null
     private var homeView: HomeView? = null
+    private var geckoView: GeckoView? = null
+    internal val isGeckoViewInflatedForTesting: Boolean
+        get() = geckoView != null
+    internal fun ensureGeckoViewForTesting(): GeckoView = ensureGeckoView()
     private val homeViewCallbacks = object : HomeView.Callbacks {
         override fun onOpenUrl(url: String) {
             loadUrlInActiveTab(url)
@@ -643,7 +648,7 @@ class BrowserActivity :
         dynamicToolbarController = DynamicToolbarController(
             toolbar = binding.browserToolbar,
             contentContainer = binding.contentContainer,
-            geckoView = binding.geckoView,
+            geckoView = null,
             positionController = toolbarPositionController,
         )
         EdgeToEdgeHelper.applyEdgeToEdgeInsets(
@@ -969,12 +974,13 @@ class BrowserActivity :
             )
         }
         val session = activeSession ?: return
-        val current = binding.geckoView.session
+        val gv = ensureGeckoView()
+        val current = gv.session
         if (current !== session.session) {
             if (current != null) {
-                binding.geckoView.releaseSession()
+                gv.releaseSession()
             }
-            binding.geckoView.setSession(session.session)
+            gv.setSession(session.session)
         }
         session.setActive(true)
         if (::tabManager.isInitialized) {
@@ -1056,7 +1062,9 @@ class BrowserActivity :
         isActivityResumed = false
         if (!isQuitting) {
             activeSession?.let { session ->
-                tabManager.captureThumbnail(session.tabId, binding.geckoView)
+                geckoView?.let { gv ->
+                    tabManager.captureThumbnail(session.tabId, gv)
+                }
             }
         }
         super.onPause()
@@ -1317,12 +1325,14 @@ class BrowserActivity :
         pendingPrivateUnlockCancel = null
         dynamicToolbarController.detach()
         fullscreenManager.detach()
-        binding.geckoView.setOnTouchListener(null)
+        geckoView?.setOnTouchListener(null)
         activeSession?.setActive(false)
         detachActiveSession()
         permissionDelegate.detach()
-        binding.geckoView.releaseSession()
-        LeakWatch.watch("BrowserActivity.GeckoView", binding.geckoView)
+        geckoView?.let { gv ->
+            gv.releaseSession()
+            LeakWatch.watch("BrowserActivity.GeckoView", gv)
+        }
         LeakWatch.watch("BrowserActivity", this)
         if (isFinishing && !isQuitting && ::tabManager.isInitialized) {
             tabManager.flushPersistAsync()
@@ -1522,7 +1532,7 @@ class BrowserActivity :
         activeSession?.let { prev ->
             prev.setActive(false)
             detachActiveSession()
-            binding.geckoView.releaseSession()
+            geckoView?.releaseSession()
         }
         activeSession = null
         tabManager.syncTabPriorityHints(null)
@@ -1578,10 +1588,12 @@ class BrowserActivity :
             !tabManager.sessionPool.contains(tab.id)
         ) {
             activeSession?.let { prev ->
-                tabManager.captureThumbnail(prev.tabId, binding.geckoView)
+                geckoView?.let { gv ->
+                    tabManager.captureThumbnail(prev.tabId, gv)
+                }
                 prev.setActive(false)
                 detachActiveSession()
-                binding.geckoView.releaseSession()
+                geckoView?.releaseSession()
             }
             activeSession = null
             tabManager.syncTabPriorityHints(null)
@@ -1623,7 +1635,7 @@ class BrowserActivity :
         val current = activeSession
         if (current != null &&
             current.tabId == tab.id &&
-            binding.geckoView.session === current.session
+            geckoView?.session === current.session
         ) {
             setHomeVisible(false, animate = isHomeVisible)
             updateSwipeRefreshEnabled()
@@ -1644,10 +1656,12 @@ class BrowserActivity :
             return
         }
         if (current != null) {
-            tabManager.captureThumbnail(current.tabId, binding.geckoView)
+            geckoView?.let { gv ->
+                tabManager.captureThumbnail(current.tabId, gv)
+            }
             current.setActive(false)
             detachActiveSession()
-            binding.geckoView.releaseSession()
+            geckoView?.releaseSession()
         }
         hideCrashBanner()
         currentScrollY = 0
@@ -1743,12 +1757,13 @@ class BrowserActivity :
                 },
             )
         }
-        val current = binding.geckoView.session
+        val gv = ensureGeckoView()
+        val current = gv.session
         if (current !== session.session) {
             if (current != null) {
-                binding.geckoView.releaseSession()
+                gv.releaseSession()
             }
-            binding.geckoView.setSession(session.session)
+            gv.setSession(session.session)
         }
         val app = CorsacApplication.from(this)
         val activeUrl = session.state.url
@@ -1778,7 +1793,9 @@ class BrowserActivity :
         }
         if (supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) != null) return
         activeSession?.let { session ->
-            tabManager.captureThumbnail(session.tabId, binding.geckoView)
+            geckoView?.let { gv ->
+                tabManager.captureThumbnail(session.tabId, gv)
+            }
         }
         val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
         TabTrayFragment.newInstance(initialPrivate = isPrivate)
@@ -2045,14 +2062,14 @@ class BrowserActivity :
 
     private fun concealPrivateContent() {
         privateContentConcealed = true
-        binding.geckoView.visibility = View.INVISIBLE
+        geckoView?.visibility = View.INVISIBLE
         homeView?.visibility = View.INVISIBLE
     }
 
     private fun revealPrivateContentIfConcealed() {
         if (!privateContentConcealed) return
         privateContentConcealed = false
-        binding.geckoView.visibility = View.VISIBLE
+        geckoView?.visibility = View.VISIBLE
         homeView?.visibility = if (isHomeVisible) View.VISIBLE else View.GONE
     }
 
@@ -2194,11 +2211,26 @@ class BrowserActivity :
                 !allowSwipeToRefresh ||
                 fullscreenManager.isFullscreen
         }
-        binding.geckoView.setOnTouchListener { _, event ->
+    }
+
+    private fun ensureGeckoView(): GeckoView {
+        geckoView?.let { return it }
+        val inflated = binding.geckoViewStub.inflate() as GeckoView
+        if (privateContentConcealed) {
+            inflated.visibility = View.INVISIBLE
+        }
+        attachGeckoViewTouchListener(inflated)
+        geckoView = inflated
+        dynamicToolbarController.attachGeckoView(inflated)
+        return inflated
+    }
+
+    private fun attachGeckoViewTouchListener(view: GeckoView) {
+        view.setOnTouchListener { _, event ->
             if (event.actionMasked == MotionEvent.ACTION_DOWN) {
                 allowSwipeToRefresh = false
                 // Dispatch ACTION_DOWN once through onTouchEventForDetailResult to avoid double-handling.
-                binding.geckoView.onTouchEventForDetailResult(event).accept(
+                view.onTouchEventForDetailResult(event).accept(
                     { detail ->
                         if (isDestroyed) return@accept
                         allowSwipeToRefresh = detail != null &&
@@ -2343,12 +2375,13 @@ class BrowserActivity :
         hideCrashBanner()
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         val restored = session.recover(runtime)
-        val current = binding.geckoView.session
+        val gv = ensureGeckoView()
+        val current = gv.session
         if (current !== session.session) {
             if (current != null) {
-                binding.geckoView.releaseSession()
+                gv.releaseSession()
             }
-            binding.geckoView.setSession(session.session)
+            gv.setSession(session.session)
         }
         session.setActive(isActivityStarted)
         CorsacApplication.from(this).extensionManager.let { extManager ->

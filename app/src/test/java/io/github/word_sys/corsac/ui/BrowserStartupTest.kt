@@ -6,18 +6,25 @@ import android.view.View
 import android.widget.FrameLayout
 import androidx.coordinatorlayout.widget.CoordinatorLayout
 import io.github.word_sys.corsac.CorsacApplication
+import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.TestStateResetRule
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
+import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mozilla.geckoview.GeckoView
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -102,5 +109,55 @@ class BrowserStartupTest {
         assertEquals(2, positionController.applyCount)
         positionController.apply(ToolbarPosition.BOTTOM)
         assertEquals(2, positionController.applyCount)
+    }
+
+    @Test
+    fun coldHomeKeepsGeckoViewUninflatedAndInflatesCleanlyOnDemand() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java)
+            .create()
+            .start()
+            .resume()
+        val activity = controller.get()
+        try {
+            assertFalse(activity.isGeckoViewInflatedForTesting)
+            assertNotNull(activity.findViewById<View>(R.id.gecko_view_stub))
+            assertNull(activity.findViewById<View>(R.id.gecko_view))
+
+            val inflated = activity.ensureGeckoViewForTesting()
+            assertTrue(activity.isGeckoViewInflatedForTesting)
+            assertSame(inflated, activity.findViewById<View>(R.id.gecko_view))
+            assertSame(activity.findViewById<View>(R.id.gecko_view_container), inflated.parent)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun dynamicToolbarControllerHandlesNullGeckoViewAndSyncsOnAttach() {
+        val themed = ThemeController.wrapWithActiveTheme(context)
+        val toolbar = BrowserToolbarView(themed).apply {
+            layoutParams = CoordinatorLayout.LayoutParams(
+                CoordinatorLayout.LayoutParams.MATCH_PARENT,
+                CoordinatorLayout.LayoutParams.WRAP_CONTENT,
+            )
+        }
+        val content = View(themed).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+            )
+        }
+        val positionController = ToolbarPositionController(toolbar, content)
+        val dynamic = DynamicToolbarController(toolbar, content, null, positionController)
+
+        dynamic.onToolbarPositionChanged()
+        dynamic.collapse(animate = false)
+        dynamic.expand(animate = false)
+        dynamic.setFullscreen(true)
+        dynamic.setFullscreen(false)
+
+        val geckoView = GeckoView(themed)
+        dynamic.attachGeckoView(geckoView)
+        dynamic.attachGeckoView(geckoView)
     }
 }

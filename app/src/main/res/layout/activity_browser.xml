@@ -16,10 +16,18 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent">
 
-            <org.mozilla.geckoview.GeckoView
-                android:id="@+id/gecko_view"
+            <FrameLayout
+                android:id="@+id/gecko_view_container"
                 android:layout_width="match_parent"
-                android:layout_height="match_parent" />
+                android:layout_height="match_parent">
+
+                <ViewStub
+                    android:id="@+id/gecko_view_stub"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:inflatedId="@+id/gecko_view"
+                    android:layout="@layout/view_gecko_stub" />
+            </FrameLayout>
         </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
 
         <ViewStub
