@@ -228,6 +228,7 @@ class BackupRepository(
     private fun encodePreferences(): JSONObject = JSONObject().apply {
         put("homepageUrl", preferences.homepageUrl)
         put("restoreTabsOnStartup", preferences.restoreTabsOnStartup)
+        put("pictureInPictureEnabled", preferences.pictureInPictureEnabled)
         put("idleTabSleepMode", preferences.idleTabSleepMode)
         put("pullToRefreshEnabled", preferences.pullToRefreshEnabled)
         put("toolbarPosition", preferences.toolbarPositionValue)
@@ -282,6 +283,7 @@ class BackupRepository(
         var applied = 0
         if (obj.has("homepageUrl")) { preferences.homepageUrl = obj.optString("homepageUrl"); applied++ }
         if (obj.has("restoreTabsOnStartup")) { preferences.restoreTabsOnStartup = obj.optBoolean("restoreTabsOnStartup"); applied++ }
+        if (obj.has("pictureInPictureEnabled")) { preferences.pictureInPictureEnabled = obj.optBoolean("pictureInPictureEnabled"); applied++ }
         if (obj.has("idleTabSleepMode")) { preferences.idleTabSleepMode = obj.optString("idleTabSleepMode"); applied++ }
         if (obj.has("pullToRefreshEnabled")) { preferences.pullToRefreshEnabled = obj.optBoolean("pullToRefreshEnabled"); applied++ }
         if (obj.has("toolbarPosition")) { preferences.toolbarPositionValue = obj.optString("toolbarPosition"); applied++ }

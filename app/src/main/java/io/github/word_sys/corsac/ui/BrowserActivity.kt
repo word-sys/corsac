@@ -48,6 +48,7 @@ import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.extensions.CorsacActionDelegate
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
+import io.github.word_sys.corsac.media.BackgroundMediaController
 import io.github.word_sys.corsac.storage.ClearDataOptions
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
@@ -997,6 +998,59 @@ class BrowserActivity :
         }
     }
 
+    private fun isCurrentlyInPictureInPictureMode(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && isInPictureInPictureMode
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!::fullscreenManager.isInitialized || isQuitting || isHomeVisible) return
+        val app = CorsacApplication.from(this)
+        val activeId = activeSession?.tabId
+        val mediaState = app.backgroundMediaController.activeState
+        val isPlayingActiveVideo = activeId != null &&
+            mediaState != null &&
+            mediaState.tabId == activeId &&
+            mediaState.playbackState == BackgroundMediaController.PlaybackState.PLAYING
+        fullscreenManager.tryEnterPictureInPicture(
+            pipEnabledByUser = app.preferences.pictureInPictureEnabled,
+            isPlayingMedia = isPlayingActiveVideo,
+        )
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration,
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        if (::fullscreenManager.isInitialized) {
+            fullscreenManager.onPictureInPictureModeChanged(isInPictureInPictureMode)
+        }
+        if (isInPictureInPictureMode) {
+            if (overflowMenuInitialized && overflowMenu.isShowing) overflowMenu.dismiss()
+            if (tabHistoryPopupInitialized && tabHistoryPopup.isShowing) tabHistoryPopup.dismiss()
+            if (tabCounterMenuInitialized && tabCounterMenuPopup.isShowing) tabCounterMenuPopup.dismiss()
+            if (awesomeScreenController?.isShowing == true) awesomeScreenController?.dismiss(animate = false)
+            if (findInPageController?.isShowing == true) findInPageController?.dismiss()
+            binding.swipeRefresh.isEnabled = false
+            binding.browserToolbar.visibility = View.GONE
+        } else {
+            if (!::fullscreenManager.isInitialized || !fullscreenManager.isFullscreen) {
+                binding.browserToolbar.visibility = View.VISIBLE
+                dynamicToolbarController.setFullscreen(false)
+                updateSwipeRefreshEnabled()
+            }
+            updateTabStripVisibility(newConfig)
+            ViewCompat.requestApplyInsets(binding.browserRoot)
+            binding.browserToolbar.post {
+                if (!isDestroyed) {
+                    toolbarPositionController.refreshContentMargins()
+                    dynamicToolbarController.onToolbarPositionChanged()
+                    findInPageController?.onToolbarPositionChanged()
+                }
+            }
+        }
+    }
+
     override fun onStart() {
         super.onStart()
         isActivityStarted = true
@@ -1098,7 +1152,7 @@ class BrowserActivity :
 
     override fun onPause() {
         isActivityResumed = false
-        if (!isQuitting) {
+        if (!isQuitting && !isCurrentlyInPictureInPictureMode()) {
             activeSession?.let { session ->
                 geckoView?.let { gv ->
                     tabManager.captureThumbnail(session.tabId, gv)

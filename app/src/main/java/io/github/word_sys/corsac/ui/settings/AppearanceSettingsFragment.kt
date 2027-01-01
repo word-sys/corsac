@@ -2,6 +2,7 @@
 package io.github.word_sys.corsac.ui.settings
 
 import android.content.Context
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
@@ -9,6 +10,7 @@ import androidx.preference.EditTextPreference
 import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceFragmentCompat
+import androidx.preference.SwitchPreferenceCompat
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.storage.CorsacPreferences
@@ -21,6 +23,9 @@ class AppearanceSettingsFragment :
         setPreferencesFromResource(R.xml.prefs_appearance, rootKey)
         val context = requireContext()
         val preferences = CorsacPreferences(context)
+
+        findPreference<SwitchPreferenceCompat>(CorsacPreferences.KEY_PICTURE_IN_PICTURE)?.isVisible =
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
         findPreference<EditTextPreference>(CorsacPreferences.KEY_HOMEPAGE_URL)?.apply {
             text = preferences.homepageUrl

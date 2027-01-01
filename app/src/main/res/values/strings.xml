@@ -227,6 +227,8 @@
     <string name="private_notification_action_close">Close private tabs</string>
     <string name="pref_background_media_title">Play media in background</string>
     <string name="pref_background_media_summary">Keep audio and video playing in the background with lock-screen controls</string>
+    <string name="pref_picture_in_picture_title">Picture-in-Picture video</string>
+    <string name="pref_picture_in_picture_summary">Continue playing fullscreen videos in a floating window when leaving Corsac</string>
     <string name="media_notification_channel_name">Media playback</string>
     <string name="media_notification_private_title">Private media playback</string>
     <string name="media_notification_private_artist">Private tab</string>

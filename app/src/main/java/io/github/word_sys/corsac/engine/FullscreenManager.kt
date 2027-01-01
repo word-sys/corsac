@@ -2,12 +2,16 @@
 package io.github.word_sys.corsac.engine
 
 import android.app.Activity
+import android.app.PictureInPictureParams
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.os.Build
+import android.util.Rational
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import androidx.annotation.RequiresApi
 import java.lang.ref.WeakReference
 import org.mozilla.geckoview.GeckoSession
 
@@ -18,6 +22,9 @@ class FullscreenManager(
     private val activityRef = WeakReference(activity)
 
     var isFullscreen: Boolean = false
+        private set
+
+    var isInPictureInPicture: Boolean = false
         private set
 
     private var savedOrientation: Int = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
@@ -49,6 +56,49 @@ class FullscreenManager(
         if (!hasFocus || !isFullscreen) return
         val activity = activeActivity() ?: return
         applyImmersiveSystemUi(activity)
+    }
+
+    fun tryEnterPictureInPicture(
+        pipEnabledByUser: Boolean,
+        isPlayingMedia: Boolean,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val activity = activeActivity() ?: return false
+        val hasPipFeature =
+            activity.packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+        val eligible = isPictureInPictureEligible(
+            sdkInt = Build.VERSION.SDK_INT,
+            hasSystemPipFeature = hasPipFeature,
+            pipEnabledByUser = pipEnabledByUser,
+            isFullscreen = isFullscreen,
+            isPlayingMedia = isPlayingMedia,
+            isAlreadyInPip = isInPictureInPicture,
+            isActivityFinishingOrDestroyed = activity.isFinishing || activity.isDestroyed,
+        )
+        if (!eligible) return false
+        return enterPictureInPictureApi26(activity)
+    }
+
+    fun onPictureInPictureModeChanged(isInPip: Boolean) {
+        isInPictureInPicture = isInPip
+        if (isInPip) {
+            toolbarContainerProvider()?.visibility = View.GONE
+        } else if (isFullscreen) {
+            activeActivity()?.let { applyImmersiveSystemUi(it) }
+            toolbarContainerProvider()?.visibility = View.GONE
+        } else {
+            toolbarContainerProvider()?.visibility = savedToolbarVisibility
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.O)
+    private fun enterPictureInPictureApi26(activity: Activity): Boolean {
+        val params = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build()
+        return runCatching {
+            activity.enterPictureInPictureMode(params)
+        }.getOrDefault(false)
     }
 
     fun detach() {
@@ -102,7 +152,9 @@ class FullscreenManager(
         }
 
         activity.requestedOrientation = savedOrientation
-        toolbarContainerProvider()?.visibility = savedToolbarVisibility
+        if (!isInPictureInPicture) {
+            toolbarContainerProvider()?.visibility = savedToolbarVisibility
+        }
     }
 
     private fun applyImmersiveSystemUi(activity: Activity) {
@@ -124,6 +176,23 @@ class FullscreenManager(
     }
 
     companion object {
+        fun isPictureInPictureEligible(
+            sdkInt: Int,
+            hasSystemPipFeature: Boolean,
+            pipEnabledByUser: Boolean,
+            isFullscreen: Boolean,
+            isPlayingMedia: Boolean,
+            isAlreadyInPip: Boolean,
+            isActivityFinishingOrDestroyed: Boolean,
+        ): Boolean =
+            sdkInt >= Build.VERSION_CODES.O &&
+                hasSystemPipFeature &&
+                pipEnabledByUser &&
+                isFullscreen &&
+                isPlayingMedia &&
+                !isAlreadyInPip &&
+                !isActivityFinishingOrDestroyed
+
         @Suppress("DEPRECATION")
         private const val FULLSCREEN_SYSTEM_UI_FLAGS =
             View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or

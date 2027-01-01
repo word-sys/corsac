@@ -333,6 +333,12 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_BACKGROUND_MEDIA_PLAYBACK, value).apply()
         }
 
+    var pictureInPictureEnabled: Boolean
+        get() = prefs.getBoolean(KEY_PICTURE_IN_PICTURE, true)
+        set(value) {
+            prefs.edit().putBoolean(KEY_PICTURE_IN_PICTURE, value).apply()
+        }
+
     var searchSuggestionsEnabled: Boolean
         get() = prefs.getBoolean(KEY_SEARCH_SUGGESTIONS, true)
         set(value) {
@@ -851,6 +857,7 @@ class CorsacPreferences(context: Context) {
         const val KEY_TABLET_TAB_STRIP = "pref_tablet_tab_strip"
         const val KEY_PULL_TO_REFRESH = "pref_pull_to_refresh"
         const val KEY_BACKGROUND_MEDIA_PLAYBACK = "pref_background_media_playback"
+        const val KEY_PICTURE_IN_PICTURE = "pref_picture_in_picture"
         const val KEY_HOME_SHOW_WORDMARK = "pref_home_show_wordmark"
         const val KEY_HOME_SHOW_QUICK_CHIPS = "pref_home_show_quick_chips"
         const val KEY_HOME_SHOW_TOP_SITES = "pref_home_show_top_sites"

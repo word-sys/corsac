@@ -44,6 +44,13 @@
             app:summary="@string/pref_background_media_summary"
             app:title="@string/pref_background_media_title" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="true"
+            app:iconSpaceReserved="false"
+            app:key="pref_picture_in_picture"
+            app:summary="@string/pref_picture_in_picture_summary"
+            app:title="@string/pref_picture_in_picture_title" />
+
     </PreferenceCategory>
 
     <PreferenceCategory
