@@ -30,6 +30,17 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Robolectric Maven repository
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: ${{ runner.os }}-m2-${{ hashFiles('gradle/libs.versions.toml', 'app/build.gradle.kts') }}
+          restore-keys: |
+            ${{ runner.os }}-m2-
+
       - name: Check repository hygiene
         run: ./scripts/check-repo-hygiene.sh
 
@@ -81,7 +92,20 @@ jobs:
           fi
 
           if [[ -f "$aar_path" ]]; then
-            ./gradlew :app:testDebugUnitTest --rerun-tasks --no-daemon
+            gradle_log="$RUNNER_TEMP/gradle-test.log"
+            max_attempts=3
+            for attempt in 1 2 3; do
+              if ./gradlew :app:testDebugUnitTest --rerun-tasks --no-daemon 2>&1 | tee "$gradle_log"; then
+                break
+              fi
+              if (( attempt < max_attempts )) && grep -qE '429|Too Many Requests|Could not download|Could not GET|Connection reset|Read timed out|502 Bad Gateway|503 Service Unavailable' "$gradle_log"; then
+                delay_s=$(( attempt * 15 ))
+                echo "::warning::Transient dependency download error on attempt ${attempt}/${max_attempts}; retrying in ${delay_s}s..."
+                sleep "$delay_s"
+              else
+                exit 1
+              fi
+            done
           else
             echo "::notice::Skipping :app:testDebugUnitTest because $aar_path is not supplied in CI (GeckoView is never vendored in Git or compiled on hosted runners)."
           fi
