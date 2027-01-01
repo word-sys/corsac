@@ -243,8 +243,6 @@ class EdgeToEdgeHelperTest {
             val fragment = BookmarksFragment.newInstance()
             fragment.showNow(activity.supportFragmentManager, BookmarksFragment.TAG)
             ShadowLooper.idleMainLooper()
-            Thread.sleep(50)
-            ShadowLooper.idleMainLooper()
 
             val componentDialog = fragment.dialog as? ComponentDialog
             assertNotNull("Expected ComponentDialog for predictive back support", componentDialog)
@@ -252,6 +250,11 @@ class EdgeToEdgeHelperTest {
             assertFalse(componentDialog!!.onBackPressedDispatcher.hasEnabledCallbacks())
 
             val recycler = fragment.view!!.findViewById<RecyclerView>(R.id.bookmarks_recycler)
+            val breadcrumbs = fragment.view!!.findViewById<LinearLayout>(R.id.bookmarks_breadcrumbs_container)
+            TestStateResetRule.waitForMainLooperCondition(timeoutMs = 3_000L) {
+                (recycler.adapter?.itemCount ?: 0) > 0
+            }
+
             val widthPx = 1080
             val heightPx = 1920
             fragment.view!!.measure(
@@ -262,37 +265,25 @@ class EdgeToEdgeHelperTest {
             ShadowLooper.idleMainLooper()
 
             val folderHolder = recycler.findViewHolderForAdapterPosition(0)
-            if (folderHolder != null) {
-                folderHolder.itemView.performClick()
-                ShadowLooper.idleMainLooper()
-                Thread.sleep(50)
-                ShadowLooper.idleMainLooper()
-
-                // Inside subfolder, ComponentDialog back callback must be enabled.
-                assertTrue(componentDialog.onBackPressedDispatcher.hasEnabledCallbacks())
-                val breadcrumbs = fragment.view!!.findViewById<LinearLayout>(R.id.bookmarks_breadcrumbs_container)
-                assertTrue("Expected breadcrumb trail inside subfolder", breadcrumbs.childCount >= 3)
-
-                // Back returns to root folder without dismissing the dialog.
-                componentDialog.onBackPressedDispatcher.onBackPressed()
-                ShadowLooper.idleMainLooper()
-                Thread.sleep(50)
-                ShadowLooper.idleMainLooper()
-
-                assertTrue(componentDialog.isShowing)
-                assertFalse(componentDialog.onBackPressedDispatcher.hasEnabledCallbacks())
-            } else {
-                // Fallback: verify search query also toggles ComponentDialog back callback.
-                val searchInput = fragment.view!!.findViewById<android.widget.EditText>(R.id.bookmarks_search_input)
-                searchInput.setText("work")
-                ShadowLooper.idleMainLooper()
-                assertTrue(componentDialog.onBackPressedDispatcher.hasEnabledCallbacks())
-                componentDialog.onBackPressedDispatcher.onBackPressed()
-                ShadowLooper.idleMainLooper()
-                assertEquals("", searchInput.text.toString())
-                assertFalse(componentDialog.onBackPressedDispatcher.hasEnabledCallbacks())
-                assertTrue(componentDialog.isShowing)
+            assertNotNull("Expected folder view holder at position 0", folderHolder)
+            folderHolder!!.itemView.performClick()
+            TestStateResetRule.waitForMainLooperCondition(timeoutMs = 3_000L) {
+                breadcrumbs.childCount >= 3
             }
+
+            // Inside subfolder, ComponentDialog back callback must be enabled.
+            assertTrue(componentDialog.onBackPressedDispatcher.hasEnabledCallbacks())
+            assertTrue("Expected breadcrumb trail inside subfolder", breadcrumbs.childCount >= 3)
+
+            // Back returns to root folder without dismissing the dialog.
+            componentDialog.onBackPressedDispatcher.onBackPressed()
+            TestStateResetRule.waitForMainLooperCondition(timeoutMs = 3_000L) {
+                !componentDialog.onBackPressedDispatcher.hasEnabledCallbacks() && breadcrumbs.childCount == 1
+            }
+
+            assertTrue(componentDialog.isShowing)
+            assertFalse(componentDialog.onBackPressedDispatcher.hasEnabledCallbacks())
+            assertEquals(1, breadcrumbs.childCount)
 
             fragment.dismissAllowingStateLoss()
             activity.supportFragmentManager.executePendingTransactions()

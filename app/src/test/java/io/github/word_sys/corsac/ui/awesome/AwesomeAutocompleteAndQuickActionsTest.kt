@@ -325,7 +325,9 @@ class AwesomeAutocompleteAndQuickActionsTest {
             awesome.show("about:home")
             binding.awesomeUrlInput.setText("git")
             binding.awesomeUrlInput.setSelection(3)
-            waitForDebounce()
+            TestStateResetRule.waitForMainLooperCondition(timeoutMs = 2_000L) {
+                binding.awesomeUrlInput.text?.toString() == "github.com"
+            }
             assertEquals("github.com", binding.awesomeUrlInput.text?.toString())
             assertEquals(3, binding.awesomeUrlInput.selectionStart)
             assertEquals(10, binding.awesomeUrlInput.selectionEnd)
