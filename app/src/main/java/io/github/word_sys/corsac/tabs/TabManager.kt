@@ -7,7 +7,9 @@ import android.os.Handler
 import android.os.Looper
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.storage.BackupRepository
 import java.util.Collections
+import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
@@ -635,6 +637,63 @@ class TabManager(
         val current = tabStore.getTab(tabId) ?: return null
         if (current.isPrivate) return null
         return setTabPinned(tabId, !current.isPinned)
+    }
+
+    fun restorePinnedTabsFromBackup(
+        entries: List<BackupRepository.PinnedTabBackup>,
+        resolveContainerId: (containerId: String?, containerName: String?) -> String? = { id, _ -> id },
+    ): Int {
+        if (entries.isEmpty()) return 0
+        var restoredCount = 0
+        val existingByUrl = tabStore.normalTabs().associateBy { it.url.trim() }.toMutableMap()
+        for (entry in entries) {
+            val cleanUrl = entry.url.trim()
+            if (!isRestorableHttpUrl(cleanUrl)) continue
+            val existing = existingByUrl[cleanUrl]
+            if (existing != null) {
+                if (!existing.isPinned) {
+                    val updated = tabStore.update(existing.id) { it.copy(isPinned = true) }
+                    if (updated != null) {
+                        existingByUrl[cleanUrl] = updated
+                        restoredCount++
+                    }
+                }
+                continue
+            }
+            val resolvedContainer = resolveContainerId(entry.containerId, entry.containerName)
+                ?.takeIf { it.isNotBlank() && !isDisposableContainer(it) }
+            val newTab = TabModel(
+                id = UUID.randomUUID().toString(),
+                url = cleanUrl,
+                title = entry.title.trim(),
+                isPrivate = false,
+                isDesktopMode = entry.isDesktopMode,
+                isSuspended = true,
+                containerId = resolvedContainer,
+                isPinned = true,
+            )
+            tabStore.add(newTab, select = false)
+            existingByUrl[cleanUrl] = newTab
+            restoredCount++
+        }
+        if (restoredCount > 0) {
+            persistAsync()
+        }
+        return restoredCount
+    }
+
+    private fun isRestorableHttpUrl(url: String): Boolean {
+        if (url.isEmpty() || url.contains('\u0000') || url.contains('\r') || url.contains('\n')) {
+            return false
+        }
+        val lower = url.lowercase(Locale.ROOT)
+        val rest = when {
+            lower.startsWith("https://") -> url.substring(8)
+            lower.startsWith("http://") -> url.substring(7)
+            else -> return false
+        }
+        val hostPart = rest.substringBefore('/').substringBefore('?').substringBefore('#')
+        return hostPart.isNotBlank()
     }
 
     fun pendingUndoBatch(): ClosedTabsBatch? = synchronized(undoLock) { pendingUndo }

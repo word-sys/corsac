@@ -12,13 +12,16 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
+import android.provider.DocumentsContract
 import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.util.Base64
 import android.webkit.CookieManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.storage.CorsacDatabase
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
 import io.github.word_sys.corsac.util.IdnUrlGuard
 import java.io.ByteArrayInputStream
@@ -67,6 +70,15 @@ class CorsacDownloadManager(
 
     internal var progressThrottleMs: Long = DEFAULT_PROGRESS_THROTTLE_MS
     internal var legacyOutputDirOverride: File? = null
+    internal var customDownloadTreeUriProvider: () -> String? = {
+        CorsacPreferences(appContext).customDownloadFolderUri
+    }
+    internal var customTreePublisher: ((
+        treeUri: Uri,
+        staging: File,
+        filename: String,
+        mimeType: String?,
+    ) -> Pair<String, String>?)? = null
     internal var availableStorageBytesProvider: () -> Long = ::queryAvailableStorageBytes
     internal var httpStreamOpener: (
         url: String,
@@ -224,6 +236,102 @@ class CorsacDownloadManager(
         }
     }
 
+    fun launchRetryDownload(rowId: Long) {
+        managerScope.launch {
+            retryDownload(rowId)
+        }
+    }
+
+    suspend fun retryDownload(rowId: Long): DownloadOutcome = withContext(ioDispatcher) {
+        val dao = database.downloadDao()
+        val entity = dao.getById(rowId) ?: return@withContext DownloadOutcome.Failed("")
+        if (entity.status != DownloadEntity.STATUS_FAILED &&
+            entity.status != DownloadEntity.STATUS_CANCELLED
+        ) {
+            return@withContext DownloadOutcome.Failed(entity.filename)
+        }
+        val lower = entity.url.lowercase(Locale.ROOT)
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
+            DownloadNotificationController.showFailed(appContext, rowId, entity.filename)
+            return@withContext DownloadOutcome.Failed(entity.filename)
+        }
+        if (activeDownloads.containsKey(rowId)) {
+            return@withContext DownloadOutcome.Enqueued(rowId, entity.systemDownloadId, entity.filename)
+        }
+
+        val staging = stagingFileFor(rowId)
+        staging.delete()
+        pausedDownloads.remove(rowId)
+        val control = ActiveDownloadControl()
+        activeDownloads[rowId] = control
+
+        dao.update(
+            entity.copy(
+                systemDownloadId = -1L,
+                contentUri = null,
+                downloadedBytes = 0L,
+                status = DownloadEntity.STATUS_RUNNING,
+            ),
+        )
+        DownloadNotificationController.showProgress(
+            context = appContext,
+            rowId = rowId,
+            filename = entity.filename,
+            downloadedBytes = 0L,
+            totalBytes = entity.totalBytes,
+            bytesPerSecond = 0L,
+            isPaused = false,
+            allowPauseResume = true,
+        )
+
+        var httpResponse: HttpStreamResponse? = null
+        try {
+            val cookie = runCatching { CookieManager.getInstance().getCookie(entity.url) }.getOrNull()
+            val response = httpStreamOpener(entity.url, 0L, null, null, cookie)
+            httpResponse = response
+            if (response.responseCode != HttpURLConnection.HTTP_OK &&
+                response.responseCode != HttpURLConnection.HTTP_PARTIAL
+            ) {
+                staging.delete()
+                dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
+                DownloadNotificationController.showFailed(appContext, rowId, entity.filename)
+                return@withContext DownloadOutcome.Failed(entity.filename)
+            }
+            val resolvedTotal = if (response.contentLength > 0L) response.contentLength else entity.totalBytes
+            val storageCheck = evaluateAvailableStorage(resolvedTotal, availableStorageBytesProvider())
+            if (!storageCheck.hasEnoughSpace) {
+                dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
+                DownloadNotificationController.showFailed(appContext, rowId, entity.filename)
+                return@withContext DownloadOutcome.InsufficientStorage(
+                    filename = entity.filename,
+                    requiredBytes = storageCheck.requiredBytes,
+                    availableBytes = storageCheck.availableBytes,
+                )
+            }
+            streamAndFinalize(
+                rowId = rowId,
+                input = response.inputStream,
+                staging = staging,
+                append = false,
+                initialBytes = 0L,
+                totalBytes = resolvedTotal,
+                filename = entity.filename,
+                mimeType = entity.mimeType,
+                control = control,
+            )
+        } catch (_: Exception) {
+            staging.delete()
+            dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
+            DownloadNotificationController.showFailed(appContext, rowId, entity.filename)
+            DownloadOutcome.Failed(entity.filename)
+        } finally {
+            runCatching { httpResponse?.inputStream?.close() }
+            runCatching { httpResponse?.closeable?.invoke() }
+            activeDownloads.remove(rowId, control)
+        }
+    }
+
     suspend fun resumeDownload(rowId: Long): DownloadOutcome = withContext(ioDispatcher) {
         val dao = database.downloadDao()
         val entity = dao.getById(rowId) ?: return@withContext DownloadOutcome.Failed("")
@@ -376,6 +484,19 @@ class CorsacDownloadManager(
                 availableBytes = storageCheck.availableBytes,
             )
         }
+        val hasCustomFolder = !customDownloadTreeUriProvider().isNullOrBlank() ||
+            legacyOutputDirOverride != null
+        if (hasCustomFolder) {
+            return@withContext streamNewHttpDownload(
+                url = url,
+                filename = filename,
+                mimeType = mimeType,
+                totalBytes = totalBytes,
+                userAgent = userAgent,
+                referer = referer,
+                cookie = cookie,
+            )
+        }
         val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
             ?: return@withContext DownloadOutcome.Failed(filename)
         return@withContext runCatching {
@@ -424,6 +545,85 @@ class CorsacDownloadManager(
                 status = DownloadEntity.STATUS_FAILED,
             )
             DownloadOutcome.Failed(filename)
+        }
+    }
+
+    private suspend fun streamNewHttpDownload(
+        url: String,
+        filename: String,
+        mimeType: String?,
+        totalBytes: Long,
+        userAgent: String?,
+        referer: String?,
+        cookie: String?,
+    ): DownloadOutcome {
+        val dao = database.downloadDao()
+        val rowId = insertDownloadRow(
+            systemDownloadId = -1L,
+            url = url,
+            filename = filename,
+            mimeType = mimeType,
+            contentUri = null,
+            totalBytes = totalBytes,
+            downloadedBytes = 0L,
+            status = DownloadEntity.STATUS_RUNNING,
+        )
+        val staging = stagingFileFor(rowId)
+        val control = ActiveDownloadControl()
+        activeDownloads[rowId] = control
+        DownloadNotificationController.showProgress(
+            context = appContext,
+            rowId = rowId,
+            filename = filename,
+            downloadedBytes = 0L,
+            totalBytes = totalBytes,
+            bytesPerSecond = 0L,
+            isPaused = false,
+            allowPauseResume = true,
+        )
+        var httpResponse: HttpStreamResponse? = null
+        return try {
+            val response = httpStreamOpener(url, 0L, userAgent, referer, cookie)
+            httpResponse = response
+            if (response.responseCode != HttpURLConnection.HTTP_OK &&
+                response.responseCode != HttpURLConnection.HTTP_PARTIAL
+            ) {
+                staging.delete()
+                dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
+                DownloadNotificationController.showFailed(appContext, rowId, filename)
+                return DownloadOutcome.Failed(filename)
+            }
+            val resolvedTotal = if (response.contentLength > 0L) response.contentLength else totalBytes
+            val storageCheck = evaluateAvailableStorage(resolvedTotal, availableStorageBytesProvider())
+            if (!storageCheck.hasEnoughSpace) {
+                dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
+                DownloadNotificationController.showFailed(appContext, rowId, filename)
+                return DownloadOutcome.InsufficientStorage(
+                    filename = filename,
+                    requiredBytes = storageCheck.requiredBytes,
+                    availableBytes = storageCheck.availableBytes,
+                )
+            }
+            streamAndFinalize(
+                rowId = rowId,
+                input = response.inputStream,
+                staging = staging,
+                append = false,
+                initialBytes = 0L,
+                totalBytes = resolvedTotal,
+                filename = filename,
+                mimeType = mimeType,
+                control = control,
+            )
+        } catch (_: Exception) {
+            staging.delete()
+            dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
+            DownloadNotificationController.showFailed(appContext, rowId, filename)
+            DownloadOutcome.Failed(filename)
+        } finally {
+            runCatching { httpResponse?.inputStream?.close() }
+            runCatching { httpResponse?.closeable?.invoke() }
+            activeDownloads.remove(rowId, control)
         }
     }
 
@@ -684,6 +884,19 @@ class CorsacDownloadManager(
         mimeType: String?,
     ): Pair<String, String>? {
         val dirOverride = legacyOutputDirOverride
+        if (dirOverride == null) {
+            val rawTree = customDownloadTreeUriProvider()?.trim()?.takeIf { it.isNotEmpty() }
+            if (rawTree != null) {
+                val treeUri = runCatching { Uri.parse(rawTree) }.getOrNull()
+                if (treeUri != null) {
+                    val customResult = customTreePublisher?.invoke(treeUri, staging, filename, mimeType)
+                        ?: runCatching { publishToSafTree(treeUri, staging, filename, mimeType) }.getOrNull()
+                    if (customResult != null) {
+                        return customResult
+                    }
+                }
+            }
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && dirOverride == null) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, filename)
@@ -735,6 +948,34 @@ class CorsacDownloadManager(
             }
         }
         return target.name to uriString
+    }
+
+    private fun publishToSafTree(
+        treeUri: Uri,
+        staging: File,
+        filename: String,
+        mimeType: String?,
+    ): Pair<String, String>? {
+        val resolver = appContext.contentResolver
+        val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+        val parentDocUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+        val resolvedMime = mimeType?.takeIf { it.isNotBlank() } ?: "application/octet-stream"
+        val createdUri = DocumentsContract.createDocument(resolver, parentDocUri, resolvedMime, filename)
+            ?: return null
+        return try {
+            resolver.openOutputStream(createdUri)?.use { out ->
+                staging.inputStream().use { src -> src.copyTo(out) }
+            } ?: error("Output stream unavailable")
+            val finalName = runCatching {
+                resolver.query(createdUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+                }
+            }.getOrNull()?.takeIf { it.isNotBlank() } ?: filename
+            finalName to createdUri.toString()
+        } catch (e: Exception) {
+            runCatching { DocumentsContract.deleteDocument(resolver, createdUri) }
+            throw e
+        }
     }
 
     private fun openHttpUrlConnection(
@@ -879,6 +1120,26 @@ class CorsacDownloadManager(
 
         fun isDangerousDownload(filename: String?, mimeType: String?): Boolean =
             IdnUrlGuard.isDangerousDownload(filename, mimeType)
+
+        fun formatTreeFolderLabel(context: Context, treeUri: Uri): String {
+            val queried = runCatching {
+                val treeDocId = DocumentsContract.getTreeDocumentId(treeUri)
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, treeDocId)
+                context.contentResolver.query(
+                    docUri,
+                    arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                    null,
+                    null,
+                    null,
+                )?.use { c ->
+                    if (c.moveToFirst() && !c.isNull(0)) c.getString(0) else null
+                }
+            }.getOrNull()?.trim()
+            if (!queried.isNullOrEmpty()) return queried
+            val docId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull().orEmpty()
+            val afterColon = docId.substringAfter(':', docId).trim()
+            return afterColon.ifEmpty { treeUri.lastPathSegment.orEmpty().ifEmpty { treeUri.toString() } }
+        }
 
         fun resolveExternalResponseMetadata(response: WebResponse): Pair<String, String?> {
             val contentType = response.headers.entries

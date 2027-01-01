@@ -26,6 +26,7 @@ import io.github.word_sys.corsac.storage.BackupRepository
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.EncryptedBackupCodec
 import io.github.word_sys.corsac.storage.SearchEngineStore
+import io.github.word_sys.corsac.tabs.SessionStateSerializer
 import io.github.word_sys.corsac.ui.BrowserActivity
 import io.github.word_sys.corsac.util.DeviceLockHelper
 import java.util.Arrays
@@ -328,7 +329,65 @@ class AdvancedSettingsFragment :
             containerStore = app.containerStore,
             preferences = app.preferences,
             themeStore = app.themeStore,
+            pinnedTabsProvider = {
+                val tabs = if (app.isTabManagerInitialized) {
+                    app.tabManager.tabStore.normalTabs()
+                } else {
+                    SessionStateSerializer(app).load().tabs
+                }
+                tabs.filter { tab ->
+                    !tab.isPrivate &&
+                        tab.isPinned &&
+                        !app.containerStore.isDisposable(tab.containerId)
+                }.map { tab ->
+                    val container = tab.containerId?.let { app.containerStore.findById(it) }
+                    BackupRepository.PinnedTabBackup(
+                        url = tab.url,
+                        title = tab.title,
+                        isDesktopMode = tab.isDesktopMode,
+                        containerId = tab.containerId,
+                        containerName = container?.name,
+                    )
+                }
+            },
+            onRestorePinnedTabs = { entries ->
+                val allContainers = app.containerStore.getAllContainers()
+                app.tabManager.restorePinnedTabsFromBackup(entries) { id, name ->
+                    when {
+                        !id.isNullOrBlank() && allContainers.any { it.id == id } -> id
+                        !name.isNullOrBlank() -> allContainers.firstOrNull {
+                            it.name.equals(name, ignoreCase = true)
+                        }?.id
+                        else -> null
+                    }
+                }
+            },
+            installedExtensionsProvider = {
+                currentExtensionManifest(app)
+            },
+            installedExtensionIdsProvider = {
+                currentExtensionManifest(app).mapTo(HashSet()) { it.id }
+            },
         )
+    }
+
+    private fun currentExtensionManifest(app: CorsacApplication): List<BackupRepository.ExtensionManifestEntry> {
+        if (app.isExtensionManagerInitialized) {
+            val live = app.extensionManager.userExtensions()
+                .filter { it.id != BUILTIN_READER_ID }
+                .map { ext ->
+                    BackupRepository.ExtensionManifestEntry(
+                        id = ext.id,
+                        name = ext.metaData.name?.takeIf { it.isNotBlank() } ?: ext.id,
+                        version = ext.metaData.version?.takeIf { it.isNotBlank() }.orEmpty(),
+                        enabled = ext.metaData.enabled,
+                    )
+                }
+            if (live.isNotEmpty()) {
+                return live
+            }
+        }
+        return BackupRepository.decodeExtensionManifestJson(app.preferences.cachedInstalledExtensionsJson)
     }
 
     private fun showExportPassphraseDialog() {
@@ -438,6 +497,7 @@ class AdvancedSettingsFragment :
         val beforeThemeSig = ThemeController.getActiveThemeSignature(app)
         viewLifecycleOwner.lifecycleScope.launch {
             var themeChanged = false
+            var missingAddons: List<BackupRepository.ExtensionManifestEntry> = emptyList()
             val message = try {
                 val bytes = withContext(Dispatchers.IO) {
                     app.contentResolver.openInputStream(uri)?.use { it.readBytes() }
@@ -447,11 +507,21 @@ class AdvancedSettingsFragment :
                 app.runtimeManager.applyPrivacyPreferences(app.preferences)
                 ThemeController.applySavedAppTheme(app)
                 themeChanged = ThemeController.getActiveThemeSignature(app) != beforeThemeSig
-                getString(
-                    R.string.backup_import_success,
-                    summary.bookmarksImported,
-                    summary.sitePermissionsImported,
-                )
+                missingAddons = summary.missingExtensions
+                if (summary.pinnedTabsRestored > 0) {
+                    getString(
+                        R.string.backup_import_success_v2,
+                        summary.bookmarksImported,
+                        summary.sitePermissionsImported,
+                        summary.pinnedTabsRestored,
+                    )
+                } else {
+                    getString(
+                        R.string.backup_import_success,
+                        summary.bookmarksImported,
+                        summary.sitePermissionsImported,
+                    )
+                }
             } catch (_: AEADBadTagException) {
                 getString(R.string.backup_import_wrong_passphrase)
             } catch (_: EncryptedBackupCodec.InvalidBackupFormatException) {
@@ -463,11 +533,53 @@ class AdvancedSettingsFragment :
             }
             if (isAdded) {
                 Toast.makeText(requireContext(), message, Toast.LENGTH_LONG).show()
-                if (themeChanged) {
+                if (missingAddons.isNotEmpty()) {
+                    showReinstallAddonsDialog(missingAddons, recreateOnDismiss = themeChanged)
+                } else if (themeChanged) {
                     activity?.recreate()
                 }
             }
         }
+    }
+
+    private fun showReinstallAddonsDialog(
+        missingAddons: List<BackupRepository.ExtensionManifestEntry>,
+        recreateOnDismiss: Boolean,
+    ) {
+        val ctx = requireContext()
+        val labels = missingAddons.map { entry ->
+            if (entry.version.isNotBlank()) "${entry.name} (${entry.version})" else entry.name
+        }.toTypedArray()
+        var navigatedAway = false
+        val dialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.backup_reinstall_addons_title)
+            .setItems(labels) { _, which ->
+                navigatedAway = true
+                openInBrowser {
+                    putStringArrayListExtra(
+                        BrowserActivity.EXTRA_OPEN_AMO_URLS,
+                        ArrayList(listOf(missingAddons[which].amoReinstallUrl())),
+                    )
+                }
+            }
+            .setPositiveButton(R.string.backup_reinstall_addons_open_all) { _, _ ->
+                navigatedAway = true
+                openInBrowser {
+                    putStringArrayListExtra(
+                        BrowserActivity.EXTRA_OPEN_AMO_URLS,
+                        ArrayList(missingAddons.map { it.amoReinstallUrl() }),
+                    )
+                }
+            }
+            .setNegativeButton(R.string.backup_reinstall_addons_later, null)
+            .create()
+        dialog.setOnDismissListener {
+            if (recreateOnDismiss && !navigatedAway && isAdded) {
+                activity?.recreate()
+            }
+        }
+        ThemeApplier.applyDialogChrome(dialog, ctx, ThemeController.activeTokens(ctx))
+        dialog.show()
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -509,6 +621,7 @@ class AdvancedSettingsFragment :
         const val KEY_EXPORT_BACKUP = "pref_export_backup"
         const val KEY_IMPORT_BACKUP = "pref_import_backup"
         const val URL_ABOUT_CONFIG = "about:config"
+        private const val BUILTIN_READER_ID = "corsac-reader@corsac.local"
         private const val DEFAULT_BACKUP_FILENAME = "corsac-backup.corsac-backup"
         private const val MIN_BACKUP_PASSPHRASE_LENGTH = 6
     }

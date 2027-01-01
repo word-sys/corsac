@@ -27,6 +27,7 @@ class DownloadsAdapter(
     private val onPauseClick: ((DownloadEntity) -> Unit)? = null,
     private val onResumeClick: ((DownloadEntity) -> Unit)? = null,
     private val onCancelClick: ((DownloadEntity) -> Unit)? = null,
+    private val onRetryClick: ((DownloadEntity) -> Unit)? = null,
     private val speedProvider: (Long) -> Long = { 0L },
 ) : ListAdapter<DownloadEntity, DownloadsAdapter.ViewHolder>(DiffCallback) {
 
@@ -108,6 +109,9 @@ class DownloadsAdapter(
                 entity.status == DownloadEntity.STATUS_RUNNING
             val isPaused = entity.status == DownloadEntity.STATUS_PAUSED
             val showProgress = isRunningOrPending || isPaused
+            val canRetry = (entity.status == DownloadEntity.STATUS_FAILED ||
+                entity.status == DownloadEntity.STATUS_CANCELLED) &&
+                isRetryableUrl(entity.url)
             if (showProgress) {
                 binding.downloadItemProgress.visibility = View.VISIBLE
                 if (entity.totalBytes > 0L) {
@@ -123,20 +127,23 @@ class DownloadsAdapter(
                 binding.downloadItemProgress.visibility = View.GONE
             }
 
+            val buttonBg = {
+                CorsacDrawableFactory.interactiveSurface(
+                    context = ctx,
+                    fillColor = tokens.surfaceElevated,
+                    strokeColor = tokens.divider,
+                    rippleColor = tokens.touchHighlight,
+                    shapeStyle = tokens.shapeStyle,
+                    slot = ShapeSlot.SMALL,
+                    strokeWidthPx = hairlinePx,
+                )
+            }
             if (showProgress) {
                 binding.downloadActiveControls.visibility = View.VISIBLE
+                binding.downloadBtnRetry.visibility = View.GONE
+                binding.downloadBtnRetry.setOnClickListener(null)
+                binding.downloadBtnCancel.visibility = View.VISIBLE
                 val canPauseResume = entity.systemDownloadId <= 0L
-                val buttonBg = {
-                    CorsacDrawableFactory.interactiveSurface(
-                        context = ctx,
-                        fillColor = tokens.surfaceElevated,
-                        strokeColor = tokens.divider,
-                        rippleColor = tokens.touchHighlight,
-                        shapeStyle = tokens.shapeStyle,
-                        slot = ShapeSlot.SMALL,
-                        strokeWidthPx = hairlinePx,
-                    )
-                }
                 if (canPauseResume) {
                     binding.downloadBtnPauseResume.visibility = View.VISIBLE
                     binding.downloadBtnControlsSpacer.visibility = View.VISIBLE
@@ -157,10 +164,22 @@ class DownloadsAdapter(
                 binding.downloadBtnCancel.background = buttonBg()
                 binding.downloadBtnCancel.setTextColor(tokens.textPrimary)
                 binding.downloadBtnCancel.setOnClickListener { onCancelClick?.invoke(entity) }
+            } else if (canRetry) {
+                binding.downloadActiveControls.visibility = View.VISIBLE
+                binding.downloadBtnPauseResume.visibility = View.GONE
+                binding.downloadBtnPauseResume.setOnClickListener(null)
+                binding.downloadBtnControlsSpacer.visibility = View.GONE
+                binding.downloadBtnCancel.visibility = View.GONE
+                binding.downloadBtnCancel.setOnClickListener(null)
+                binding.downloadBtnRetry.visibility = View.VISIBLE
+                binding.downloadBtnRetry.background = buttonBg()
+                binding.downloadBtnRetry.setTextColor(tokens.accent)
+                binding.downloadBtnRetry.setOnClickListener { onRetryClick?.invoke(entity) }
             } else {
                 binding.downloadActiveControls.visibility = View.GONE
                 binding.downloadBtnPauseResume.setOnClickListener(null)
                 binding.downloadBtnCancel.setOnClickListener(null)
+                binding.downloadBtnRetry.setOnClickListener(null)
             }
 
             binding.root.setOnClickListener { onItemClick(entity) }
@@ -225,6 +244,11 @@ class DownloadsAdapter(
     }
 
     companion object {
+        internal fun isRetryableUrl(url: String): Boolean {
+            val lower = url.trim().lowercase(Locale.ROOT)
+            return lower.startsWith("http://") || lower.startsWith("https://")
+        }
+
         private val IMAGE_EXTS = setOf("png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "ico", "avif")
         private val MEDIA_EXTS = setOf("mp4", "webm", "mkv", "mov", "avi", "mp3", "ogg", "opus", "flac", "wav", "m4a")
         private val ARCHIVE_EXTS = setOf("zip", "tar", "gz", "bz2", "xz", "7z", "rar", "zst")

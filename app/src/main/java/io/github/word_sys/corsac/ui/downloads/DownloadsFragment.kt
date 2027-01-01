@@ -10,10 +10,15 @@ import android.content.Intent
 import android.content.res.ColorStateList
 import android.net.Uri
 import android.os.Bundle
+import android.text.Editable
+import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
@@ -26,12 +31,16 @@ import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.FragmentDownloadsBinding
 import io.github.word_sys.corsac.downloads.CorsacDownloadManager
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.dao.DownloadDao
 import io.github.word_sys.corsac.storage.entity.DownloadEntity
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.ui.insets.EdgeToEdgeHelper
 import io.github.word_sys.corsac.ui.intent.IncomingFileHandler
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import java.io.File
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -51,12 +60,49 @@ class DownloadsFragment : DialogFragment() {
     private var _binding: FragmentDownloadsBinding? = null
     private val binding get() = _binding!!
 
+    enum class DownloadFilter {
+        ALL,
+        ACTIVE,
+        COMPLETED,
+        FAILED,
+    }
+
     private var callbacks: Callbacks? = null
     private lateinit var downloadDao: DownloadDao
     private lateinit var corsacDownloadManager: CorsacDownloadManager
+    private lateinit var preferences: CorsacPreferences
     private var adapter: DownloadsAdapter? = null
     private var observeJob: Job? = null
     private var pollJob: Job? = null
+    private var allEntries: List<DownloadEntity> = emptyList()
+    private var searchQuery: String = ""
+    private var activeFilter: DownloadFilter = DownloadFilter.ALL
+    private var updatingSearchField: Boolean = false
+
+    private val openFolderTreeLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocumentTree(),
+    ) { treeUri ->
+        if (treeUri == null || !isAdded) return@registerForActivityResult
+        val ctx = requireContext()
+        val takeFlags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        val persisted = runCatching {
+            ctx.contentResolver.takePersistableUriPermission(treeUri, takeFlags)
+            true
+        }.getOrDefault(false)
+        if (!persisted) {
+            Toast.makeText(ctx, R.string.downloads_folder_pick_failed, Toast.LENGTH_SHORT).show()
+            return@registerForActivityResult
+        }
+        val label = CorsacDownloadManager.formatTreeFolderLabel(ctx, treeUri)
+        preferences.customDownloadFolderUri = treeUri.toString()
+        preferences.customDownloadFolderLabel = label
+        updateFolderBar()
+        Toast.makeText(
+            ctx,
+            getString(R.string.downloads_folder_updated, label),
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
 
     override fun onAttach(context: Context) {
         super.onAttach(context)
@@ -68,6 +114,7 @@ class DownloadsFragment : DialogFragment() {
         val app = CorsacApplication.from(context)
         downloadDao = app.database.downloadDao()
         corsacDownloadManager = app.downloadManager
+        preferences = app.preferences
     }
 
     override fun onDetach() {
@@ -78,6 +125,16 @@ class DownloadsFragment : DialogFragment() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setStyle(STYLE_NO_TITLE, ThemeController.dialogThemeStyleRes(requireContext()))
+        searchQuery = savedInstanceState?.getString(KEY_SEARCH_QUERY).orEmpty()
+        activeFilter = savedInstanceState?.getString(KEY_ACTIVE_FILTER)
+            ?.let { raw -> DownloadFilter.values().firstOrNull { it.name == raw } }
+            ?: DownloadFilter.ALL
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(KEY_SEARCH_QUERY, searchQuery)
+        outState.putString(KEY_ACTIVE_FILTER, activeFilter.name)
     }
 
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
@@ -128,6 +185,16 @@ class DownloadsFragment : DialogFragment() {
         )
         binding.downloadsBtnClearCompleted.setTextColor(tokens.accent)
         binding.downloadsEmpty.setTextColor(tokens.textSecondary)
+        ThemeApplier.applySearchBar(
+            container = binding.downloadsSearchBar,
+            input = binding.downloadsSearchInput,
+            clearIcon = binding.downloadsSearchClear,
+            tokens = tokens,
+        )
+        binding.downloadsFilterScroll.setBackgroundColor(tokens.surface)
+        binding.downloadsFolderBar.setBackgroundColor(tokens.bg)
+        binding.downloadsFolderLabel.setTextColor(tokens.textSecondary)
+        binding.downloadsBtnChangeFolder.setTextColor(tokens.accent)
 
         val listAdapter = DownloadsAdapter(
             onItemClick = ::handleItemClick,
@@ -145,6 +212,9 @@ class DownloadsFragment : DialogFragment() {
                     corsacDownloadManager.cancelDownload(entity.id)
                 }
             },
+            onRetryClick = { entity ->
+                retryDownload(entity)
+            },
             speedProvider = { rowId -> corsacDownloadManager.getTransferSpeedBps(rowId) },
         )
         adapter = listAdapter
@@ -154,12 +224,42 @@ class DownloadsFragment : DialogFragment() {
 
         binding.downloadsBtnClose.setOnClickListener { dismissAllowingStateLoss() }
         binding.downloadsBtnClearCompleted.setOnClickListener { clearCompletedDownloads() }
+        binding.downloadsBtnChangeFolder.setOnClickListener { handleChangeFolderClick() }
+        binding.downloadsSearchClear.setOnClickListener {
+            binding.downloadsSearchInput.setText("")
+        }
+        binding.downloadsSearchInput.addTextChangedListener(
+            object : TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+                override fun afterTextChanged(s: Editable?) {
+                    if (updatingSearchField) return
+                    searchQuery = s?.toString().orEmpty()
+                    binding.downloadsSearchClear.visibility =
+                        if (searchQuery.isNotEmpty()) View.VISIBLE else View.GONE
+                    applyFilters()
+                }
+            },
+        )
+        if (searchQuery.isNotEmpty()) {
+            updatingSearchField = true
+            try {
+                binding.downloadsSearchInput.setText(searchQuery)
+                binding.downloadsSearchInput.setSelection(searchQuery.length)
+            } finally {
+                updatingSearchField = false
+            }
+        }
+        binding.downloadsSearchClear.visibility =
+            if (searchQuery.isNotEmpty()) View.VISIBLE else View.GONE
+        renderFilterChips()
+        updateFolderBar()
 
         observeJob = viewLifecycleOwner.lifecycleScope.launch {
             downloadDao.observeAll().collect { entries ->
                 if (_binding == null) return@collect
-                adapter?.submitList(entries)
-                binding.downloadsEmpty.visibility = if (entries.isEmpty()) View.VISIBLE else View.GONE
+                allEntries = entries
+                applyFilters()
                 val hasCompleted = entries.any { it.status == DownloadEntity.STATUS_COMPLETED }
                 binding.downloadsBtnClearCompleted.isEnabled = hasCompleted
                 binding.downloadsBtnClearCompleted.alpha = if (hasCompleted) 1f else 0.4f
@@ -328,16 +428,149 @@ class DownloadsFragment : DialogFragment() {
         }
     }
 
-    private fun retryDownload(entity: DownloadEntity) {
-        val url = entity.url
-        lifecycleScope.launch {
-            withContext(Dispatchers.IO) {
-                downloadDao.deleteById(entity.id)
+    private fun applyFilters() {
+        val b = _binding ?: return
+        val filtered = filterDownloads(allEntries, searchQuery, activeFilter)
+        adapter?.submitList(filtered)
+        b.downloadsEmpty.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
+        b.downloadsEmpty.setText(
+            if (searchQuery.isNotBlank() || activeFilter != DownloadFilter.ALL) {
+                R.string.downloads_empty_search
+            } else {
+                R.string.downloads_empty
+            },
+        )
+    }
+
+    private fun renderFilterChips() {
+        val b = _binding ?: return
+        val ctx = dialog?.context ?: requireContext()
+        val tokens = ThemeController.activeTokens(ctx)
+        val density = ctx.resources.displayMetrics.density
+        val padH = (10 * density).toInt()
+        val padV = (5 * density).toInt()
+        val marginEnd = (6 * density).toInt()
+        val hairlinePx = (1f * density).toInt().coerceAtLeast(1)
+
+        val bar = b.downloadsFilterBar
+        bar.removeAllViews()
+        val items = listOf(
+            DownloadFilter.ALL to R.string.downloads_filter_all,
+            DownloadFilter.ACTIVE to R.string.downloads_filter_active,
+            DownloadFilter.COMPLETED to R.string.downloads_filter_completed,
+            DownloadFilter.FAILED to R.string.downloads_filter_failed,
+        )
+        items.forEach { (filter, labelRes) ->
+            val isSelected = activeFilter == filter
+            val strokePx = if (isSelected || tokens.showBorders) hairlinePx else 0
+            val chip = TextView(ctx).apply {
+                text = ctx.getString(labelRes).uppercase(Locale.ROOT)
+                textSize = 11f
+                isSingleLine = true
+                setTypeface(typeface, android.graphics.Typeface.BOLD)
+                setPadding(padH, padV, padH, padV)
+                setTextColor(if (isSelected) tokens.onAccent else tokens.textPrimary)
+                background = CorsacDrawableFactory.interactiveSurface(
+                    context = ctx,
+                    fillColor = if (isSelected) tokens.accent else tokens.surfaceElevated,
+                    strokeColor = if (isSelected) tokens.accent else tokens.divider,
+                    rippleColor = tokens.touchHighlight,
+                    shapeStyle = tokens.shapeStyle,
+                    slot = ShapeSlot.PILL,
+                    strokeWidthPx = strokePx,
+                )
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply {
+                    setMargins(0, 0, marginEnd, 0)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    if (activeFilter != filter) {
+                        activeFilter = filter
+                        renderFilterChips()
+                        applyFilters()
+                    }
+                }
             }
-            if (!isAdded) return@launch
-            callbacks?.onRetryDownload(url)
+            bar.addView(chip)
         }
     }
+
+    private fun updateFolderBar() {
+        val b = _binding ?: return
+        val folderName = preferences.customDownloadFolderLabel
+            ?: preferences.customDownloadFolderUri?.let { raw ->
+                runCatching {
+                    CorsacDownloadManager.formatTreeFolderLabel(requireContext(), Uri.parse(raw))
+                }.getOrNull()
+            }
+            ?: getString(R.string.downloads_folder_default)
+        b.downloadsFolderLabel.text = getString(R.string.downloads_folder_prefix, folderName)
+    }
+
+    private fun handleChangeFolderClick() {
+        if (preferences.customDownloadFolderUri.isNullOrBlank()) {
+            launchFolderPicker()
+            return
+        }
+        val ctx = dialog?.context ?: requireContext()
+        val options = arrayOf(
+            getString(R.string.downloads_folder_choose),
+            getString(R.string.downloads_folder_reset),
+        )
+        val pickerDialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> launchFolderPicker()
+                    1 -> {
+                        preferences.clearCustomDownloadFolder()
+                        updateFolderBar()
+                        Toast.makeText(ctx, R.string.downloads_folder_reset_done, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        ThemeApplier.applyDialogChrome(pickerDialog, ctx, ThemeController.activeTokens(ctx))
+        pickerDialog.show()
+    }
+
+    private fun launchFolderPicker() {
+        runCatching { openFolderTreeLauncher.launch(null) }
+            .onFailure {
+                if (isAdded) {
+                    Toast.makeText(requireContext(), R.string.downloads_folder_pick_failed, Toast.LENGTH_SHORT).show()
+                }
+            }
+    }
+
+    private fun retryDownload(entity: DownloadEntity) {
+        if (!DownloadsAdapter.isRetryableUrl(entity.url)) {
+            Toast.makeText(requireContext(), R.string.downloads_retry_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val owner = viewLifecycleOwnerOrNull() ?: return
+        owner.lifecycleScope.launch {
+            val outcome = corsacDownloadManager.retryDownload(entity.id)
+            if (!isAdded) return@launch
+            when (outcome) {
+                is CorsacDownloadManager.DownloadOutcome.Failed ->
+                    Toast.makeText(requireContext(), R.string.downloads_retry_failed, Toast.LENGTH_SHORT).show()
+                is CorsacDownloadManager.DownloadOutcome.InsufficientStorage ->
+                    Toast.makeText(
+                        requireContext(),
+                        getString(R.string.download_insufficient_storage, outcome.filename),
+                        Toast.LENGTH_LONG,
+                    ).show()
+                else -> Unit
+            }
+        }
+    }
+
+    private fun viewLifecycleOwnerOrNull() = runCatching { viewLifecycleOwner }.getOrNull()
 
     private fun showDeleteDialog(entity: DownloadEntity) {
         if (!entity.contentUri.isNullOrBlank()) {
@@ -518,6 +751,35 @@ class DownloadsFragment : DialogFragment() {
     companion object {
         const val TAG = "downloads_fragment"
         private const val POLL_INTERVAL_MS = 1000L
+        private const val KEY_SEARCH_QUERY = "search_query"
+        private const val KEY_ACTIVE_FILTER = "active_filter"
+
+        fun filterDownloads(
+            entries: List<DownloadEntity>,
+            query: String,
+            filter: DownloadFilter = DownloadFilter.ALL,
+        ): List<DownloadEntity> {
+            val needle = query.trim().lowercase(Locale.ROOT)
+            return entries.filter { entity ->
+                val matchesFilter = when (filter) {
+                    DownloadFilter.ALL -> true
+                    DownloadFilter.ACTIVE ->
+                        entity.status == DownloadEntity.STATUS_PENDING ||
+                            entity.status == DownloadEntity.STATUS_RUNNING ||
+                            entity.status == DownloadEntity.STATUS_PAUSED
+                    DownloadFilter.COMPLETED ->
+                        entity.status == DownloadEntity.STATUS_COMPLETED
+                    DownloadFilter.FAILED ->
+                        entity.status == DownloadEntity.STATUS_FAILED ||
+                            entity.status == DownloadEntity.STATUS_CANCELLED
+                }
+                val matchesQuery = needle.isEmpty() ||
+                    entity.filename.lowercase(Locale.ROOT).contains(needle) ||
+                    entity.url.lowercase(Locale.ROOT).contains(needle) ||
+                    entity.mimeType.orEmpty().lowercase(Locale.ROOT).contains(needle)
+                matchesFilter && matchesQuery
+            }
+        }
 
         fun newInstance(): DownloadsFragment = DownloadsFragment()
     }

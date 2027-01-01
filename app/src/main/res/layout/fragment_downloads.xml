@@ -61,6 +61,119 @@
         android:layout_height="@dimen/chrome_hairline"
         android:background="?attr/corsacChromeDivider" />
 
+    <LinearLayout
+        android:id="@+id/downloads_search_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/corsacChromeBg"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/spacing_md"
+        android:paddingTop="@dimen/spacing_sm"
+        android:paddingEnd="@dimen/spacing_md"
+        android:paddingBottom="@dimen/spacing_sm">
+
+        <EditText
+            android:id="@+id/downloads_search_input"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/url_bar_height"
+            android:layout_weight="1"
+            android:background="@drawable/bg_url_box_selector"
+            android:hint="@string/downloads_search_hint"
+            android:imeOptions="actionSearch"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:paddingStart="@dimen/spacing_sm"
+            android:paddingEnd="@dimen/spacing_sm"
+            android:singleLine="true"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textColorHint="?attr/corsacChromeTextSecondary"
+            android:textSize="14sp" />
+
+        <ImageButton
+            android:id="@+id/downloads_search_clear"
+            android:layout_width="@dimen/touch_target_min"
+            android:layout_height="@dimen/url_bar_height"
+            android:background="@drawable/bg_sharp_ripple"
+            android:contentDescription="@string/cd_clear_input"
+            android:padding="8dp"
+            android:scaleType="centerInside"
+            android:visibility="gone"
+            app:srcCompat="@drawable/ic_close" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="?attr/corsacChromeDivider" />
+
+    <HorizontalScrollView
+        android:id="@+id/downloads_filter_scroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/corsacChromeSurface"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/downloads_filter_bar"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="@dimen/spacing_md"
+            android:paddingTop="@dimen/spacing_xs"
+            android:paddingEnd="@dimen/spacing_md"
+            android:paddingBottom="@dimen/spacing_xs" />
+    </HorizontalScrollView>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="?attr/corsacChromeDivider" />
+
+    <LinearLayout
+        android:id="@+id/downloads_folder_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="?attr/corsacChromeBg"
+        android:gravity="center_vertical"
+        android:minHeight="40dp"
+        android:orientation="horizontal"
+        android:paddingStart="@dimen/spacing_md"
+        android:paddingEnd="@dimen/spacing_xs">
+
+        <TextView
+            android:id="@+id/downloads_folder_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="middle"
+            android:singleLine="true"
+            android:textColor="?attr/corsacChromeTextSecondary"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/downloads_btn_change_folder"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_sharp_ripple"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:paddingStart="@dimen/spacing_md"
+            android:paddingEnd="@dimen/spacing_md"
+            android:text="@string/downloads_folder_change"
+            android:textAllCaps="true"
+            android:textColor="?attr/corsacChromeAccent"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="@dimen/chrome_hairline"
+        android:background="?attr/corsacChromeDivider" />
+
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"

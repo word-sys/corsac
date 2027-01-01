@@ -6,6 +6,7 @@ import io.github.word_sys.corsac.ui.settings.AppThemePalette
 import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
 import io.github.word_sys.corsac.ui.settings.ToolbarDensity
 import io.github.word_sys.corsac.ui.settings.UiShapeStyle
+import java.net.URLEncoder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -20,7 +21,28 @@ class BackupRepository(
     private val preferences: CorsacPreferences,
     private val themeStore: ThemeStore? = null,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val pinnedTabsProvider: () -> List<PinnedTabBackup> = { emptyList() },
+    private val onRestorePinnedTabs: (List<PinnedTabBackup>) -> Int = { 0 },
+    private val installedExtensionsProvider: () -> List<ExtensionManifestEntry> = { emptyList() },
+    private val installedExtensionIdsProvider: () -> Set<String> = { emptySet() },
 ) {
+    data class PinnedTabBackup(
+        val url: String,
+        val title: String,
+        val isDesktopMode: Boolean = false,
+        val containerId: String? = null,
+        val containerName: String? = null,
+    )
+
+    data class ExtensionManifestEntry(
+        val id: String,
+        val name: String,
+        val version: String = "",
+        val enabled: Boolean = true,
+    ) {
+        fun amoReinstallUrl(): String = buildAmoAddonUrl(id)
+    }
+
     data class ImportSummary(
         val bookmarksImported: Int,
         val searchEnginesImported: Int,
@@ -28,6 +50,10 @@ class BackupRepository(
         val sitePermissionsImported: Int,
         val preferencesApplied: Int,
         val customThemesImported: Int = 0,
+        val pinnedTabsRestored: Int = 0,
+        val extensionManifest: List<ExtensionManifestEntry> = emptyList(),
+        val missingExtensions: List<ExtensionManifestEntry> = emptyList(),
+        val schemaVersion: Int = SCHEMA_VERSION,
     )
 
     suspend fun exportEncrypted(
@@ -45,6 +71,8 @@ class BackupRepository(
             put(KEY_CUSTOM_THEMES, encodeCustomThemes())
             put(KEY_SITE_PERMISSIONS, encodeSitePermissions())
             put(KEY_PREFERENCES, encodePreferences())
+            put(KEY_PINNED_TABS, encodePinnedTabs(pinnedTabsProvider()))
+            put(KEY_INSTALLED_EXTENSIONS, encodeExtensionManifestArray(installedExtensionsProvider()))
         }
         EncryptedBackupCodec.encrypt(root.toString(), passphrase, iterations)
     }
@@ -59,7 +87,10 @@ class BackupRepository(
         } catch (_: Exception) {
             throw EncryptedBackupCodec.InvalidBackupFormatException("Backup payload is not valid JSON")
         }
-        if (root.optString(KEY_FORMAT) != FORMAT_ID || root.optInt(KEY_SCHEMA_VERSION) != SCHEMA_VERSION) {
+        val schemaVersion = root.optInt(KEY_SCHEMA_VERSION, -1)
+        if (root.optString(KEY_FORMAT) != FORMAT_ID ||
+            schemaVersion !in MIN_SUPPORTED_SCHEMA_VERSION..SCHEMA_VERSION
+        ) {
             throw EncryptedBackupCodec.InvalidBackupFormatException("Unsupported backup payload schema")
         }
 
@@ -73,6 +104,17 @@ class BackupRepository(
         val themesCount = root.optJSONArray(KEY_CUSTOM_THEMES)?.let { decodeCustomThemes(it) } ?: 0
         val permsCount = root.optJSONArray(KEY_SITE_PERMISSIONS)?.let { decodeSitePermissions(it) } ?: 0
         val prefsCount = root.optJSONObject(KEY_PREFERENCES)?.let { decodePreferences(it) } ?: 0
+        val pinnedTabs = root.optJSONArray(KEY_PINNED_TABS)?.let { decodePinnedTabs(it) }.orEmpty()
+        val pinnedTabsRestored = if (pinnedTabs.isNotEmpty()) {
+            onRestorePinnedTabs(pinnedTabs)
+        } else {
+            0
+        }
+        val manifest = root.optJSONArray(KEY_INSTALLED_EXTENSIONS)
+            ?.let { decodeExtensionManifestArray(it) }
+            .orEmpty()
+        val installedIds = installedExtensionIdsProvider()
+        val missingExtensions = manifest.filter { it.id !in installedIds }
 
         ImportSummary(
             bookmarksImported = bookmarksCount,
@@ -81,6 +123,10 @@ class BackupRepository(
             sitePermissionsImported = permsCount,
             preferencesApplied = prefsCount,
             customThemesImported = themesCount,
+            pinnedTabsRestored = pinnedTabsRestored,
+            extensionManifest = manifest,
+            missingExtensions = missingExtensions,
+            schemaVersion = schemaVersion,
         )
     }
 
@@ -392,7 +438,8 @@ class BackupRepository(
 
     companion object {
         private const val FORMAT_ID = "corsac-backup"
-        private const val SCHEMA_VERSION = 1
+        const val MIN_SUPPORTED_SCHEMA_VERSION = 1
+        const val SCHEMA_VERSION = 2
         private const val KEY_FORMAT = "format"
         private const val KEY_SCHEMA_VERSION = "schemaVersion"
         private const val KEY_EXPORTED_AT = "exportedAt"
@@ -403,5 +450,98 @@ class BackupRepository(
         private const val KEY_CUSTOM_THEMES = "customThemes"
         private const val KEY_SITE_PERMISSIONS = "sitePermissions"
         private const val KEY_PREFERENCES = "preferences"
+        private const val KEY_PINNED_TABS = "pinnedTabs"
+        private const val KEY_INSTALLED_EXTENSIONS = "installedExtensions"
+        const val AMO_ADDON_SEARCH_BASE = "https://addons.mozilla.org/android/search/?q="
+        const val AMO_ADDON_DETAIL_BASE = "https://addons.mozilla.org/android/addon/"
+
+        fun buildAmoAddonUrl(extensionId: String): String {
+            val clean = extensionId.trim()
+            if (clean.isEmpty()) return "https://addons.mozilla.org/android/"
+            val encoded = runCatching { URLEncoder.encode(clean, "UTF-8") }.getOrDefault(clean)
+            return "$AMO_ADDON_SEARCH_BASE$encoded"
+        }
+
+        fun encodePinnedTabs(entries: List<PinnedTabBackup>): JSONArray {
+            val arr = JSONArray()
+            entries.forEach { entry ->
+                val cleanUrl = entry.url.trim()
+                if (cleanUrl.isEmpty()) return@forEach
+                arr.put(
+                    JSONObject().apply {
+                        put("url", cleanUrl)
+                        put("title", entry.title.trim())
+                        put("isDesktopMode", entry.isDesktopMode)
+                        entry.containerId?.takeIf { it.isNotBlank() }?.let { put("containerId", it) }
+                        entry.containerName?.takeIf { it.isNotBlank() }?.let { put("containerName", it) }
+                    },
+                )
+            }
+            return arr
+        }
+
+        fun decodePinnedTabs(arr: JSONArray): List<PinnedTabBackup> {
+            val result = ArrayList<PinnedTabBackup>(arr.length())
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val url = item.optString("url").trim()
+                if (url.isEmpty()) continue
+                result.add(
+                    PinnedTabBackup(
+                        url = url,
+                        title = item.optString("title").trim(),
+                        isDesktopMode = item.optBoolean("isDesktopMode", false),
+                        containerId = item.optString("containerId").trim().takeIf { it.isNotEmpty() },
+                        containerName = item.optString("containerName").trim().takeIf { it.isNotEmpty() },
+                    ),
+                )
+            }
+            return result
+        }
+
+        fun encodeExtensionManifestArray(entries: List<ExtensionManifestEntry>): JSONArray {
+            val arr = JSONArray()
+            entries.forEach { entry ->
+                val cleanId = entry.id.trim()
+                if (cleanId.isEmpty()) return@forEach
+                arr.put(
+                    JSONObject().apply {
+                        put("id", cleanId)
+                        put("name", entry.name.trim().ifEmpty { cleanId })
+                        put("version", entry.version.trim())
+                        put("enabled", entry.enabled)
+                    },
+                )
+            }
+            return arr
+        }
+
+        fun decodeExtensionManifestArray(arr: JSONArray): List<ExtensionManifestEntry> {
+            val seen = HashSet<String>()
+            val result = ArrayList<ExtensionManifestEntry>(arr.length())
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val id = item.optString("id").trim()
+                if (id.isEmpty() || !seen.add(id)) continue
+                result.add(
+                    ExtensionManifestEntry(
+                        id = id,
+                        name = item.optString("name").trim().ifEmpty { id },
+                        version = item.optString("version").trim(),
+                        enabled = item.optBoolean("enabled", true),
+                    ),
+                )
+            }
+            return result
+        }
+
+        fun encodeExtensionManifestJson(entries: List<ExtensionManifestEntry>): String =
+            encodeExtensionManifestArray(entries).toString()
+
+        fun decodeExtensionManifestJson(rawJson: String?): List<ExtensionManifestEntry> {
+            if (rawJson.isNullOrBlank()) return emptyList()
+            val arr = runCatching { JSONArray(rawJson) }.getOrNull() ?: return emptyList()
+            return decodeExtensionManifestArray(arr)
+        }
     }
 }

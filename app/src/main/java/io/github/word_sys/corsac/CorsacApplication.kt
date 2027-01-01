@@ -106,6 +106,8 @@ class CorsacApplication : Application() {
     private var downloadManagerInitialized = false
     @Volatile
     private var extensionManagerInitialized = false
+    internal val isTabManagerInitialized: Boolean
+        get() = tabManagerInitialized
     internal val isDatabaseInitialized: Boolean
         get() = databaseInitialized
     internal val isDownloadManagerInitialized: Boolean
@@ -217,6 +219,18 @@ class CorsacApplication : Application() {
             var lastActiveUserExtensions = 0
             manager.addListener(
                 ExtensionManager.Listener {
+                    val userManifest = manager.userExtensions()
+                        .filter { it.id != "corsac-reader@corsac.local" }
+                        .map { ext ->
+                            io.github.word_sys.corsac.storage.BackupRepository.ExtensionManifestEntry(
+                                id = ext.id,
+                                name = ext.metaData.name?.takeIf { it.isNotBlank() } ?: ext.id,
+                                version = ext.metaData.version?.takeIf { it.isNotBlank() }.orEmpty(),
+                                enabled = ext.metaData.enabled,
+                            )
+                        }
+                    preferences.cachedInstalledExtensionsJson =
+                        io.github.word_sys.corsac.storage.BackupRepository.encodeExtensionManifestJson(userManifest)
                     if (!tabManagerInitialized) return@Listener
                     val activeUserExtensions = manager.activeUserExtensionCount()
                     if (activeUserExtensions == lastActiveUserExtensions) return@Listener

@@ -674,6 +674,45 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_CLEAR_ON_QUIT, value).apply()
         }
 
+    var customDownloadFolderUri: String?
+        get() = prefs.getString(KEY_DOWNLOAD_FOLDER_URI, null)?.trim()?.takeIf { it.isNotEmpty() }
+        set(value) {
+            val cleaned = value?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleaned == null) {
+                prefs.edit().remove(KEY_DOWNLOAD_FOLDER_URI).apply()
+            } else {
+                prefs.edit().putString(KEY_DOWNLOAD_FOLDER_URI, cleaned).apply()
+            }
+        }
+
+    var customDownloadFolderLabel: String?
+        get() = prefs.getString(KEY_DOWNLOAD_FOLDER_LABEL, null)?.trim()?.takeIf { it.isNotEmpty() }
+        set(value) {
+            val cleaned = value?.trim()?.takeIf { it.isNotEmpty() }
+            if (cleaned == null) {
+                prefs.edit().remove(KEY_DOWNLOAD_FOLDER_LABEL).apply()
+            } else {
+                prefs.edit().putString(KEY_DOWNLOAD_FOLDER_LABEL, cleaned).apply()
+            }
+        }
+
+    fun clearCustomDownloadFolder() {
+        prefs.edit()
+            .remove(KEY_DOWNLOAD_FOLDER_URI)
+            .remove(KEY_DOWNLOAD_FOLDER_LABEL)
+            .apply()
+    }
+
+    var cachedInstalledExtensionsJson: String?
+        get() = prefs.getString(KEY_CACHED_INSTALLED_EXTENSIONS, null)?.takeIf { it.isNotBlank() }
+        set(value) {
+            if (value.isNullOrBlank()) {
+                prefs.edit().remove(KEY_CACHED_INSTALLED_EXTENSIONS).apply()
+            } else {
+                prefs.edit().putString(KEY_CACHED_INSTALLED_EXTENSIONS, value).apply()
+            }
+        }
+
     var showBurnSessionAction: Boolean
         get() = prefs.getBoolean(KEY_SHOW_BURN_SESSION, false)
         set(value) {
@@ -969,6 +1008,9 @@ class CorsacPreferences(context: Context) {
         const val KEY_FONT_SIZE_PERCENT = "pref_font_size_percent"
         const val KEY_OPEN_LINKS_IN_APPS = "pref_open_links_in_apps"
         const val KEY_REMOTE_DEBUGGING = "pref_remote_debugging"
+        const val KEY_DOWNLOAD_FOLDER_URI = "pref_download_folder_uri"
+        const val KEY_DOWNLOAD_FOLDER_LABEL = "pref_download_folder_label"
+        const val KEY_CACHED_INSTALLED_EXTENSIONS = "pref_cached_installed_extensions"
         val RUNTIME_SETTING_KEYS: Set<String> = setOf(
             KEY_TRACKING_PROTECTION,
             KEY_COOKIE_POLICY,

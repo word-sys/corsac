@@ -3961,6 +3961,25 @@ class BrowserActivity :
                 if (!isDestroyed) openDownloads()
             }
         }
+        val amoUrls = intent.getStringArrayListExtra(EXTRA_OPEN_AMO_URLS)
+        if (!amoUrls.isNullOrEmpty()) {
+            intent.removeExtra(EXTRA_OPEN_AMO_URLS)
+            val validUrls = amoUrls.map { it.trim() }.filter { url ->
+                url.startsWith("https://addons.mozilla.org/", ignoreCase = true)
+            }
+            if (validUrls.isNotEmpty()) {
+                binding.browserRoot.post {
+                    if (isDestroyed) return@post
+                    validUrls.forEachIndexed { index, url ->
+                        if (index == 0) {
+                            openUrlInSession(url, isPrivate = false)
+                        } else {
+                            tabManager.openBackgroundTab(url = url, parentTabId = activeTabId)
+                        }
+                    }
+                }
+            }
+        }
         val internalUrl = intent.getStringExtra(EXTRA_OPEN_INTERNAL_URL)
         if (!internalUrl.isNullOrBlank() &&
             internalUrl.startsWith("about:", ignoreCase = true) &&
@@ -4053,6 +4072,7 @@ class BrowserActivity :
         private const val EXTRA_THEME_MODE = "corsac.theme_mode"
         const val EXTRA_OPEN_INTERNAL_URL = "corsac.open_internal_url"
         const val EXTRA_OPEN_EXTENSIONS = "corsac.open_extensions"
+        const val EXTRA_OPEN_AMO_URLS = "corsac.open_amo_urls"
         const val EXTRA_OPEN_DOWNLOADS = "io.github.word_sys.corsac.OPEN_DOWNLOADS"
         const val EXTRA_OPEN_IN_ACTIVE_TAB = "corsac.open_in_active_tab"
         private val SUPPORTED_SCHEMES = setOf("http", "https", "file", "content")
