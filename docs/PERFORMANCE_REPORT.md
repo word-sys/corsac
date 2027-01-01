@@ -1268,3 +1268,18 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 
 - **Logcat lines inspected:** `20,805` — **`0`** `FATAL EXCEPTION`, `SIGSEGV`, `SIGILL`, `UnsatisfiedLinkError`, `ANR`, `NoClassDefFoundError`, `ClassNotFoundException`, `VerifyError`, `NoSuchMethodError`, or `NoSuchFieldError` hits.
 - **Battery / Thermal:** `92%` / `25.2°C` at install → `88%` / `29.3°C` before `--cooldown 75` Speedometer → `85%` / `24.2°C` after initial suite → `85%` / **`23.5°C`** at start of extra cool `--cooldown 60` Speedometer pass.
+
+## v0.6.0 — Dual-ABI Engine AAR Comparison & Pinned Release Hashes
+
+- **Pinned Pre-Release Tag:** `engine-esr153-ddb95fa1bb32-v0.6.0`
+- **Base Commit:** `ddb95fa1bb32e33d7ed8c6b615d83b0fb18eadd1` (`FIREFOX_153_9_0esr_RELEASE`)
+- **Patch Stack:** `17` patches applied (including Patch `0017` enabling Android Stage-2 CS-PGO `.profraw` dumping + true 2-stage CS-PGO on both ABIs)
+
+| Metric | `armeabi-v7a` (`v0.5.0`) | `armeabi-v7a` (`v0.6.0`) | Delta | `arm64-v8a` (`v0.5.0`) | `arm64-v8a` (`v0.6.0`) | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| AAR filename | `geckoview-corsac-armv7.aar` | `geckoview-corsac-armv7.aar` | — | `geckoview-corsac-arm64.aar` | `geckoview-corsac-arm64.aar` | — |
+| AAR size | `79,390,522 B` (`75.71 MiB`) | **`79,533,593 B` (`75.85 MiB`)** | `+143,071 B` (`+0.18%`) | `82,669,775 B` (`78.84 MiB`) | **`82,723,277 B` (`78.89 MiB`)** | `+53,502 B` (`+0.06%`) |
+| `libxul.so` size | `118,728,276 B` (`113.23 MiB`) | **`118,835,668 B` (`113.33 MiB`)** | `+107,392 B` (`+0.09%`) | `159,643,232 B` (`152.25 MiB`) | **`159,539,104 B` (`152.15 MiB`)** | `-104,128 B` (`-0.07%`) |
+| `v0.5.0` SHA-256 | `2b92c72aacca70f0049be04e36e7df710e1444a6fbcfb7ce95ce3e6a86dbdc85` | — | — | `24b4bf001ef729eb5e6af74818f9afc1ff71d21b4966c06e4e2976869b433a63` | — | — |
+| `v0.6.0` SHA-256 | — | `5f9b48bd06f461d69046a94212997a9369d75c27ef3257c360dce042b21b0f2a` | — | — | `6c524e66c4c8f858bec0afe50f77da94979d367a2acd203a324a2974b4dde6b6` | — |
+| Engine audit status | `PASS` | **`PASS`** (`minSdk=23`, `relr=relrhack-safe(7)`) | — | `PASS` | **`PASS`** (`minSdk=23`, `16 KB`, `relr=relrhack-safe(8)`) | — |
