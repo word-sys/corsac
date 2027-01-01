@@ -301,6 +301,22 @@
                 android:visibility="gone" />
 
             <TextView
+                android:id="@+id/menu_reader_listen"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_sharp_ripple"
+                android:gravity="center_vertical"
+                android:minHeight="@dimen/touch_target_min"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:ellipsize="end"
+                android:singleLine="true"
+                android:text="@string/menu_reader_listen"
+                android:textColor="?attr/corsacChromeTextPrimary"
+                android:textSize="14sp"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/menu_add_to_home"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

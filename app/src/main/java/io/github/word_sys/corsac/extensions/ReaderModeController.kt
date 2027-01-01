@@ -70,6 +70,7 @@ class ReaderModeController(
     )
 
     var customCssProvider: (() -> String)? = null
+    var onReaderExited: ((String) -> Unit)? = null
 
     private val readerCssText: String? by lazy {
         runCatching {
@@ -178,9 +179,12 @@ class ReaderModeController(
     fun onSessionClosing(session: CorsacSession) {
         sessionByGecko.remove(session.session)
         sessionPorts.remove(session.tabId)
-        activeArticles.remove(session.tabId)
+        val wasReaderActive = activeArticles.remove(session.tabId) != null
         lastReportedUrls.remove(session.tabId)
         cancelPendingParse(session.tabId, deliverNull = false)
+        if (wasReaderActive) {
+            onReaderExited?.invoke(session.tabId)
+        }
         val ext = readerExtension ?: return
         runOnMain {
             session.setExtensionMessageDelegate(ext, null, NATIVE_APP)
@@ -193,6 +197,7 @@ class ReaderModeController(
         }
         if (activeArticles.remove(session.tabId) != null || session.state.isReaderActive) {
             session.updateState { it.copy(isReaderActive = false, isReaderable = false) }
+            onReaderExited?.invoke(session.tabId)
             return
         }
         val prevReportedUrl = lastReportedUrls[session.tabId]
@@ -281,6 +286,7 @@ class ReaderModeController(
                 it.isNotBlank() && !it.startsWith("data:", ignoreCase = true)
             }
         session.updateState { it.copy(isReaderActive = false) }
+        onReaderExited?.invoke(session.tabId)
         if (originalUrl != null) {
             session.loadUrl(originalUrl)
         } else if (session.state.canGoBack) {

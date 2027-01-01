@@ -54,6 +54,7 @@ class BrowserOverflowMenu(private val context: Context) {
         fun onToggleDesktopSite() {}
         fun onToggleReaderMode() {}
         fun onReaderAppearance() {}
+        fun onListenToArticle() {}
         fun onAddToHomeScreen() {}
         fun onSavePageOffline() {}
         fun onSaveAsPdf() {}
@@ -107,6 +108,7 @@ class BrowserOverflowMenu(private val context: Context) {
             binding.menuDesktopSiteLabel,
             binding.menuReaderMode,
             binding.menuReaderAppearance,
+            binding.menuReaderListen,
             binding.menuAddToHome,
             binding.menuSavePageOffline,
             binding.menuSavePdf,
@@ -170,6 +172,7 @@ class BrowserOverflowMenu(private val context: Context) {
         binding.menuReaderMode.isEnabled = readerEnabled
         binding.menuReaderMode.alpha = if (readerEnabled) 1f else 0.45f
         binding.menuReaderAppearance.visibility = if (state.isReaderActive) View.VISIBLE else View.GONE
+        binding.menuReaderListen.visibility = if (state.isReaderActive) View.VISIBLE else View.GONE
         binding.menuOpenExternalApp.visibility = if (state.canOpenExternalApp) View.VISIBLE else View.GONE
         binding.menuQuit.visibility = if (state.showQuit) View.VISIBLE else View.GONE
 
@@ -231,6 +234,7 @@ class BrowserOverflowMenu(private val context: Context) {
         bindAction(binding.menuDesktopSiteRow, callbacks::onToggleDesktopSite)
         bindAction(binding.menuReaderMode, callbacks::onToggleReaderMode)
         bindAction(binding.menuReaderAppearance, callbacks::onReaderAppearance)
+        bindAction(binding.menuReaderListen, callbacks::onListenToArticle)
         bindAction(binding.menuAddToHome, callbacks::onAddToHomeScreen)
         bindAction(binding.menuSavePageOffline, callbacks::onSavePageOffline)
         bindAction(binding.menuSavePdf, callbacks::onSaveAsPdf)

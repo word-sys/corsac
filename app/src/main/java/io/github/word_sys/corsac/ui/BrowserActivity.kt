@@ -31,6 +31,7 @@ import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ActivityBrowserBinding
+import io.github.word_sys.corsac.databinding.DialogReaderTtsBinding
 import io.github.word_sys.corsac.databinding.ViewAwesomeScreenBinding
 import io.github.word_sys.corsac.databinding.ViewFindInPageBinding
 import io.github.word_sys.corsac.databinding.ViewTabCrashOverlayBinding
@@ -48,6 +49,7 @@ import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.extensions.CorsacActionDelegate
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
+import io.github.word_sys.corsac.extensions.ReaderTtsController
 import io.github.word_sys.corsac.media.BackgroundMediaController
 import io.github.word_sys.corsac.storage.AutoplayPolicy
 import io.github.word_sys.corsac.storage.ClearDataOptions
@@ -1115,6 +1117,7 @@ class BrowserActivity :
         }
         if (isQuitting) {
             app.backgroundMediaController.stopAll()
+            app.stopReaderTtsIfInitialized()
         }
         if (activeSession?.tabId != keepTabId) {
             activeSession?.setActive(false)
@@ -1386,6 +1389,9 @@ class BrowserActivity :
 
     override fun onDestroy() {
         val app = CorsacApplication.from(this)
+        if (isFinishing || isQuitting) {
+            app.stopReaderTtsIfInitialized()
+        }
         if (app.isDownloadManagerInitialized && app.downloadManager.onXpiResponse === xpiResponseHandler) {
             app.downloadManager.onXpiResponse = null
         }
@@ -2865,6 +2871,7 @@ class BrowserActivity :
                     override fun onToggleDesktopSite() = toggleDesktopSiteForActiveTab()
                     override fun onToggleReaderMode() = toggleReaderMode()
                     override fun onReaderAppearance() = openReaderAppearanceDialog()
+                    override fun onListenToArticle() = openReaderListenDialog()
                     override fun onAddToHomeScreen() = addCurrentPageToHomeScreen()
                     override fun onSavePageOffline() = handleSavePageOffline()
                     override fun onSaveAsPdf() = handleSaveAsPdfOrPrint()
@@ -3102,6 +3109,125 @@ class BrowserActivity :
         if (supportFragmentManager.findFragmentByTag(ReaderAppearanceDialog.TAG) != null) return
         ReaderAppearanceDialog.newInstance()
             .show(supportFragmentManager, ReaderAppearanceDialog.TAG)
+    }
+
+    private fun openReaderListenDialog() {
+        if (isDestroyed || isFinishing) return
+        val session = activeSession ?: return
+        val app = CorsacApplication.from(this)
+        val article = app.readerModeController.activeArticle(session.tabId) ?: run {
+            showSnackbar(getString(R.string.reader_tts_unavailable))
+            return
+        }
+        val tts = app.readerTtsController
+        if (tts.state.tabId != session.tabId || !tts.state.isActive) {
+            if (!tts.start(session.tabId, article)) {
+                showSnackbar(getString(R.string.reader_tts_unavailable))
+                return
+            }
+        }
+        val ttsBinding = DialogReaderTtsBinding.inflate(layoutInflater)
+        val tokens = ThemeController.activeTokens(this)
+        val density = resources.displayMetrics.density
+        val strokePx = tokens.strokeWidthPx(density).coerceAtLeast(1)
+        ttsBinding.root.setBackgroundColor(tokens.surfaceElevated)
+        ttsBinding.readerTtsArticleTitle.setTextColor(tokens.textPrimary)
+        ttsBinding.readerTtsStatus.setTextColor(tokens.textSecondary)
+        ttsBinding.readerTtsSpeedLabel.setTextColor(tokens.textPrimary)
+        ttsBinding.readerTtsSpeedValue.setTextColor(tokens.textPrimary)
+        listOf(ttsBinding.readerTtsSpeedSlower, ttsBinding.readerTtsSpeedFaster).forEach { btn ->
+            btn.setTextColor(tokens.textPrimary)
+            btn.background = CorsacDrawableFactory.surface(
+                context = this,
+                fillColor = tokens.surface,
+                strokeColor = tokens.divider,
+                shapeStyle = tokens.shapeStyle,
+                slot = ShapeSlot.SMALL,
+                strokeWidthPx = strokePx,
+            )
+        }
+        ttsBinding.readerTtsBtnPlayPause.setTextColor(tokens.accent)
+        ttsBinding.readerTtsBtnStop.setTextColor(tokens.textPrimary)
+
+        val dialog = AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.reader_tts_dialog_title)
+            .setView(ttsBinding.root)
+            .setPositiveButton(R.string.action_close, null)
+            .create()
+        ThemeApplier.applyDialogChrome(dialog, this, tokens)
+
+        fun render(uiState: ReaderTtsController.UiState) {
+            ttsBinding.readerTtsArticleTitle.text =
+                uiState.articleTitle.ifBlank { article.title.ifBlank { article.originalUrl } }
+            ttsBinding.readerTtsSpeedValue.text =
+                getString(R.string.reader_tts_speed_value, uiState.speechRate)
+            val canSlower = uiState.speechRate > ReaderTtsController.MIN_SPEECH_RATE
+            val canFaster = uiState.speechRate < ReaderTtsController.MAX_SPEECH_RATE
+            ttsBinding.readerTtsSpeedSlower.isEnabled = canSlower
+            ttsBinding.readerTtsSpeedSlower.alpha = if (canSlower) 1f else 0.4f
+            ttsBinding.readerTtsSpeedFaster.isEnabled = canFaster
+            ttsBinding.readerTtsSpeedFaster.alpha = if (canFaster) 1f else 0.4f
+
+            val chunkNum = (uiState.currentChunkIndex + 1).coerceAtLeast(1)
+            val chunkTotal = uiState.totalChunks.coerceAtLeast(1)
+            when (uiState.playbackState) {
+                ReaderTtsController.PlaybackState.INITIALIZING -> {
+                    ttsBinding.readerTtsStatus.setText(R.string.reader_tts_status_loading)
+                    ttsBinding.readerTtsBtnPlayPause.setText(R.string.reader_tts_action_pause)
+                    ttsBinding.readerTtsBtnPlayPause.isEnabled = true
+                }
+                ReaderTtsController.PlaybackState.PLAYING -> {
+                    ttsBinding.readerTtsStatus.text =
+                        getString(R.string.reader_tts_status_playing, chunkNum, chunkTotal)
+                    ttsBinding.readerTtsBtnPlayPause.setText(R.string.reader_tts_action_pause)
+                    ttsBinding.readerTtsBtnPlayPause.isEnabled = true
+                }
+                ReaderTtsController.PlaybackState.PAUSED -> {
+                    ttsBinding.readerTtsStatus.text =
+                        getString(R.string.reader_tts_status_paused, chunkNum, chunkTotal)
+                    ttsBinding.readerTtsBtnPlayPause.setText(R.string.reader_tts_action_play)
+                    ttsBinding.readerTtsBtnPlayPause.isEnabled = true
+                }
+                ReaderTtsController.PlaybackState.ERROR -> {
+                    ttsBinding.readerTtsStatus.setText(R.string.reader_tts_status_error)
+                    ttsBinding.readerTtsBtnPlayPause.setText(R.string.reader_tts_action_play)
+                    ttsBinding.readerTtsBtnPlayPause.isEnabled = false
+                }
+                ReaderTtsController.PlaybackState.IDLE -> {
+                    if (dialog.isShowing) {
+                        dialog.dismiss()
+                    }
+                }
+            }
+        }
+
+        ttsBinding.readerTtsSpeedSlower.setOnClickListener {
+            tts.stepSpeechRate(-ReaderTtsController.SPEECH_RATE_STEP)
+        }
+        ttsBinding.readerTtsSpeedFaster.setOnClickListener {
+            tts.stepSpeechRate(ReaderTtsController.SPEECH_RATE_STEP)
+        }
+        ttsBinding.readerTtsBtnPlayPause.setOnClickListener {
+            tts.togglePlayPause()
+        }
+        ttsBinding.readerTtsBtnStop.setOnClickListener {
+            tts.stop()
+            dialog.dismiss()
+        }
+
+        val listener: (ReaderTtsController.UiState) -> Unit = { updated ->
+            if (!isDestroyed && !isFinishing) {
+                render(updated)
+            }
+        }
+        tts.onStateChanged = listener
+        dialog.setOnDismissListener {
+            if (tts.onStateChanged === listener) {
+                tts.onStateChanged = null
+            }
+        }
+        render(tts.state)
+        dialog.show()
     }
 
     override fun onReaderAppearanceChanged(appearance: ReaderAppearance) {

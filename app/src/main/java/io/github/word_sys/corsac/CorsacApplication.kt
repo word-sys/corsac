@@ -21,6 +21,7 @@ import io.github.word_sys.corsac.extensions.CorsacExtensionTabDelegate
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.extensions.ExtensionManager
 import io.github.word_sys.corsac.extensions.ReaderModeController
+import io.github.word_sys.corsac.extensions.ReaderTtsController
 import io.github.word_sys.corsac.media.BackgroundMediaController
 import io.github.word_sys.corsac.storage.BookmarkRepository
 import io.github.word_sys.corsac.storage.ContainerStore
@@ -179,6 +180,7 @@ class CorsacApplication : Application() {
             manager.onSessionClosing = { session ->
                 val closingUrl = session.state.url
                 backgroundMediaController.onTabClosed(session.tabId)
+                stopReaderTtsForTabIfInitialized(session.tabId)
                 extensionManager.onSessionClosing(session)
                 readerModeController.onSessionClosing(session)
                 if (closingUrl.startsWith("file://", ignoreCase = true)) {
@@ -229,6 +231,24 @@ class CorsacApplication : Application() {
     val extensionInstaller: ExtensionInstaller by lazy {
         ExtensionInstaller(extensionManager)
     }
+    private var readerTtsInitialized = false
+    val readerTtsController: ReaderTtsController by lazy {
+        readerTtsInitialized = true
+        ReaderTtsController(this)
+    }
+
+    fun stopReaderTtsForTabIfInitialized(tabId: String) {
+        if (readerTtsInitialized) {
+            readerTtsController.stopIfMatchingTab(tabId)
+        }
+    }
+
+    fun stopReaderTtsIfInitialized() {
+        if (readerTtsInitialized) {
+            readerTtsController.stop()
+        }
+    }
+
     val readerModeController: ReaderModeController by lazy {
         ReaderModeController(
             appContext = this,
@@ -241,7 +261,11 @@ class CorsacApplication : Application() {
                     isAppPaletteDark = ThemeController.activeTokens(this).isDark,
                 )
             },
-        )
+        ).also { controller ->
+            controller.onReaderExited = { tabId ->
+                stopReaderTtsForTabIfInitialized(tabId)
+            }
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
