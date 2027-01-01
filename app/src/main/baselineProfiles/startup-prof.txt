@@ -20,6 +20,7 @@ Lio/github/word_sys/corsac/ui/insets/EdgeToEdgeHelper;
 Lio/github/word_sys/corsac/ui/insets/EdgeToEdgeHelper$ResolvedSystemPadding;
 Lio/github/word_sys/corsac/ui/anim/CorsacMotion;
 Lio/github/word_sys/corsac/util/IdnUrlGuard;
+Lio/github/word_sys/corsac/util/CorsacExecutors;
 
 # about:home chrome
 Lio/github/word_sys/corsac/ui/home/HomeView;
@@ -49,8 +50,10 @@ Lio/github/word_sys/corsac/storage/CorsacPreferences;
 Lio/github/word_sys/corsac/storage/ContainerStore;
 Lio/github/word_sys/corsac/tabs/TabManager;
 Lio/github/word_sys/corsac/tabs/TabStore;
+Lio/github/word_sys/corsac/tabs/TabStore$Snapshot;
 Lio/github/word_sys/corsac/tabs/SessionPool;
 Lio/github/word_sys/corsac/tabs/SessionStateSerializer;
+Lio/github/word_sys/corsac/tabs/SessionStateSerializer$StateSignature;
 Lio/github/word_sys/corsac/tabs/SessionRestoreGuard;
 Lio/github/word_sys/corsac/tabs/TabModel;
 Lio/github/word_sys/corsac/tabs/TabContainer;
@@ -70,6 +73,8 @@ Lio/github/word_sys/corsac/engine/SessionProgressDelegate;
 Lio/github/word_sys/corsac/engine/SessionContentDelegate;
 Lio/github/word_sys/corsac/engine/SessionHistoryDelegate;
 Lio/github/word_sys/corsac/engine/SessionPermissionDelegate;
+Lio/github/word_sys/corsac/engine/FullscreenManager;
+Lio/github/word_sys/corsac/storage/AutoplayPolicy;
 Lorg/mozilla/geckoview/GeckoRuntime;
 Lorg/mozilla/geckoview/GeckoRuntimeSettings;
 Lorg/mozilla/geckoview/GeckoSession;
