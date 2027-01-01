@@ -70,6 +70,17 @@
         <item>block_all</item>
     </string-array>
 
+    <string-array name="pref_cookie_banner_mode_entries">
+        <item>Off</item>
+        <item>Reject only</item>
+        <item>Reject or accept</item>
+    </string-array>
+    <string-array name="pref_cookie_banner_mode_values">
+        <item>off</item>
+        <item>reject</item>
+        <item>reject_or_accept</item>
+    </string-array>
+
     <string-array name="pref_query_param_stripping_entries">
         <item>Off</item>
         <item>Private tabs only</item>

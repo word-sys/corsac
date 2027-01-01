@@ -443,6 +443,7 @@
     <string name="settings_group_browsing_data">Browsing data</string>
     <string name="pref_tracking_protection_title">Tracking protection</string>
     <string name="pref_cookie_policy_title">Cookie policy</string>
+    <string name="pref_cookie_banner_mode_title">Cookie banner handling</string>
     <string name="pref_query_param_stripping_title">Strip tracking query parameters</string>
     <string name="pref_bounce_tracking_title">Bounce tracking protection</string>
     <string name="pref_fingerprinting_protection_title">Fingerprinting protection</string>

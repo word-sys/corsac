@@ -234,6 +234,7 @@ class BackupRepository(
         put("hideToolbarOnScroll", preferences.hideToolbarOnScroll)
         put("trackingProtectionLevel", preferences.trackingProtectionLevel)
         put("cookiePolicy", preferences.cookiePolicy)
+        put("cookieBannerMode", preferences.cookieBannerMode)
         put("queryParameterStrippingMode", preferences.queryParameterStrippingMode)
         put("stripTrackingOnShareEnabled", preferences.stripTrackingOnShareEnabled)
         put("bounceTrackingProtectionMode", preferences.bounceTrackingProtectionMode)
@@ -287,6 +288,7 @@ class BackupRepository(
         if (obj.has("hideToolbarOnScroll")) { preferences.hideToolbarOnScroll = obj.optBoolean("hideToolbarOnScroll"); applied++ }
         if (obj.has("trackingProtectionLevel")) { preferences.trackingProtectionLevel = obj.optString("trackingProtectionLevel"); applied++ }
         if (obj.has("cookiePolicy")) { preferences.cookiePolicy = obj.optString("cookiePolicy"); applied++ }
+        if (obj.has("cookieBannerMode")) { preferences.cookieBannerMode = obj.optString("cookieBannerMode"); applied++ }
         if (obj.has("queryParameterStrippingMode")) { preferences.queryParameterStrippingMode = obj.optString("queryParameterStrippingMode"); applied++ }
         if (obj.has("stripTrackingOnShareEnabled")) { preferences.stripTrackingOnShareEnabled = obj.optBoolean("stripTrackingOnShareEnabled"); applied++ }
         if (obj.has("bounceTrackingProtectionMode")) { preferences.bounceTrackingProtectionMode = obj.optString("bounceTrackingProtectionMode"); applied++ }

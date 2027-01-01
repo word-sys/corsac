@@ -58,6 +58,7 @@ class PrivacySettingsFragmentTest {
             .findFragmentById(R.id.settings_container) as PrivacySettingsFragment
         val tracking = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_TRACKING_PROTECTION)
         val cookies = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_COOKIE_POLICY)
+        val cookieBanner = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_COOKIE_BANNER_MODE)
         val qps = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_QUERY_PARAM_STRIPPING)
         val btp = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_BOUNCE_TRACKING_PROTECTION)
         val fpp = fragment.findPreference<ListPreference>(CorsacPreferences.KEY_FINGERPRINTING_PROTECTION)
@@ -78,6 +79,7 @@ class PrivacySettingsFragmentTest {
 
         assertEquals("standard", tracking?.value)
         assertEquals("isolate_trackers", cookies?.value)
+        assertEquals("off", cookieBanner?.value)
         assertEquals("off", qps?.value)
         assertEquals("off", btp?.value)
         assertEquals("off", fpp?.value)
@@ -287,6 +289,23 @@ class PrivacySettingsFragmentTest {
         assertEquals(
             ContentBlocking.CookieBehavior.ACCEPT_NONE,
             GeckoRuntimeManager.mapCookieBehavior(CorsacPreferences.COOKIE_BLOCK_ALL),
+        )
+
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED,
+            GeckoRuntimeManager.mapCookieBannerMode(CorsacPreferences.COOKIE_BANNER_OFF),
+        )
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT,
+            GeckoRuntimeManager.mapCookieBannerMode(CorsacPreferences.COOKIE_BANNER_REJECT),
+        )
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT_OR_ACCEPT,
+            GeckoRuntimeManager.mapCookieBannerMode(CorsacPreferences.COOKIE_BANNER_REJECT_OR_ACCEPT),
+        )
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED,
+            GeckoRuntimeManager.mapCookieBannerMode("unknown"),
         )
 
         assertEquals(

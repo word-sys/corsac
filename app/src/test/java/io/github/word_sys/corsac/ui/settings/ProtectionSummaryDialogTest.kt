@@ -46,9 +46,11 @@ class ProtectionSummaryDialogTest {
         assertTrue(snapshot.buildStamp.contains("Zero GMS · Zero Telemetry · Zero Firebase"))
         assertTrue(snapshot.buildStamp.contains("0.2.1-esr153"))
         assertTrue(snapshot.buildStamp.contains("arm64-v8a"))
-        assertEquals(15, snapshot.rows.size)
+        assertEquals(16, snapshot.rows.size)
 
         val byLabel = snapshot.rows.associateBy { it.label }
+        assertEquals("Off", byLabel.getValue("Cookie Banner Handling").value)
+        assertFalse(byLabel.getValue("Cookie Banner Handling").hardened)
         assertEquals("Off (System DNS)", byLabel.getValue("DNS-over-HTTPS").value)
         assertFalse(byLabel.getValue("DNS-over-HTTPS").hardened)
         assertEquals("Direct / System", byLabel.getValue("Proxy").value)
@@ -75,6 +77,8 @@ class ProtectionSummaryDialogTest {
         assertEquals("Hardened", snapshot.profileLabel)
 
         val byLabel = snapshot.rows.associateBy { it.label }
+        assertEquals("Reject only", byLabel.getValue("Cookie Banner Handling").value)
+        assertTrue(byLabel.getValue("Cookie Banner Handling").hardened)
         assertEquals("Max — Strict (Quad9)", byLabel.getValue("DNS-over-HTTPS").value)
         assertTrue(byLabel.getValue("DNS-over-HTTPS").hardened)
         assertTrue(byLabel.getValue("Proxy").hardened)

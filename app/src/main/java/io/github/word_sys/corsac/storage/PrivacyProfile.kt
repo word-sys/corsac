@@ -11,6 +11,7 @@ enum class PrivacyProfile(val id: String) {
     data class ProfileSpec(
         val trackingProtectionLevel: String,
         val cookiePolicy: String,
+        val cookieBannerMode: String,
         val queryParameterStrippingMode: String,
         val bounceTrackingProtectionMode: String,
         val fingerprintingProtectionMode: String,
@@ -34,6 +35,7 @@ enum class PrivacyProfile(val id: String) {
         val MANAGED_PREF_KEYS: Set<String> = setOf(
             CorsacPreferences.KEY_TRACKING_PROTECTION,
             CorsacPreferences.KEY_COOKIE_POLICY,
+            CorsacPreferences.KEY_COOKIE_BANNER_MODE,
             CorsacPreferences.KEY_QUERY_PARAM_STRIPPING,
             CorsacPreferences.KEY_BOUNCE_TRACKING_PROTECTION,
             CorsacPreferences.KEY_FINGERPRINTING_PROTECTION,
@@ -56,6 +58,7 @@ enum class PrivacyProfile(val id: String) {
         private val STANDARD_SPEC = ProfileSpec(
             trackingProtectionLevel = CorsacPreferences.TRACKING_STANDARD,
             cookiePolicy = CorsacPreferences.COOKIE_ISOLATE_TRACKERS,
+            cookieBannerMode = CorsacPreferences.COOKIE_BANNER_OFF,
             queryParameterStrippingMode = CorsacPreferences.QUERY_STRIPPING_OFF,
             bounceTrackingProtectionMode = CorsacPreferences.BOUNCE_TRACKING_OFF,
             fingerprintingProtectionMode = CorsacPreferences.FPP_OFF,
@@ -71,6 +74,7 @@ enum class PrivacyProfile(val id: String) {
         private val HARDENED_SPEC = ProfileSpec(
             trackingProtectionLevel = CorsacPreferences.TRACKING_STRICT,
             cookiePolicy = CorsacPreferences.COOKIE_ISOLATE_TRACKERS,
+            cookieBannerMode = CorsacPreferences.COOKIE_BANNER_REJECT,
             queryParameterStrippingMode = CorsacPreferences.QUERY_STRIPPING_ALWAYS,
             bounceTrackingProtectionMode = CorsacPreferences.BOUNCE_TRACKING_ENABLED,
             fingerprintingProtectionMode = CorsacPreferences.FPP_ALWAYS,
@@ -86,6 +90,7 @@ enum class PrivacyProfile(val id: String) {
         private val DISPOSABLE_SPEC = ProfileSpec(
             trackingProtectionLevel = CorsacPreferences.TRACKING_STRICT,
             cookiePolicy = CorsacPreferences.COOKIE_BLOCK_THIRD_PARTY,
+            cookieBannerMode = CorsacPreferences.COOKIE_BANNER_REJECT,
             queryParameterStrippingMode = CorsacPreferences.QUERY_STRIPPING_ALWAYS,
             bounceTrackingProtectionMode = CorsacPreferences.BOUNCE_TRACKING_ENABLED,
             fingerprintingProtectionMode = CorsacPreferences.FPP_ALWAYS,
@@ -123,6 +128,7 @@ enum class PrivacyProfile(val id: String) {
         private fun matches(prefs: CorsacPreferences, spec: ProfileSpec): Boolean {
             if (prefs.trackingProtectionLevel != spec.trackingProtectionLevel) return false
             if (prefs.cookiePolicy != spec.cookiePolicy) return false
+            if (prefs.cookieBannerMode != spec.cookieBannerMode) return false
             if (prefs.queryParameterStrippingMode != spec.queryParameterStrippingMode) return false
             if (prefs.bounceTrackingProtectionMode != spec.bounceTrackingProtectionMode) return false
             if (prefs.fingerprintingProtectionMode != spec.fingerprintingProtectionMode) return false

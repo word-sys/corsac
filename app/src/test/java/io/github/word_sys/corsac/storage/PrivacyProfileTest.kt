@@ -41,12 +41,14 @@ class PrivacyProfileTest {
     @Test
     fun defaultsDetectAsStandardAndPresetsApplyAtomically() {
         assertEquals(PrivacyProfile.STANDARD, PrivacyProfile.detect(prefs))
+        assertEquals(CorsacPreferences.COOKIE_BANNER_OFF, prefs.cookieBannerMode)
 
         val hardenedResult = PrivacyProfile.apply(PrivacyProfile.HARDENED, prefs)
         assertEquals(PrivacyProfile.HARDENED, hardenedResult.profile)
         assertTrue(hardenedResult.requiresRestart)
         assertEquals(PrivacyProfile.HARDENED, PrivacyProfile.detect(prefs))
         assertEquals(CorsacPreferences.TRACKING_STRICT, prefs.trackingProtectionLevel)
+        assertEquals(CorsacPreferences.COOKIE_BANNER_REJECT, prefs.cookieBannerMode)
         assertEquals(CorsacPreferences.QUERY_STRIPPING_ALWAYS, prefs.queryParameterStrippingMode)
         assertEquals(CorsacPreferences.BOUNCE_TRACKING_ENABLED, prefs.bounceTrackingProtectionMode)
         assertEquals(CorsacPreferences.FPP_ALWAYS, prefs.fingerprintingProtectionMode)
@@ -63,6 +65,7 @@ class PrivacyProfileTest {
         assertTrue(disposableResult.requiresRestart)
         assertEquals(PrivacyProfile.DISPOSABLE, PrivacyProfile.detect(prefs))
         assertEquals(CorsacPreferences.COOKIE_BLOCK_THIRD_PARTY, prefs.cookiePolicy)
+        assertEquals(CorsacPreferences.COOKIE_BANNER_REJECT, prefs.cookieBannerMode)
         assertEquals(CorsacPreferences.WEBRTC_DISABLED, prefs.webrtcPolicy)
         assertTrue(prefs.clearDataOnQuitEnabled)
         assertTrue(CorsacPreferences.CLEAR_CAT_OPEN_TABS in prefs.clearOnQuitCategories)
@@ -82,6 +85,12 @@ class PrivacyProfileTest {
         assertEquals(PrivacyProfile.CUSTOM, PrivacyProfile.detect(prefs))
 
         prefs.httpsOnlyMode = CorsacPreferences.HTTPS_ONLY_ALWAYS
+        assertEquals(PrivacyProfile.HARDENED, PrivacyProfile.detect(prefs))
+
+        prefs.cookieBannerMode = CorsacPreferences.COOKIE_BANNER_OFF
+        assertEquals(PrivacyProfile.CUSTOM, PrivacyProfile.detect(prefs))
+
+        prefs.cookieBannerMode = CorsacPreferences.COOKIE_BANNER_REJECT
         assertEquals(PrivacyProfile.HARDENED, PrivacyProfile.detect(prefs))
     }
 
@@ -104,6 +113,10 @@ class PrivacyProfileTest {
         assertEquals(
             CorsacPreferences.TRACKING_STRICT,
             fragment.findPreference<ListPreference>(CorsacPreferences.KEY_TRACKING_PROTECTION)?.value,
+        )
+        assertEquals(
+            CorsacPreferences.COOKIE_BANNER_REJECT,
+            fragment.findPreference<ListPreference>(CorsacPreferences.KEY_COOKIE_BANNER_MODE)?.value,
         )
         assertEquals(
             CorsacPreferences.HTTPS_ONLY_ALWAYS,

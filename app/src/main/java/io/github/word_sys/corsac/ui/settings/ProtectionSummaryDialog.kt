@@ -80,6 +80,12 @@ object ProtectionSummaryDialog {
             else -> "Isolate cross-site trackers"
         }
 
+        val cookieBannerValue = when (prefs.cookieBannerMode) {
+            CorsacPreferences.COOKIE_BANNER_REJECT -> "Reject only"
+            CorsacPreferences.COOKIE_BANNER_REJECT_OR_ACCEPT -> "Reject or accept"
+            else -> "Off"
+        }
+
         val qpsBase = when (prefs.queryParameterStrippingMode) {
             CorsacPreferences.QUERY_STRIPPING_ALWAYS -> "Always"
             CorsacPreferences.QUERY_STRIPPING_PRIVATE -> "Private only"
@@ -171,6 +177,11 @@ object ProtectionSummaryDialog {
                 label = "Cookie Policy",
                 value = cookieValue,
                 hardened = prefs.cookiePolicy != CorsacPreferences.COOKIE_ACCEPT_ALL,
+            ),
+            SummaryRow(
+                label = "Cookie Banner Handling",
+                value = cookieBannerValue,
+                hardened = prefs.cookieBannerMode != CorsacPreferences.COOKIE_BANNER_OFF,
             ),
             SummaryRow(
                 label = "Query Param Stripping",

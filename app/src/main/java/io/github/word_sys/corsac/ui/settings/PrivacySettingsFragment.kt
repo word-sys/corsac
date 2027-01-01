@@ -81,6 +81,27 @@ class PrivacySettingsFragment :
                 true
             }
 
+        findPreference<ListPreference>(CorsacPreferences.KEY_COOKIE_BANNER_MODE)
+            ?.setOnPreferenceChangeListener { _, newValue ->
+                val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
+                runtimeManager?.persistRuntimeConfigPrefs(
+                    CorsacPreferences(requireContext()),
+                    cookieBannerMode = mode,
+                )
+                if (runtimeManager != null && runtimeManager.isInitialized) {
+                    val cbMode = GeckoRuntimeManager.mapCookieBannerMode(mode)
+                    val cbGlobal = cbMode !=
+                        org.mozilla.geckoview.ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED
+                    runtimeManager.updateSettings(
+                        cookieBannerMode = cbMode,
+                        cookieBannerModePrivateBrowsing = cbMode,
+                        cookieBannerGlobalRulesEnabled = cbGlobal,
+                        cookieBannerGlobalRulesSubFramesEnabled = cbGlobal,
+                    )
+                }
+                true
+            }
+
         findPreference<ListPreference>(CorsacPreferences.KEY_QUERY_PARAM_STRIPPING)
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val mode = newValue as? String ?: return@setOnPreferenceChangeListener false
@@ -641,6 +662,8 @@ class PrivacySettingsFragment :
             prefs.trackingProtectionLevel
         findPreference<ListPreference>(CorsacPreferences.KEY_COOKIE_POLICY)?.value =
             prefs.cookiePolicy
+        findPreference<ListPreference>(CorsacPreferences.KEY_COOKIE_BANNER_MODE)?.value =
+            prefs.cookieBannerMode
         findPreference<ListPreference>(CorsacPreferences.KEY_QUERY_PARAM_STRIPPING)?.value =
             prefs.queryParameterStrippingMode
         findPreference<ListPreference>(CorsacPreferences.KEY_BOUNCE_TRACKING_PROTECTION)?.value =

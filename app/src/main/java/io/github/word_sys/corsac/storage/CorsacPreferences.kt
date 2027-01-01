@@ -377,6 +377,16 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putString(KEY_COOKIE_POLICY, normalized).apply()
         }
 
+    var cookieBannerMode: String
+        get() = normalizeCookieBannerMode(
+            prefs.getString(KEY_COOKIE_BANNER_MODE, COOKIE_BANNER_OFF),
+        )
+        set(value) {
+            prefs.edit()
+                .putString(KEY_COOKIE_BANNER_MODE, normalizeCookieBannerMode(value))
+                .apply()
+        }
+
     var queryParameterStrippingMode: String
         get() = when (prefs.getString(KEY_QUERY_PARAM_STRIPPING, QUERY_STRIPPING_OFF)) {
             QUERY_STRIPPING_PRIVATE -> QUERY_STRIPPING_PRIVATE
@@ -638,6 +648,7 @@ class CorsacPreferences(context: Context) {
         val editor = prefs.edit()
             .putString(KEY_TRACKING_PROTECTION, spec.trackingProtectionLevel)
             .putString(KEY_COOKIE_POLICY, spec.cookiePolicy)
+            .putString(KEY_COOKIE_BANNER_MODE, spec.cookieBannerMode)
             .putString(KEY_QUERY_PARAM_STRIPPING, spec.queryParameterStrippingMode)
             .putString(KEY_BOUNCE_TRACKING_PROTECTION, spec.bounceTrackingProtectionMode)
             .putString(KEY_FINGERPRINTING_PROTECTION, spec.fingerprintingProtectionMode)
@@ -847,6 +858,7 @@ class CorsacPreferences(context: Context) {
         const val KEY_SEARCH_SUGGESTIONS_PRIVATE = "pref_search_suggestions_private"
         const val KEY_TRACKING_PROTECTION = "pref_tracking_protection"
         const val KEY_COOKIE_POLICY = "pref_cookie_policy"
+        const val KEY_COOKIE_BANNER_MODE = "pref_cookie_banner_mode"
         const val KEY_QUERY_PARAM_STRIPPING = "pref_query_param_stripping"
         const val KEY_STRIP_TRACKING_ON_SHARE = "pref_strip_tracking_on_share"
         const val KEY_BOUNCE_TRACKING_PROTECTION = "pref_bounce_tracking_protection"
@@ -886,6 +898,7 @@ class CorsacPreferences(context: Context) {
         val RUNTIME_SETTING_KEYS: Set<String> = setOf(
             KEY_TRACKING_PROTECTION,
             KEY_COOKIE_POLICY,
+            KEY_COOKIE_BANNER_MODE,
             KEY_QUERY_PARAM_STRIPPING,
             KEY_BOUNCE_TRACKING_PROTECTION,
             KEY_FINGERPRINTING_PROTECTION,
@@ -931,6 +944,15 @@ class CorsacPreferences(context: Context) {
         const val COOKIE_ISOLATE_TRACKERS = "isolate_trackers"
         const val COOKIE_BLOCK_THIRD_PARTY = "block_third_party"
         const val COOKIE_BLOCK_ALL = "block_all"
+        const val COOKIE_BANNER_OFF = "off"
+        const val COOKIE_BANNER_REJECT = "reject"
+        const val COOKIE_BANNER_REJECT_OR_ACCEPT = "reject_or_accept"
+
+        fun normalizeCookieBannerMode(raw: String?): String = when (raw) {
+            COOKIE_BANNER_REJECT -> COOKIE_BANNER_REJECT
+            COOKIE_BANNER_REJECT_OR_ACCEPT -> COOKIE_BANNER_REJECT_OR_ACCEPT
+            else -> COOKIE_BANNER_OFF
+        }
         const val QUERY_STRIPPING_OFF = "off"
         const val QUERY_STRIPPING_PRIVATE = "private_only"
         const val QUERY_STRIPPING_ALWAYS = "always"

@@ -361,4 +361,51 @@ class GeckoRuntimeManagerTest {
         assertTrue(yaml.contains("dom.script_loader.disk_cache_delay_ms: 4000"))
         assertTrue(yaml.contains("javascript.options.compact_on_user_inactive_delay: 60000"))
     }
+
+    @Test
+    fun cookieBannerModeMappingAndYamlEmissionWorkCorrectly() {
+        assertEquals(
+            org.mozilla.geckoview.ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED,
+            GeckoRuntimeManager.mapCookieBannerMode(io.github.word_sys.corsac.storage.CorsacPreferences.COOKIE_BANNER_OFF),
+        )
+        assertEquals(
+            org.mozilla.geckoview.ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT,
+            GeckoRuntimeManager.mapCookieBannerMode(io.github.word_sys.corsac.storage.CorsacPreferences.COOKIE_BANNER_REJECT),
+        )
+        assertEquals(
+            org.mozilla.geckoview.ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT_OR_ACCEPT,
+            GeckoRuntimeManager.mapCookieBannerMode(io.github.word_sys.corsac.storage.CorsacPreferences.COOKIE_BANNER_REJECT_OR_ACCEPT),
+        )
+        assertEquals(
+            org.mozilla.geckoview.ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED,
+            GeckoRuntimeManager.mapCookieBannerMode("unknown"),
+        )
+
+        val offYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            cookieBannerMode = io.github.word_sys.corsac.storage.CorsacPreferences.COOKIE_BANNER_OFF,
+        )
+        assertTrue(offYaml.contains("  cookiebanners.service.mode: 0\n"))
+        assertTrue(offYaml.contains("  cookiebanners.service.mode.privateBrowsing: 0\n"))
+        assertTrue(offYaml.contains("  cookiebanners.service.enableGlobalRules: false\n"))
+        assertTrue(offYaml.contains("  cookiebanners.service.enableGlobalRules.subFrames: false\n"))
+
+        val rejectYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            cookieBannerMode = io.github.word_sys.corsac.storage.CorsacPreferences.COOKIE_BANNER_REJECT,
+        )
+        assertTrue(rejectYaml.contains("  cookiebanners.service.mode: 1\n"))
+        assertTrue(rejectYaml.contains("  cookiebanners.service.mode.privateBrowsing: 1\n"))
+        assertTrue(rejectYaml.contains("  cookiebanners.service.enableGlobalRules: true\n"))
+        assertTrue(rejectYaml.contains("  cookiebanners.service.enableGlobalRules.subFrames: true\n"))
+
+        val rejectOrAcceptYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            cookieBannerMode = io.github.word_sys.corsac.storage.CorsacPreferences.COOKIE_BANNER_REJECT_OR_ACCEPT,
+        )
+        assertTrue(rejectOrAcceptYaml.contains("  cookiebanners.service.mode: 2\n"))
+        assertTrue(rejectOrAcceptYaml.contains("  cookiebanners.service.mode.privateBrowsing: 2\n"))
+        assertTrue(rejectOrAcceptYaml.contains("  cookiebanners.service.enableGlobalRules: true\n"))
+        assertTrue(rejectOrAcceptYaml.contains("  cookiebanners.service.enableGlobalRules.subFrames: true\n"))
+    }
 }

@@ -113,6 +113,7 @@ class BackupRepositoryTest {
         prefs.uiShapeStyle = UiShapeStyle.PILL
         prefs.toolbarDensity = ToolbarDensity.COMFORTABLE
         prefs.showCardBorders = false
+        prefs.cookieBannerMode = CorsacPreferences.COOKIE_BANNER_REJECT
 
         val t1 = sampleTheme(id = "custom-alpha", name = "Alpine Night")
         val t2 = sampleTheme(
@@ -143,6 +144,7 @@ class BackupRepositoryTest {
         assertEquals(UiShapeStyle.PILL, restoredPrefs.uiShapeStyle)
         assertEquals(ToolbarDensity.COMFORTABLE, restoredPrefs.toolbarDensity)
         assertFalse(restoredPrefs.showCardBorders)
+        assertEquals(CorsacPreferences.COOKIE_BANNER_REJECT, restoredPrefs.cookieBannerMode)
 
         restoredStore.invalidateCache()
         assertEquals(2, restoredStore.getAll().size)
@@ -192,6 +194,7 @@ class BackupRepositoryTest {
         localPrefs.uiShapeStyle = UiShapeStyle.ROUNDED
         localPrefs.toolbarDensity = ToolbarDensity.COMFORTABLE
         localPrefs.showCardBorders = false
+        localPrefs.cookieBannerMode = CorsacPreferences.COOKIE_BANNER_REJECT_OR_ACCEPT
         ThemeController.setActiveCustomTheme(context, localTheme)
 
         val legacyPayload = JSONObject().apply {
@@ -221,6 +224,10 @@ class BackupRepositoryTest {
         assertEquals(UiShapeStyle.ROUNDED, CorsacPreferences(context).uiShapeStyle)
         assertEquals(ToolbarDensity.COMFORTABLE, CorsacPreferences(context).toolbarDensity)
         assertFalse(CorsacPreferences(context).showCardBorders)
+        assertEquals(
+            CorsacPreferences.COOKIE_BANNER_REJECT_OR_ACCEPT,
+            CorsacPreferences(context).cookieBannerMode,
+        )
         assertEquals(localTheme, ThemeController.getActiveCustomTheme(context))
         assertEquals(1, localStore.getAll().size)
     }

@@ -82,6 +82,42 @@ class CorsacPreferencesListenerTest {
         assertEquals(ContentBlocking.CookieBehavior.ACCEPT_NONE, updates.last().cookieBehavior)
         assertEquals(ContentBlocking.CookieBehavior.ACCEPT_NONE, updates.last().cookieBehaviorPrivateMode)
 
+        prefs.cookieBannerMode = CorsacPreferences.COOKIE_BANNER_REJECT
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT,
+            updates.last().cookieBannerMode,
+        )
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT,
+            updates.last().cookieBannerModePrivateBrowsing,
+        )
+        assertEquals(true, updates.last().cookieBannerGlobalRulesEnabled)
+        assertEquals(true, updates.last().cookieBannerGlobalRulesSubFramesEnabled)
+
+        prefs.cookieBannerMode = CorsacPreferences.COOKIE_BANNER_REJECT_OR_ACCEPT
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT_OR_ACCEPT,
+            updates.last().cookieBannerMode,
+        )
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT_OR_ACCEPT,
+            updates.last().cookieBannerModePrivateBrowsing,
+        )
+        assertEquals(true, updates.last().cookieBannerGlobalRulesEnabled)
+        assertEquals(true, updates.last().cookieBannerGlobalRulesSubFramesEnabled)
+
+        prefs.cookieBannerMode = CorsacPreferences.COOKIE_BANNER_OFF
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED,
+            updates.last().cookieBannerMode,
+        )
+        assertEquals(
+            ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED,
+            updates.last().cookieBannerModePrivateBrowsing,
+        )
+        assertEquals(false, updates.last().cookieBannerGlobalRulesEnabled)
+        assertEquals(false, updates.last().cookieBannerGlobalRulesSubFramesEnabled)
+
         prefs.queryParameterStrippingMode = CorsacPreferences.QUERY_STRIPPING_PRIVATE
         assertEquals(false, updates.last().queryParameterStrippingEnabled)
         assertEquals(true, updates.last().queryParameterStrippingPrivateBrowsingEnabled)

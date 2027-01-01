@@ -98,6 +98,10 @@ class GeckoRuntimeManager(context: Context) {
         val safeBrowsingRealTimeEnabled: Boolean? = null,
         val cookieBehavior: Int? = null,
         val cookieBehaviorPrivateMode: Int? = null,
+        val cookieBannerMode: Int? = null,
+        val cookieBannerModePrivateBrowsing: Int? = null,
+        val cookieBannerGlobalRulesEnabled: Boolean? = null,
+        val cookieBannerGlobalRulesSubFramesEnabled: Boolean? = null,
         val queryParameterStrippingEnabled: Boolean? = null,
         val queryParameterStrippingPrivateBrowsingEnabled: Boolean? = null,
         val bounceTrackingProtectionMode: Int? = null,
@@ -178,6 +182,9 @@ class GeckoRuntimeManager(context: Context) {
             persistRuntimeConfigPrefs(prefs)
             return
         }
+        if (key == CorsacPreferences.KEY_COOKIE_BANNER_MODE) {
+            persistRuntimeConfigPrefs(prefs)
+        }
         val update = computeRuntimeUpdate(key, prefs, appContext) ?: return
         val override = onApplyRuntimeUpdate
         if (override != null) {
@@ -197,6 +204,10 @@ class GeckoRuntimeManager(context: Context) {
                 safeBrowsingRealTimeEnabled = update.safeBrowsingRealTimeEnabled,
                 cookieBehavior = update.cookieBehavior,
                 cookieBehaviorPrivateMode = update.cookieBehaviorPrivateMode,
+                cookieBannerMode = update.cookieBannerMode,
+                cookieBannerModePrivateBrowsing = update.cookieBannerModePrivateBrowsing,
+                cookieBannerGlobalRulesEnabled = update.cookieBannerGlobalRulesEnabled,
+                cookieBannerGlobalRulesSubFramesEnabled = update.cookieBannerGlobalRulesSubFramesEnabled,
                 queryParameterStrippingEnabled = update.queryParameterStrippingEnabled,
                 queryParameterStrippingPrivateBrowsingEnabled =
                     update.queryParameterStrippingPrivateBrowsingEnabled,
@@ -234,6 +245,7 @@ class GeckoRuntimeManager(context: Context) {
                 performanceMode = prefs.enginePerformanceMode,
                 graphicsCompatibilityMode = prefs.graphicsCompatibilityMode,
                 av1VideoCodecPolicy = prefs.av1VideoCodecPolicy,
+                cookieBannerMode = prefs.cookieBannerMode,
             )
             val settings = buildRuntimeSettings(prefs, configFile, trrMode, trrUri)
 
@@ -254,6 +266,9 @@ class GeckoRuntimeManager(context: Context) {
     ): GeckoRuntimeSettings {
         val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
+        val cookieBannerMode = mapCookieBannerMode(prefs.cookieBannerMode)
+        val enableCookieBannerGlobalRules =
+            cookieBannerMode != ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED
         val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
         val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
         val sb = mapSafeBrowsing(prefs.safeBrowsingEnabled, prefs.safeBrowsingRealTimeEnabled)
@@ -266,6 +281,10 @@ class GeckoRuntimeManager(context: Context) {
             .safeBrowsingRealTimeEnabled(sb.realTimeEnabled)
             .cookieBehavior(cookieBehavior)
             .cookieBehaviorPrivateMode(cookieBehavior)
+            .cookieBannerHandlingMode(cookieBannerMode)
+            .cookieBannerHandlingModePrivateBrowsing(cookieBannerMode)
+            .cookieBannerGlobalRulesEnabled(enableCookieBannerGlobalRules)
+            .cookieBannerGlobalRulesSubFramesEnabled(enableCookieBannerGlobalRules)
             .queryParameterStrippingEnabled(qpsNormal)
             .queryParameterStrippingPrivateBrowsingEnabled(qpsPrivate)
             .queryParameterStrippingStripList(DEFAULT_QUERY_STRIP_LIST)
@@ -325,6 +344,10 @@ class GeckoRuntimeManager(context: Context) {
         safeBrowsingRealTimeEnabled: Boolean? = null,
         cookieBehavior: Int? = null,
         cookieBehaviorPrivateMode: Int? = null,
+        cookieBannerMode: Int? = null,
+        cookieBannerModePrivateBrowsing: Int? = null,
+        cookieBannerGlobalRulesEnabled: Boolean? = null,
+        cookieBannerGlobalRulesSubFramesEnabled: Boolean? = null,
         queryParameterStrippingEnabled: Boolean? = null,
         queryParameterStrippingPrivateBrowsingEnabled: Boolean? = null,
         bounceTrackingProtectionMode: Int? = null,
@@ -372,6 +395,12 @@ class GeckoRuntimeManager(context: Context) {
         safeBrowsingRealTimeEnabled?.let { blocking.setSafeBrowsingRealTimeEnabled(it) }
         cookieBehavior?.let { blocking.setCookieBehavior(it) }
         cookieBehaviorPrivateMode?.let { blocking.setCookieBehaviorPrivateMode(it) }
+        cookieBannerMode?.let { blocking.setCookieBannerMode(it) }
+        cookieBannerModePrivateBrowsing?.let { blocking.setCookieBannerModePrivateBrowsing(it) }
+        cookieBannerGlobalRulesEnabled?.let { blocking.setCookieBannerGlobalRulesEnabled(it) }
+        cookieBannerGlobalRulesSubFramesEnabled?.let {
+            blocking.setCookieBannerGlobalRulesSubFramesEnabled(it)
+        }
         queryParameterStrippingEnabled?.let { blocking.setQueryParameterStrippingEnabled(it) }
         queryParameterStrippingPrivateBrowsingEnabled?.let {
             blocking.setQueryParameterStrippingPrivateBrowsingEnabled(it)
@@ -461,6 +490,9 @@ class GeckoRuntimeManager(context: Context) {
         if (!isInitialized) return
         val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
+        val cookieBannerMode = mapCookieBannerMode(prefs.cookieBannerMode)
+        val enableCookieBannerGlobalRules =
+            cookieBannerMode != ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED
         val (qpsNormal, qpsPrivate) = mapQueryParameterStripping(prefs.queryParameterStrippingMode)
         val btpMode = mapBounceTrackingProtectionMode(prefs.bounceTrackingProtectionMode)
         val sb = mapSafeBrowsing(prefs.safeBrowsingEnabled, prefs.safeBrowsingRealTimeEnabled)
@@ -478,6 +510,10 @@ class GeckoRuntimeManager(context: Context) {
             safeBrowsingRealTimeEnabled = sb.realTimeEnabled,
             cookieBehavior = cookieBehavior,
             cookieBehaviorPrivateMode = cookieBehavior,
+            cookieBannerMode = cookieBannerMode,
+            cookieBannerModePrivateBrowsing = cookieBannerMode,
+            cookieBannerGlobalRulesEnabled = enableCookieBannerGlobalRules,
+            cookieBannerGlobalRulesSubFramesEnabled = enableCookieBannerGlobalRules,
             queryParameterStrippingEnabled = qpsNormal,
             queryParameterStrippingPrivateBrowsingEnabled = qpsPrivate,
             bounceTrackingProtectionMode = btpMode,
@@ -551,6 +587,7 @@ class GeckoRuntimeManager(context: Context) {
             performanceMode = prefs.enginePerformanceMode,
             graphicsCompatibilityMode = prefs.graphicsCompatibilityMode,
             av1VideoCodecPolicy = prefs.av1VideoCodecPolicy,
+            cookieBannerMode = prefs.cookieBannerMode,
         )
     }
 
@@ -576,6 +613,7 @@ class GeckoRuntimeManager(context: Context) {
         performanceMode: String = prefs.enginePerformanceMode,
         graphicsCompatibilityMode: String = prefs.graphicsCompatibilityMode,
         av1VideoCodecPolicy: String = prefs.av1VideoCodecPolicy,
+        cookieBannerMode: String = prefs.cookieBannerMode,
     ) {
         ensureRuntimeConfigFile(
             sendDoNotTrack = sendDoNotTrack,
@@ -590,6 +628,7 @@ class GeckoRuntimeManager(context: Context) {
             performanceMode = performanceMode,
             graphicsCompatibilityMode = graphicsCompatibilityMode,
             av1VideoCodecPolicy = av1VideoCodecPolicy,
+            cookieBannerMode = cookieBannerMode,
         )
     }
 
@@ -660,6 +699,7 @@ class GeckoRuntimeManager(context: Context) {
         performanceMode: String,
         graphicsCompatibilityMode: String = CorsacPreferences.GRAPHICS_MODE_AUTO,
         av1VideoCodecPolicy: String = CorsacPreferences.AV1_POLICY_HARDWARE_ONLY,
+        cookieBannerMode: String = CorsacPreferences.COOKIE_BANNER_OFF,
     ): File {
         val tuning = resolveDeviceTuningProfile(appContext, performanceMode)
         val cachedGpu = GpuCompatibilityDetector.getInMemoryCached()
@@ -680,6 +720,7 @@ class GeckoRuntimeManager(context: Context) {
                 graphicsCompatibilityMode = graphicsCompatibilityMode,
                 hasHardwareAv1Decoder = cachedMedia.hasHardwareAv1Decoder,
                 av1VideoCodecPolicy = av1VideoCodecPolicy,
+                cookieBannerMode = cookieBannerMode,
             )
             val cachedFile = cachedConfigFile
             if (cachedFile != null && cachedConfigYaml == fastYaml) {
@@ -704,6 +745,7 @@ class GeckoRuntimeManager(context: Context) {
                 graphicsCompatibilityMode = graphicsCompatibilityMode,
                 hasHardwareAv1Decoder = hasHardwareAv1,
                 av1VideoCodecPolicy = av1VideoCodecPolicy,
+                cookieBannerMode = cookieBannerMode,
             )
             val cachedFile = cachedConfigFile
             if (cachedFile != null && cachedConfigYaml == yaml) {
@@ -1048,6 +1090,7 @@ class GeckoRuntimeManager(context: Context) {
             graphicsCompatibilityMode: String = CorsacPreferences.GRAPHICS_MODE_AUTO,
             hasHardwareAv1Decoder: Boolean = false,
             av1VideoCodecPolicy: String = CorsacPreferences.AV1_POLICY_HARDWARE_ONLY,
+            cookieBannerMode: String = CorsacPreferences.COOKIE_BANNER_OFF,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
@@ -1059,6 +1102,9 @@ class GeckoRuntimeManager(context: Context) {
                 policy = av1VideoCodecPolicy,
                 hasHardwareAv1Decoder = hasHardwareAv1Decoder,
             )
+            val cookieBannerModeValue = mapCookieBannerMode(cookieBannerMode)
+            val cookieBannerGlobalRules =
+                cookieBannerModeValue != ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED
             val gpuPolicy = GpuCompatibilityDetector.resolvePolicy(
                 profile = gpuProfile,
                 tuning = tuning,
@@ -1147,7 +1193,11 @@ class GeckoRuntimeManager(context: Context) {
                 "  media.peerconnection.ice.proxy_only_if_behind_proxy: ${webrtc.proxyOnlyIfBehindProxy}\n" +
                 "  network.http.referer.XOriginTrimmingPolicy: $refererTrim\n" +
                 "  privacy.donottrackheader.enabled: $sendDoNotTrack\n" +
-                "  privacy.resistFingerprinting: $resistFingerprinting\n"
+                "  privacy.resistFingerprinting: $resistFingerprinting\n" +
+                "  cookiebanners.service.mode: $cookieBannerModeValue\n" +
+                "  cookiebanners.service.mode.privateBrowsing: $cookieBannerModeValue\n" +
+                "  cookiebanners.service.enableGlobalRules: $cookieBannerGlobalRules\n" +
+                "  cookiebanners.service.enableGlobalRules.subFrames: $cookieBannerGlobalRules\n"
         }
 
         private fun buildProxyYamlBlock(proxyConfig: ProxyConfig): String {
@@ -1241,6 +1291,15 @@ class GeckoRuntimeManager(context: Context) {
                 ContentBlocking.CookieBehavior.ACCEPT_NONE
             else ->
                 ContentBlocking.CookieBehavior.ACCEPT_FIRST_PARTY_AND_ISOLATE_OTHERS
+        }
+
+        fun mapCookieBannerMode(mode: String): Int = when (mode) {
+            CorsacPreferences.COOKIE_BANNER_REJECT ->
+                ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT
+            CorsacPreferences.COOKIE_BANNER_REJECT_OR_ACCEPT ->
+                ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_REJECT_OR_ACCEPT
+            else ->
+                ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED
         }
 
         fun mapHttpsOnlyMode(mode: String): Int = when (mode) {
@@ -1341,6 +1400,17 @@ class GeckoRuntimeManager(context: Context) {
                 RuntimeSettingUpdate(
                     cookieBehavior = behavior,
                     cookieBehaviorPrivateMode = behavior,
+                )
+            }
+            CorsacPreferences.KEY_COOKIE_BANNER_MODE -> {
+                val cbMode = mapCookieBannerMode(prefs.cookieBannerMode)
+                val cbGlobal =
+                    cbMode != ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED
+                RuntimeSettingUpdate(
+                    cookieBannerMode = cbMode,
+                    cookieBannerModePrivateBrowsing = cbMode,
+                    cookieBannerGlobalRulesEnabled = cbGlobal,
+                    cookieBannerGlobalRulesSubFramesEnabled = cbGlobal,
                 )
             }
             CorsacPreferences.KEY_QUERY_PARAM_STRIPPING -> {
