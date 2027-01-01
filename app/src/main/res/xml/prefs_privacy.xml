@@ -178,6 +178,15 @@
             app:summary="@string/pref_default_javascript_summary"
             app:title="@string/pref_default_javascript_title" />
 
+        <ListPreference
+            app:defaultValue="block_audio"
+            app:entries="@array/pref_autoplay_policy_entries"
+            app:entryValues="@array/pref_autoplay_policy_values"
+            app:iconSpaceReserved="false"
+            app:key="pref_autoplay_policy"
+            app:title="@string/pref_autoplay_policy_title"
+            app:useSimpleSummaryProvider="true" />
+
         <Preference
             app:fragment="io.github.word_sys.corsac.ui.settings.SitePermissionsSettingsFragment"
             app:iconSpaceReserved="false"

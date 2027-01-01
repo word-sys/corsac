@@ -269,6 +269,7 @@ class BackupRepository(
         put("enginePerformanceMode", preferences.enginePerformanceMode)
         put("imageLoadingPolicy", preferences.imageLoadingPolicy)
         put("defaultJavascriptEnabled", preferences.defaultJavascriptEnabled)
+        put("autoplayPolicy", preferences.autoplayPolicy.prefValue)
         put("hardenedJsNoJitEnabled", preferences.hardenedJsNoJitEnabled)
         preferences.appThemeValue?.let { put("appTheme", it) }
         put("uiShapeStyle", preferences.uiShapeStyle.prefValue)
@@ -332,6 +333,7 @@ class BackupRepository(
         if (obj.has("enginePerformanceMode")) { preferences.enginePerformanceMode = obj.optString("enginePerformanceMode"); applied++ }
         if (obj.has("imageLoadingPolicy")) { preferences.imageLoadingPolicy = obj.optString("imageLoadingPolicy"); applied++ }
         if (obj.has("defaultJavascriptEnabled")) { preferences.defaultJavascriptEnabled = obj.optBoolean("defaultJavascriptEnabled"); applied++ }
+        if (obj.has("autoplayPolicy")) { preferences.autoplayPolicy = AutoplayPolicy.fromPrefValue(obj.optString("autoplayPolicy")); applied++ }
         if (obj.has("hardenedJsNoJitEnabled")) { preferences.hardenedJsNoJitEnabled = obj.optBoolean("hardenedJsNoJitEnabled"); applied++ }
         val rawAppTheme = when {
             obj.has("appTheme") -> obj.optString("appTheme", "")

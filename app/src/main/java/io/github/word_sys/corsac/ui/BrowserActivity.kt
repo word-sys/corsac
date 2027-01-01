@@ -49,6 +49,7 @@ import io.github.word_sys.corsac.extensions.CorsacActionDelegate
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
 import io.github.word_sys.corsac.media.BackgroundMediaController
+import io.github.word_sys.corsac.storage.AutoplayPolicy
 import io.github.word_sys.corsac.storage.ClearDataOptions
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
@@ -788,6 +789,14 @@ class BrowserActivity :
                     ),
                     onUserAgentChanged = { selection ->
                         updateUserAgentForSession(session, selection)
+                    },
+                    defaultAutoplayPolicy = app.preferences.autoplayPolicy,
+                    autoplayOverride = app.sitePermissionRepository.getCachedAutoplayPolicy(
+                        session.state.url,
+                        session.isPrivate,
+                    ),
+                    onAutoplayPolicyChanged = { policy ->
+                        updateAutoplayPolicyForSession(session, policy)
                     },
                 )
             }
@@ -3389,6 +3398,21 @@ class BrowserActivity :
             zoomPercent = zoomPercent,
             javascriptAllowed = javascriptAllowed,
         )
+    }
+
+    private fun updateAutoplayPolicyForSession(
+        session: CorsacSession,
+        policy: AutoplayPolicy?,
+    ) {
+        val app = CorsacApplication.from(this)
+        val url = session.state.url
+        val isPrivate = session.isPrivate
+        lifecycleScope.launch {
+            app.sitePermissionRepository.setAutoplayPolicy(url, policy, isPrivate)
+            if (!isDestroyed && activeSession?.tabId == session.tabId) {
+                session.reload()
+            }
+        }
     }
 
     private fun updateZoomForSession(session: CorsacSession, zoomPercent: Int) {

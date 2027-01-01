@@ -285,6 +285,41 @@
     </LinearLayout>
 
     <LinearLayout
+        android:id="@+id/security_autoplay_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:minHeight="@dimen/touch_target_min"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/security_autoplay_label"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/security_autoplay_label"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textSize="14sp" />
+
+        <TextView
+            android:id="@+id/security_autoplay_selector"
+            android:layout_width="wrap_content"
+            android:layout_height="32dp"
+            android:clickable="true"
+            android:ellipsize="end"
+            android:focusable="true"
+            android:gravity="center"
+            android:maxWidth="188dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:singleLine="true"
+            android:textColor="?attr/corsacChromeTextPrimary"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+    </LinearLayout>
+
+    <LinearLayout
         android:id="@+id/security_https_only_section"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

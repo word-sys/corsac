@@ -156,6 +156,7 @@ class CorsacApplication : Application() {
                 httpsOnlyBypassStore.clearPrivate()
                 siteJavaScriptStore.clearPrivate()
                 sitePreferencesStore.clearPrivate()
+                sitePermissionRepository.clearPrivateAutoplayPolicies()
             }
             memoryPressureManager.tabStoreProvider = { manager.tabStore }
             memoryPressureManager.sessionPoolProvider = { manager.sessionPool }
@@ -329,6 +330,7 @@ class CorsacApplication : Application() {
                         .getOrDefault(emptyList())
                     runCatching { siteJavaScriptStore.preloadFrom(allSitePerms) }
                     runCatching { sitePreferencesStore.preloadFrom(allSitePerms) }
+                    runCatching { sitePermissionRepository.preloadAutoplayFrom(allSitePerms) }
                     runCatching { faviconCache.sweepDiskCache() }
                     runCatching {
                         if (tabManagerInitialized) {

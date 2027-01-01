@@ -57,6 +57,30 @@ enum class SitePermissionPolicy(val prefValue: String) {
     }
 }
 
+enum class AutoplayPolicy(
+    val prefValue: String,
+    val audibleAllowed: Boolean,
+    val inaudibleAllowed: Boolean,
+) {
+    ALLOW("allow", audibleAllowed = true, inaudibleAllowed = true),
+    BLOCK_AUDIO("block_audio", audibleAllowed = false, inaudibleAllowed = true),
+    BLOCK_AUDIO_AND_VIDEO("block_all", audibleAllowed = false, inaudibleAllowed = false),
+    ;
+
+    companion object {
+        fun fromPrefValue(value: String?): AutoplayPolicy =
+            values().firstOrNull { it.prefValue.equals(value, ignoreCase = true) }
+                ?: BLOCK_AUDIO
+
+        fun fromPermissions(audibleAllowed: Boolean, inaudibleAllowed: Boolean): AutoplayPolicy =
+            when {
+                audibleAllowed && inaudibleAllowed -> ALLOW
+                !audibleAllowed && inaudibleAllowed -> BLOCK_AUDIO
+                else -> BLOCK_AUDIO_AND_VIDEO
+            }
+    }
+}
+
 enum class SitePermissionType(
     val dbKey: String,
     val prefKey: String,
@@ -726,13 +750,48 @@ class CorsacPreferences(context: Context) {
         }
     }
 
+    fun hasExplicitAutoplayPolicy(): Boolean = prefs.contains(KEY_AUTOPLAY_POLICY)
+
+    var autoplayPolicy: AutoplayPolicy
+        get() {
+            val raw = prefs.getString(KEY_AUTOPLAY_POLICY, null)
+            if (raw != null) {
+                return AutoplayPolicy.fromPrefValue(raw)
+            }
+            val audibleAllowed =
+                getSitePermissionPolicy(SitePermissionType.AUTOPLAY_AUDIBLE) == SitePermissionPolicy.ALLOW
+            val inaudibleAllowed =
+                getSitePermissionPolicy(SitePermissionType.AUTOPLAY_INAUDIBLE) != SitePermissionPolicy.BLOCK
+            return AutoplayPolicy.fromPermissions(audibleAllowed, inaudibleAllowed)
+        }
+        set(value) {
+            prefs.edit()
+                .putString(KEY_AUTOPLAY_POLICY, value.prefValue)
+                .putString(
+                    SitePermissionType.AUTOPLAY_AUDIBLE.prefKey,
+                    if (value.audibleAllowed) SitePermissionPolicy.ALLOW.prefValue else SitePermissionPolicy.BLOCK.prefValue,
+                )
+                .putString(
+                    SitePermissionType.AUTOPLAY_INAUDIBLE.prefKey,
+                    if (value.inaudibleAllowed) SitePermissionPolicy.ALLOW.prefValue else SitePermissionPolicy.BLOCK.prefValue,
+                )
+                .apply()
+        }
+
     fun setSitePermissionPolicy(type: SitePermissionType, policy: SitePermissionPolicy) {
         val effective = if (!type.allowSilentGlobalAllow && policy == SitePermissionPolicy.ALLOW) {
             SitePermissionPolicy.ASK
         } else {
             policy
         }
-        prefs.edit().putString(type.prefKey, effective.prefValue).apply()
+        prefs.edit().apply {
+            putString(type.prefKey, effective.prefValue)
+            if (type == SitePermissionType.AUTOPLAY_AUDIBLE ||
+                type == SitePermissionType.AUTOPLAY_INAUDIBLE
+            ) {
+                remove(KEY_AUTOPLAY_POLICY)
+            }
+        }.apply()
     }
 
     var readerTheme: ReaderTheme
@@ -872,6 +931,7 @@ class CorsacPreferences(context: Context) {
         const val KEY_FINGERPRINTING_PROTECTION = "pref_fingerprinting_protection"
         const val KEY_RESIST_FINGERPRINTING = "pref_resist_fingerprinting"
         const val KEY_DEFAULT_JAVASCRIPT = "pref_default_javascript"
+        const val KEY_AUTOPLAY_POLICY = "pref_autoplay_policy"
         const val KEY_HARDENED_JS_NO_JIT = "pref_hardened_js_no_jit"
         const val KEY_HTTPS_ONLY_MODE = "pref_https_only_mode"
         const val KEY_SAFE_BROWSING = "pref_safe_browsing"

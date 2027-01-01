@@ -8,13 +8,16 @@ import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
+import androidx.preference.ListPreference
 import androidx.preference.Preference
 import androidx.preference.PreferenceCategory
 import androidx.preference.PreferenceFragmentCompat
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.storage.CorsacDatabase
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.SiteJavaScriptStore
+import io.github.word_sys.corsac.storage.SitePermissionPolicy
 import io.github.word_sys.corsac.storage.SitePermissionRepository
 import io.github.word_sys.corsac.storage.SitePermissionType
 import io.github.word_sys.corsac.storage.SitePreferencesStore
@@ -27,6 +30,17 @@ class SitePermissionsSettingsFragment :
 
     override fun onCreatePreferences(savedInstanceState: Bundle?, rootKey: String?) {
         setPreferencesFromResource(R.xml.prefs_site_permissions, rootKey)
+        listOf(
+            SitePermissionType.AUTOPLAY_AUDIBLE,
+            SitePermissionType.AUTOPLAY_INAUDIBLE,
+        ).forEach { type ->
+            findPreference<ListPreference>(type.prefKey)?.setOnPreferenceChangeListener { _, newValue ->
+                val raw = newValue as? String ?: return@setOnPreferenceChangeListener false
+                val policy = SitePermissionPolicy.fromPrefValue(raw, type.defaultPolicy)
+                CorsacPreferences(requireContext()).setSitePermissionPolicy(type, policy)
+                true
+            }
+        }
     }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -37,6 +51,16 @@ class SitePermissionsSettingsFragment :
 
     override fun onResume() {
         super.onResume()
+        context?.let { ctx ->
+            val prefs = CorsacPreferences(ctx)
+            listOf(
+                SitePermissionType.AUTOPLAY_AUDIBLE,
+                SitePermissionType.AUTOPLAY_INAUDIBLE,
+            ).forEach { type ->
+                findPreference<ListPreference>(type.prefKey)?.value =
+                    prefs.getSitePermissionPolicy(type).prefValue
+            }
+        }
         if (view != null) {
             refreshSavedExceptions()
         }

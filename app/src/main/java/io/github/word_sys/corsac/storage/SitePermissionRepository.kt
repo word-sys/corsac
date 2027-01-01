@@ -6,6 +6,7 @@ import io.github.word_sys.corsac.storage.entity.SitePermissionEntity
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -15,6 +16,106 @@ class SitePermissionRepository(
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val clock: () -> Long = { System.currentTimeMillis() },
 ) {
+    private val normalAutoplayOverrides = ConcurrentHashMap<String, AutoplayPolicy>()
+    private val privateAutoplayOverrides = ConcurrentHashMap<String, AutoplayPolicy>()
+
+    fun preloadAutoplayFrom(entries: List<SitePermissionEntity>) {
+        normalAutoplayOverrides.clear()
+        val grouped = HashMap<String, MutableMap<String, Boolean>>()
+        for (entity in entries) {
+            if (entity.permissionType == SitePermissionType.AUTOPLAY_AUDIBLE.dbKey ||
+                entity.permissionType == SitePermissionType.AUTOPLAY_INAUDIBLE.dbKey
+            ) {
+                grouped.getOrPut(entity.origin) { HashMap(2) }[entity.permissionType] =
+                    entity.allowed
+            }
+        }
+        for ((origin, values) in grouped) {
+            val audible = values[SitePermissionType.AUTOPLAY_AUDIBLE.dbKey] ?: false
+            val inaudible = values[SitePermissionType.AUTOPLAY_INAUDIBLE.dbKey] ?: true
+            normalAutoplayOverrides[origin] = AutoplayPolicy.fromPermissions(audible, inaudible)
+        }
+    }
+
+    fun getCachedAutoplayPolicy(origin: String?, isPrivate: Boolean): AutoplayPolicy? {
+        val normalized = normalizeOrigin(origin) ?: return null
+        return if (isPrivate) {
+            privateAutoplayOverrides[normalized]
+        } else {
+            normalAutoplayOverrides[normalized]
+        }
+    }
+
+    fun getPrivateAutoplayPolicy(origin: String?): AutoplayPolicy? {
+        val normalized = normalizeOrigin(origin) ?: return null
+        return privateAutoplayOverrides[normalized]
+    }
+
+    fun setPrivateAutoplayPolicy(origin: String?, policy: AutoplayPolicy?): Boolean {
+        val normalized = normalizeOrigin(origin) ?: return false
+        if (policy == null) {
+            privateAutoplayOverrides.remove(normalized)
+        } else {
+            privateAutoplayOverrides[normalized] = policy
+        }
+        return true
+    }
+
+    fun clearPrivateAutoplayPolicies() {
+        privateAutoplayOverrides.clear()
+    }
+
+    suspend fun getAutoplayPolicy(
+        origin: String,
+        isPrivate: Boolean = false,
+    ): AutoplayPolicy? {
+        if (isPrivate) {
+            return getPrivateAutoplayPolicy(origin)
+        }
+        val normalized = normalizeOrigin(origin) ?: return null
+        val audible = getPermission(normalized, SitePermissionType.AUTOPLAY_AUDIBLE.dbKey)
+        val inaudible = getPermission(normalized, SitePermissionType.AUTOPLAY_INAUDIBLE.dbKey)
+        if (audible == null && inaudible == null) {
+            normalAutoplayOverrides.remove(normalized)
+            return null
+        }
+        val policy = AutoplayPolicy.fromPermissions(
+            audibleAllowed = audible?.allowed ?: false,
+            inaudibleAllowed = inaudible?.allowed ?: true,
+        )
+        normalAutoplayOverrides[normalized] = policy
+        return policy
+    }
+
+    suspend fun setAutoplayPolicy(
+        origin: String,
+        policy: AutoplayPolicy?,
+        isPrivate: Boolean = false,
+    ): Boolean {
+        if (isPrivate) {
+            return setPrivateAutoplayPolicy(origin, policy)
+        }
+        val normalized = normalizeOrigin(origin) ?: return false
+        if (policy == null) {
+            deletePermission(normalized, SitePermissionType.AUTOPLAY_AUDIBLE.dbKey)
+            deletePermission(normalized, SitePermissionType.AUTOPLAY_INAUDIBLE.dbKey)
+            normalAutoplayOverrides.remove(normalized)
+        } else {
+            setPermission(
+                normalized,
+                SitePermissionType.AUTOPLAY_AUDIBLE.dbKey,
+                policy.audibleAllowed,
+            )
+            setPermission(
+                normalized,
+                SitePermissionType.AUTOPLAY_INAUDIBLE.dbKey,
+                policy.inaudibleAllowed,
+            )
+            normalAutoplayOverrides[normalized] = policy
+        }
+        return true
+    }
+
     suspend fun setPermission(
         origin: String,
         permissionType: String,
@@ -65,7 +166,23 @@ class SitePermissionRepository(
         val normalizedOrigin = normalizeOrigin(origin) ?: return@withContext false
         val normalizedType = permissionType.trim()
         if (normalizedType.isEmpty()) return@withContext false
-        dao.delete(normalizedOrigin, normalizedType) > 0
+        val deleted = dao.delete(normalizedOrigin, normalizedType) > 0
+        if (deleted &&
+            (normalizedType == SitePermissionType.AUTOPLAY_AUDIBLE.dbKey ||
+                normalizedType == SitePermissionType.AUTOPLAY_INAUDIBLE.dbKey)
+        ) {
+            val remainingAudible = dao.find(normalizedOrigin, SitePermissionType.AUTOPLAY_AUDIBLE.dbKey)
+            val remainingInaudible = dao.find(normalizedOrigin, SitePermissionType.AUTOPLAY_INAUDIBLE.dbKey)
+            if (remainingAudible == null && remainingInaudible == null) {
+                normalAutoplayOverrides.remove(normalizedOrigin)
+            } else {
+                normalAutoplayOverrides[normalizedOrigin] = AutoplayPolicy.fromPermissions(
+                    audibleAllowed = remainingAudible?.allowed ?: false,
+                    inaudibleAllowed = remainingInaudible?.allowed ?: true,
+                )
+            }
+        }
+        deleted
     }
 
     suspend fun deletePermissionsWithPrefix(
@@ -85,12 +202,15 @@ class SitePermissionRepository(
 
     suspend fun deleteOrigin(origin: String): Int = withContext(ioDispatcher) {
         val normalizedOrigin = normalizeOrigin(origin) ?: return@withContext 0
+        normalAutoplayOverrides.remove(normalizedOrigin)
         dao.deleteOrigin(normalizedOrigin)
     }
 
     suspend fun deleteForHost(host: String): Int = withContext(ioDispatcher) {
         val normalizedHost = host.trim().lowercase(Locale.ROOT)
         if (normalizedHost.isEmpty()) return@withContext 0
+        removeAutoplayForHost(normalAutoplayOverrides, normalizedHost)
+        removeAutoplayForHost(privateAutoplayOverrides, normalizedHost)
         val escaped = escapeLike(normalizedHost)
         dao.deleteForHost(
             host = normalizedHost,
@@ -100,7 +220,28 @@ class SitePermissionRepository(
     }
 
     suspend fun clearAll(): Int = withContext(ioDispatcher) {
+        normalAutoplayOverrides.clear()
+        privateAutoplayOverrides.clear()
         dao.clearAll()
+    }
+
+    private fun removeAutoplayForHost(
+        map: ConcurrentHashMap<String, AutoplayPolicy>,
+        host: String,
+    ) {
+        val exactSuffix = "://$host"
+        val portPrefix = "://$host:"
+        val keysEnum = map.keys()
+        val toRemove = ArrayList<String>()
+        while (keysEnum.hasMoreElements()) {
+            val origin = keysEnum.nextElement()
+            if (origin == host || origin.endsWith(exactSuffix) || origin.contains(portPrefix)) {
+                toRemove.add(origin)
+            }
+        }
+        for (key in toRemove) {
+            map.remove(key)
+        }
     }
 
     companion object {

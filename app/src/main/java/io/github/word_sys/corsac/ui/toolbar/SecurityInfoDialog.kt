@@ -16,6 +16,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogSecurityInfoBinding
 import io.github.word_sys.corsac.databinding.ItemSecurityPermissionBinding
 import io.github.word_sys.corsac.engine.TabState
+import io.github.word_sys.corsac.storage.AutoplayPolicy
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.HttpsOnlyBypassStore
 import io.github.word_sys.corsac.storage.SiteJavaScriptStore
@@ -86,6 +87,9 @@ object SecurityInfoDialog {
         onZoomChanged: ((Int) -> Unit)? = null,
         userAgentSelection: UserAgentSelection = UserAgentSelection(UserAgentPreset.DEFAULT),
         onUserAgentChanged: ((UserAgentSelection) -> Unit)? = null,
+        defaultAutoplayPolicy: AutoplayPolicy = AutoplayPolicy.BLOCK_AUDIO,
+        autoplayOverride: AutoplayPolicy? = null,
+        onAutoplayPolicyChanged: ((AutoplayPolicy?) -> Unit)? = null,
     ): AlertDialog? {
         if (activity.isFinishing || activity.isDestroyed) return null
 
@@ -352,11 +356,62 @@ object SecurityInfoDialog {
             } else {
                 binding.securityUaRow.visibility = View.GONE
             }
+            if (onAutoplayPolicyChanged != null) {
+                val density = activity.resources.displayMetrics.density
+                val strokePx = tokens.strokeWidthPx(density).coerceAtLeast(1)
+                var currentOverride = autoplayOverride
+                binding.securityAutoplayRow.visibility = View.VISIBLE
+                binding.securityAutoplayLabel.setTextColor(tokens.textPrimary)
+                binding.securityAutoplaySelector.setTextColor(tokens.textPrimary)
+                binding.securityAutoplaySelector.background = CorsacDrawableFactory.surface(
+                    context = activity,
+                    fillColor = tokens.surface,
+                    strokeColor = tokens.divider,
+                    shapeStyle = tokens.shapeStyle,
+                    slot = ShapeSlot.SMALL,
+                    strokeWidthPx = strokePx,
+                )
+                binding.securityAutoplaySelector.text =
+                    formatAutoplayLabel(activity, currentOverride, defaultAutoplayPolicy)
+                binding.securityAutoplaySelector.setOnClickListener {
+                    val options = listOf<AutoplayPolicy?>(
+                        null,
+                        AutoplayPolicy.ALLOW,
+                        AutoplayPolicy.BLOCK_AUDIO,
+                        AutoplayPolicy.BLOCK_AUDIO_AND_VIDEO,
+                    )
+                    val labels = arrayOf(
+                        activity.getString(
+                            R.string.security_autoplay_use_default,
+                            autoplayPolicyTitle(activity, defaultAutoplayPolicy),
+                        ),
+                        autoplayPolicyTitle(activity, AutoplayPolicy.ALLOW),
+                        autoplayPolicyTitle(activity, AutoplayPolicy.BLOCK_AUDIO),
+                        autoplayPolicyTitle(activity, AutoplayPolicy.BLOCK_AUDIO_AND_VIDEO),
+                    )
+                    val picker = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
+                        .setTitle(R.string.security_autoplay_label)
+                        .setItems(labels) { _, which ->
+                            val chosen = options[which]
+                            currentOverride = chosen
+                            binding.securityAutoplaySelector.text =
+                                formatAutoplayLabel(activity, currentOverride, defaultAutoplayPolicy)
+                            onAutoplayPolicyChanged(chosen)
+                        }
+                        .setNegativeButton(R.string.action_cancel, null)
+                        .create()
+                    ThemeApplier.applyDialogChrome(picker, activity, tokens)
+                    picker.show()
+                }
+            } else {
+                binding.securityAutoplayRow.visibility = View.GONE
+            }
         } else {
             binding.securityTrackingRow.visibility = View.GONE
             binding.securityJavascriptRow.visibility = View.GONE
             binding.securityZoomRow.visibility = View.GONE
             binding.securityUaRow.visibility = View.GONE
+            binding.securityAutoplayRow.visibility = View.GONE
             binding.securityClearSiteData.visibility = View.GONE
         }
 
@@ -426,7 +481,10 @@ object SecurityInfoDialog {
                 }.getOrDefault(emptyList())
                     .filter {
                         it.permissionType != SiteJavaScriptStore.PERMISSION_TYPE_JAVASCRIPT &&
-                            !SitePreferencesStore.isPreferencePermissionType(it.permissionType)
+                            !SitePreferencesStore.isPreferencePermissionType(it.permissionType) &&
+                            (onAutoplayPolicyChanged == null ||
+                                (it.permissionType != SitePermissionType.AUTOPLAY_AUDIBLE.dbKey &&
+                                    it.permissionType != SitePermissionType.AUTOPLAY_INAUDIBLE.dbKey))
                     }
                 if (activity.isFinishing || activity.isDestroyed) return
                 binding.securityPermissionsList.removeAllViews()
@@ -515,6 +573,22 @@ object SecurityInfoDialog {
             UserAgentPreset.CUSTOM -> activity.getString(R.string.security_ua_preset_custom).removeSuffix("…")
             else -> presetTitle(activity, selection.preset)
         }
+
+    internal fun autoplayPolicyTitle(activity: Activity, policy: AutoplayPolicy): String = when (policy) {
+        AutoplayPolicy.ALLOW -> activity.getString(R.string.security_autoplay_allow)
+        AutoplayPolicy.BLOCK_AUDIO -> activity.getString(R.string.security_autoplay_block_audio)
+        AutoplayPolicy.BLOCK_AUDIO_AND_VIDEO -> activity.getString(R.string.security_autoplay_block_all)
+    }
+
+    internal fun formatAutoplayLabel(
+        activity: Activity,
+        override: AutoplayPolicy?,
+        defaultPolicy: AutoplayPolicy,
+    ): String = if (override == null) {
+        activity.getString(R.string.security_autoplay_default, autoplayPolicyTitle(activity, defaultPolicy))
+    } else {
+        autoplayPolicyTitle(activity, override)
+    }
 
     private fun showCustomUserAgentDialog(
         activity: Activity,

@@ -114,6 +114,13 @@
     <string name="security_ua_preset_chrome_android">Chrome Android</string>
     <string name="security_ua_preset_safari_ios">Safari iOS</string>
     <string name="security_ua_preset_custom">Custom…</string>
+    <string name="pref_autoplay_policy_title">Autoplay media</string>
+    <string name="security_autoplay_label">Autoplay</string>
+    <string name="security_autoplay_default">Default (%1$s)</string>
+    <string name="security_autoplay_use_default">Use default (%1$s)</string>
+    <string name="security_autoplay_allow">Allow</string>
+    <string name="security_autoplay_block_audio">Block Audio</string>
+    <string name="security_autoplay_block_all">Block Audio &amp; Video</string>
     <string name="security_ua_custom_dialog_title">Custom User-Agent</string>
     <string name="security_ua_custom_hint">Mozilla/5.0 …</string>
     <string name="security_ua_custom_apply">Apply</string>

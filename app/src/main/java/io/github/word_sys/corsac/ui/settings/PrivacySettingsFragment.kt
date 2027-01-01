@@ -17,6 +17,7 @@ import androidx.preference.SwitchPreferenceCompat
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import io.github.word_sys.corsac.storage.AutoplayPolicy
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.PrivacyProfile
 import io.github.word_sys.corsac.storage.ProxyConfig
@@ -257,6 +258,17 @@ class PrivacySettingsFragment :
                 ).show()
                 true
             }
+
+        findPreference<ListPreference>(CorsacPreferences.KEY_AUTOPLAY_POLICY)?.apply {
+            val prefs = CorsacPreferences(requireContext())
+            value = prefs.autoplayPolicy.prefValue
+            setOnPreferenceChangeListener { _, newValue ->
+                val raw = newValue as? String ?: return@setOnPreferenceChangeListener false
+                CorsacPreferences(requireContext()).autoplayPolicy =
+                    AutoplayPolicy.fromPrefValue(raw)
+                true
+            }
+        }
 
         bindDohPreferences(runtimeManager)
         bindProxyPreferences(runtimeManager)
@@ -625,6 +637,8 @@ class PrivacySettingsFragment :
     override fun onResume() {
         super.onResume()
         preferenceManager.sharedPreferences?.registerOnSharedPreferenceChangeListener(profileDriftListener)
+        findPreference<ListPreference>(CorsacPreferences.KEY_AUTOPLAY_POLICY)?.value =
+            CorsacPreferences(requireContext()).autoplayPolicy.prefValue
         refreshProfileSummary()
     }
 

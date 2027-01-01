@@ -450,7 +450,35 @@ class SessionPermissionDelegate(
             repository: SitePermissionRepository?,
         ): PermissionDecision {
             if (permissionType == null) return PermissionDecision.PROMPT
-            if (!isPrivate && repository != null) {
+            val isAutoplay = permissionType == SitePermissionType.AUTOPLAY_AUDIBLE ||
+                permissionType == SitePermissionType.AUTOPLAY_INAUDIBLE
+            if (isAutoplay) {
+                if (isPrivate) {
+                    val privateOverride = repository?.getPrivateAutoplayPolicy(origin)
+                    if (privateOverride != null) {
+                        val allowed = if (permissionType == SitePermissionType.AUTOPLAY_AUDIBLE) {
+                            privateOverride.audibleAllowed
+                        } else {
+                            privateOverride.inaudibleAllowed
+                        }
+                        return if (allowed) PermissionDecision.ALLOW else PermissionDecision.DENY
+                    }
+                } else if (repository != null) {
+                    val saved = repository.isAllowed(origin, permissionType.dbKey)
+                    if (saved != null) {
+                        return if (saved) PermissionDecision.ALLOW else PermissionDecision.DENY
+                    }
+                }
+                if (preferences.hasExplicitAutoplayPolicy()) {
+                    val globalPolicy = preferences.autoplayPolicy
+                    val allowed = if (permissionType == SitePermissionType.AUTOPLAY_AUDIBLE) {
+                        globalPolicy.audibleAllowed
+                    } else {
+                        globalPolicy.inaudibleAllowed
+                    }
+                    return if (allowed) PermissionDecision.ALLOW else PermissionDecision.DENY
+                }
+            } else if (!isPrivate && repository != null) {
                 val saved = repository.isAllowed(origin, permissionType.dbKey)
                 if (saved != null) {
                     return if (saved) PermissionDecision.ALLOW else PermissionDecision.DENY

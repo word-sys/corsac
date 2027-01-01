@@ -217,6 +217,17 @@
         <item>block</item>
     </string-array>
 
+    <string-array name="pref_autoplay_policy_entries">
+        <item>Allow audio &amp; video</item>
+        <item>Block audio</item>
+        <item>Block audio &amp; video</item>
+    </string-array>
+    <string-array name="pref_autoplay_policy_values">
+        <item>allow</item>
+        <item>block_audio</item>
+        <item>block_all</item>
+    </string-array>
+
     <string-array name="pref_open_links_entries">
         <item>Ask before opening</item>
         <item>Never</item>
