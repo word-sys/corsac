@@ -1283,3 +1283,113 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 | `v0.5.0` SHA-256 | `2b92c72aacca70f0049be04e36e7df710e1444a6fbcfb7ce95ce3e6a86dbdc85` | — | — | `24b4bf001ef729eb5e6af74818f9afc1ff71d21b4966c06e4e2976869b433a63` | — | — |
 | `v0.6.0` SHA-256 | — | `5f9b48bd06f461d69046a94212997a9369d75c27ef3257c360dce042b21b0f2a` | — | — | `6c524e66c4c8f858bec0afe50f77da94979d367a2acd203a324a2974b4dde6b6` | — |
 | Engine audit status | `PASS` | **`PASS`** (`minSdk=23`, `relr=relrhack-safe(7)`) | — | `PASS` | **`PASS`** (`minSdk=23`, `16 KB`, `relr=relrhack-safe(8)`) | — |
+
+## v0.6.0 — Full 2-Device Live QA & Benchmarks (Galaxy S10+ & Galaxy Note 4 API 23)
+
+- **Date (UTC):** `2027-01-01`
+- **Build Under Test:** Full `v0.6.0` app + pinned `engine-esr153-ddb95fa1bb32-v0.6.0` dual-ABI engine (`FIREFOX_153_9_0esr_RELEASE`, `ddb95fa1bb32`, `17` patches, true 2-stage CS-PGO), R8-minified, resource-shrunk, startup-DEX-split (`DEX_COUNT=2`), refreshed `baseline-prof.txt` & `startup-prof.txt`, debug-signed locally for QA:
+  - `arm64-v8a`: `84,731,440 B` (`80.81 MiB`) unsigned / `84,796,415 B` debug-signed QA (`BASELINE_PROFILE=PRESENT (4612 B)`, `ELF64_16KB_ALIGNMENT=PASS`, startup `classes.dex` `286,976 B` / `classes2.dex` `4,545,468 B`)
+  - `armeabi-v7a`: `81,541,670 B` (`77.76 MiB`) unsigned / `81,609,749 B` debug-signed QA (`BASELINE_PROFILE=PRESENT (4611 B)`)
+- **Test Matrix:** Galaxy S10+ (`SM-G975F`, `arm64-v8a`, Android `12` / API `31`) and Galaxy Note 4 (`SM-N910C`, `armeabi-v7a`, Android `6.0.1` / API `23`). *(Galaxy Tab A `SM-P550` was retired from the routine device matrix; Note 4 covers `armeabi-v7a` and API 23.)*
+
+### Galaxy S10+ (`SM-G975F`, `arm64-v8a`, Android 12) — Benchmarks
+
+- **Conditions:** Enhanced Processing OFF (`sem_enhanced_cpu_responsiveness=0`), ART `speed-profile` compiled, battery `61%` / `23.6°C` at Speedometer start (`64%` / `25.3°C` before Cold Start, `65%` / `26.4°C` after Scroll Jank).
+
+#### Speedometer 3.1 (`scripts/bench-speedometer.sh`, strict 1-tab, `--clean-primary --compare-firefox --baseline 8.46 --runs 3 --cooldown 45`)
+
+| Target | Run 1 | Run 2 | Run 3 | Median | Mean | Median Geomean | Delta vs Reference |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Corsac `v0.6.0` (`arm64-v8a`)** | **`8.68`** | **`8.74`** *(peak `9.25`)* | **`8.70`** *(peak `9.18`)* | **`8.70`** | **`8.70`** | `116.21 ms` | **`+0.24` (`+2.8%`) vs `v0.5.0` (`8.46`) · `+0.01` vs Firefox** |
+| **Firefox (live, `1` non-private tab)** | `8.71` | `8.48` | `8.69` | `8.69` | `8.63` | `115.81 ms` | reference |
+| Corsac `v0.5.0` *(baseline)* | — | — | — | `8.46` | `8.37` | `119.48 ms` | reference |
+
+- **Slowest suites (median run):**
+  - Corsac `v0.6.0`: **`TodoMVC-jQuery=357.7 ms`** (`-62.7 ms` faster than Firefox), `NewsSite-Next=292.4 ms`, `React-Stockcharts-SVG=280.3 ms`, `NewsSite-Nuxt=250.6 ms`, `Iteration-0-Total=182.4 ms`.
+  - Firefox: `TodoMVC-jQuery=420.4 ms`, `React-Stockcharts-SVG=284.8 ms`, `NewsSite-Next=262.9 ms`, `NewsSite-Nuxt=211.6 ms`, `Iteration-0-Total=171.8 ms`.
+
+#### Cold Start, Cold-Link FCP & Scroll Jank (S10+)
+
+| Metric | Min | Median | Max | `v0.5.0` Median | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Cold Start — Clean `about:home` (`TotalTime`) | `234 ms` | **`240 ms`** | `259 ms` | `251 ms` | **`-11 ms` (`-4.4%`)** |
+| Cold Start — Clean `about:home` (`WaitTime`) | `237 ms` | **`242 ms`** | `269 ms` | `252 ms` | **`-10 ms` (`-4.0%`)** |
+| Cold Start — Restored `example.com` (`TotalTime`) | `246 ms` | `269 ms` | `273 ms` | `250 ms` | `+19 ms` (`+7.6%`) |
+| Cold Start — Restored `example.com` (`WaitTime`) | `249 ms` | `271 ms` | `279 ms` | `257 ms` | `+14 ms` (`+5.4%`) |
+| Cold-Link `ColdLaunchToFCP` *(screen awake)* | `1,139.70 ms` | **`1,224.54 ms`** | `1,372.90 ms` | `1,249.12 ms` | **`-24.58 ms` (`-2.0%`)** |
+| Cold-Link `LaunchToHttpReq` | `805.95 ms` | **`876.83 ms`** | `895.73 ms` | `905.64 ms` | **`-28.81 ms` (`-3.2%`)** |
+| Cold-Link `PageFCP` | `264.0 ms` | `328.0 ms` | `388.0 ms` | `316.0 ms` | `+12.0 ms` |
+| Cold-Link `ActivityTotalTime` | `288.0 ms` | `293.0 ms` | `331.0 ms` | `270.0 ms` | `+23.0 ms` |
+| Scroll Jank (`3` runs, `12` swipes, `108–109` frames) | `0.00%` | **`0.00%`** | `0.92%` | `0.00%` | `0.00 pp` |
+| Scroll `p50 / p90 / p95 / p99` (medians) | — | **`9.0 / 11.0 / 12.0 / 13.0 ms`** | — | `8.0 / 11.0 / 11.0 / 14.0 ms` | `-1.0 ms` `p99` |
+
+*(Note: An initial Cold-Link pass with default `screen_off_timeout=60000` hit display-sleep spikes on Runs 2 and 4 (`1,483.29 ms` median, `2,320.1 ms` max); rerunning with `mStayOn=true` eliminated both outliers and restored originals `60000 / 0` afterward.)*
+
+#### Memory (`scripts/bench-memory.sh`, S10+)
+
+| Scenario | Processes | Total PSS | Total RSS | `v0.5.0` PSS | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `idle-home` *(zero Gecko spawn)* | `1` | **`55,637 KB` (`54.33 MiB`)** | `168,786 KB` | `58,980 KB` | **`-3,343 KB` (`-5.7%`)** |
+| `1-tab` (`example.com`, Fission) | `6` | `596,468 KB` (`582.49 MiB`) | `1,309,912 KB` | `567,432 KB` | `+29,036 KB` (`+5.1%`) |
+| `5-tabs` *(example, Wikipedia, GitHub, PDF.js, DuckDuckGo)* | `12` | **`1,292,729 KB` (`1,262.43 MiB`)** | `2,752,884 KB` | `1,493,476 KB` | **`-200,747 KB` (`-13.4%`)** |
+| `5-tabs-after-sleep` *(`Sleep background tabs (4)`)* | **`7`** *(`-5`)* | **`756,343 KB` (`738.62 MiB`)** | `1,593,082 KB` | — | **`-536,386 KB` (`-41.5%` vs `5-tabs`)** |
+
+---
+
+### Galaxy Note 4 (`SM-N910C`, `armeabi-v7a`, Android 6.0.1 / API 23) — Benchmarks
+
+- **Conditions:** Battery `88%` / `22.9°C` at install (`86%` / `21.4°C` before Cold Start, `85%` / `23.1°C` after Scroll Jank, `85%` / `25.6°C` post-QA). Original `screen_off_timeout=60000` and `stay_on_while_plugged_in=0` restored after QA.
+
+#### Speedometer 3.1 (`scripts/bench-speedometer.sh`, strict 1-tab, `--clean-primary --baseline 2.06 --runs 3 --cooldown 60`)
+
+| Run | Score | Delta | Geomean | Peak Iter |
+| :--- | ---: | ---: | ---: | ---: |
+| Run 1/3 | **`2.07`** | `±0.12` | `485.25 ms` | `2.51` |
+| Run 2/3 | **`2.05`** | `±0.13` | `490.63 ms` | `2.53` |
+| Run 3/3 | **`2.05`** | `±0.14` | `491.59 ms` | `2.49` |
+| **Summary** | **`min=2.05 median=2.05 mean=2.06 max=2.07`** | — | **`median=490.63 ms`** | **`2.53`** |
+
+- **Delta vs `v0.5.0` (`2.06`):** `-0.01` (`-0.5%`, steady Exynos 5433 thermal-clamp ceiling).
+- **Slowest suites (median run):** **`TodoMVC-jQuery=1,674.2 ms`** (`-94.1 ms` vs `v0.5.0`'s `1,768.3 ms`), `NewsSite-Next=1,183.7 ms`, `React-Stockcharts-SVG=1,075.4 ms`, `NewsSite-Nuxt=1,054.8 ms`, `Perf-Dashboard=872.4 ms`.
+
+#### Cold Start, Cold-Link FCP & Scroll Jank (Note 4, API 23)
+
+| Metric | Min | Median | Max | `v0.5.0` Median | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Cold Start — Clean `about:home` (`TotalTime`) | `404 ms` | **`420 ms`** | `433 ms` | `435 ms` | **`-15 ms` (`-3.4%`)** |
+| Cold Start — Clean `about:home` (`WaitTime`) | `411 ms` | **`427 ms`** | `440 ms` | `441 ms` | **`-14 ms` (`-3.2%`)** |
+| Cold Start — Restored `example.com` (`TotalTime`) | `397 ms` | **`407 ms`** | `452 ms` | `445 ms` | **`-38 ms` (`-8.5%`)** |
+| Cold Start — Restored `example.com` (`WaitTime`) | `405 ms` | **`415 ms`** | `458 ms` | `454 ms` | **`-39 ms` (`-8.6%`)** |
+| Cold-Link `ColdLaunchToFCP` | `2,119.80 ms` | `2,134.16 ms` | `2,333.16 ms` | `2,108.52 ms` | `+25.64 ms` (`+1.2%`) |
+| Cold-Link `LaunchToHttpReq` | `1,920.41 ms` | `1,926.93 ms` | `2,115.55 ms` | `1,901.88 ms` | `+25.05 ms` |
+| Cold-Link `PageFCP` | `142.0 ms` | `153.0 ms` | `257.0 ms` | `142.0 ms` | `+11.0 ms` |
+| Cold-Link `ActivityTotalTime` | `492.0 ms` | **`497.0 ms`** | `529.0 ms` | `506.0 ms` | **`-9.0 ms` (`-1.8%`)** |
+| Scroll Jank (`3` runs, `120` frames each, `PROFILEDATA`) | `31.67%` | `47.50%` | `62.50%` | `41.67%` | `+5.83 pp` |
+| Scroll `p50 / p90 / p95 / p99` (medians) | — | `14.18 / 20.07 / 20.63 / 27.12 ms` | — | `13.48 / 19.41 / 19.97 / 21.60 ms` | tighter tail vs Run 2 `v0.5.0` |
+
+*(No Android 6.0.1 `TotalTime` idle-window artifact appeared in any run of this suite.)*
+
+#### Memory (`scripts/bench-memory.sh`, Note 4, `Legacy 3 GB` tier)
+
+| Scenario | Processes | Total PSS | Total RSS | Free RAM | `v0.5.0` PSS | Delta |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `idle-home` *(zero Gecko spawn)* | `1` | **`64,287 KB` (`62.78 MiB`)** | `76,456 KB` | `1,724.84 MiB` | `64,609 KB` | **`-322 KB` (`-0.5%`)** |
+| `1-tab` (`example.com`) | `4` | `321,248 KB` (`313.72 MiB`) | `517,576 KB` | `1,528.23 MiB` | `281,133 KB` | `+40,115 KB` (`-20.2%` vs `v0.1.0`) |
+| `5-tabs` *(example, Wikipedia, GitHub, PDF.js, DuckDuckGo)* | `6` | **`595,485 KB` (`581.53 MiB`)** | **`960,820 KB`** | `955.52 MiB` | `616,641 KB` | **`-21,156 KB` (`-3.4%` PSS, `-16.7%` RSS)** |
+| `5-tabs-after-sleep` *(`Sleep background tabs (2)`)* | `6` | **`585,562 KB` (`571.84 MiB`)** | `913,688 KB` | **`1,048.59 MiB`** | — | **`+93.08 MiB` free RAM** |
+
+### Live Feature & Usability QA Matrix (`SM-G975F` API 31 & `SM-N910C` API 23)
+
+| Feature | Galaxy S10+ (API 31) | Galaxy Note 4 (API 23) | Key Evidence |
+| :--- | :--- | :--- | :--- |
+| `about:home` Downloads chip & Downloads v2 UI | **PASS** | **PASS** | Opens `DownloadsFragment` directly with `downloads_search_input`, `ALL/ACTIVE/COMPLETED/FAILED` chips, `Save to: Default Downloads` + `CHANGE` |
+| Native Cookie Banner Auto-Reject | **PASS** | **PASS** | `Cookie banner handling` present in Settings → Privacy |
+| Autoplay Policy (global & per-site) | **PASS** | **PASS** | `Autoplay media` in Privacy + `Autoplay · Default (Block Audio)` in `SecurityInfoDialog` |
+| AwesomeScreen Quick Actions & Autocomplete | **PASS** | **PASS** | `COPY`/`SHARE`/`EDIT` bar rendered; typing `ex` inline-autocompleted to `example.com` |
+| Link Long-Press Background & Container Tab | **PASS** | **PASS** | Local `qa.html`: `Open in background tab` (`Tab opened · SWITCH`, active URL unchanged, count incremented) & `Open in container…` (`Personal`/`Work`/`Social`/`Shopping`/`Disposable`) |
+| Reader Mode Clean URL & Native TTS | **PASS** | **PASS** | Toolbar kept clean `en.wikipedia.org/wiki/Corsac_fox`; `Listen to article` opened native TTS controls (`Speed − 1.00× +`, `Pause`, `Stop`, `Close`) cleanly on both API 31 & API 23 |
+| Picture-in-Picture (PiP) API Guard | **PASS** *(visible + pinned)* | **PASS** *(hidden)* | S10+ entered `mode=pinned` `16/9` (`Rect(712, 2276 - 1384, 2654)`) on `KEYCODE_HOME`; toggle properly hidden on Note 4 API 23 |
+| Theme Studio Live Refresh | **PASS** *(dialog verified)* | **PASS** *(live switch verified)* | `AMOLED Pure Black` switched live without reopen; parent Settings refreshed cleanly |
+| Sleep Background Tabs / Bookmark & Export All | **PASS** | **PASS** | Tab Tray overflow lists `Sleep background tabs`, `Bookmark all tabs`, `Export open tabs`; `Bookmark all tabs` dialog verified |
+| Burn Session Panic Action | **PASS** | **PASS** | Opt-in Privacy toggle enables `Burn session`; confirmation dialog (`BURN & EXIT`) wipes tabs and exits cleanly (`tab_count=1` on relaunch) |
+| Post-QA Logcat Audit | **PASS (`133,345` lines)** | **PASS (`18,991` lines)** | **`0`** `FATAL EXCEPTION`, `SIGSEGV`/`SIGILL`/`SIGABRT`, reflection/`NoSuchMethodError`/`NoSuchFieldError`/`VerifyError`/`UnsatisfiedLinkError`, `ANR`, `lmkd`, or non-stop kills on either device |
