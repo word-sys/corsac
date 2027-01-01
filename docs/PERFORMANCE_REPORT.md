@@ -1288,7 +1288,7 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 
 - **Date (UTC):** `2027-01-01`
 - **Build Under Test:** Full `v0.6.0` app + pinned `engine-esr153-ddb95fa1bb32-v0.6.0` dual-ABI engine (`FIREFOX_153_9_0esr_RELEASE`, `ddb95fa1bb32`, `17` patches, true 2-stage CS-PGO), R8-minified, resource-shrunk, startup-DEX-split (`DEX_COUNT=2`), refreshed `baseline-prof.txt` & `startup-prof.txt`, debug-signed locally for QA:
-  - `arm64-v8a`: `84,731,440 B` (`80.81 MiB`) unsigned / `84,796,415 B` debug-signed QA (`BASELINE_PROFILE=PRESENT (4612 B)`, `ELF64_16KB_ALIGNMENT=PASS`, startup `classes.dex` `286,976 B` / `classes2.dex` `4,545,468 B`)
+  - `arm64-v8a`: `84,731,440 B` (`80.81 MiB`) unsigned / `84,796,415 B` debug-signed QA (`BASELINE_PROFILE=PRESENT (4611 B)`, `ELF64_16KB_ALIGNMENT=PASS`, startup `classes.dex` `286,976 B` / `classes2.dex` `4,545,468 B`)
   - `armeabi-v7a`: `81,541,670 B` (`77.76 MiB`) unsigned / `81,609,749 B` debug-signed QA (`BASELINE_PROFILE=PRESENT (4611 B)`)
 - **Test Matrix:** Galaxy S10+ (`SM-G975F`, `arm64-v8a`, Android `12` / API `31`) and Galaxy Note 4 (`SM-N910C`, `armeabi-v7a`, Android `6.0.1` / API `23`). *(Galaxy Tab A `SM-P550` was retired from the routine device matrix; Note 4 covers `armeabi-v7a` and API 23.)*
 
@@ -1393,3 +1393,14 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 | Sleep Background Tabs / Bookmark & Export All | **PASS** | **PASS** | Tab Tray overflow lists `Sleep background tabs`, `Bookmark all tabs`, `Export open tabs`; `Bookmark all tabs` dialog verified |
 | Burn Session Panic Action | **PASS** | **PASS** | Opt-in Privacy toggle enables `Burn session`; confirmation dialog (`BURN & EXIT`) wipes tabs and exits cleanly (`tab_count=1` on relaunch) |
 | Post-QA Logcat Audit | **PASS (`133,345` lines)** | **PASS (`18,991` lines)** | **`0`** `FATAL EXCEPTION`, `SIGSEGV`/`SIGILL`/`SIGABRT`, reflection/`NoSuchMethodError`/`NoSuchFieldError`/`VerifyError`/`UnsatisfiedLinkError`, `ANR`, `lmkd`, or non-stop kills on either device |
+
+### Final `v0.6.0` Release Verification (`0.6.0-esr153`, `versionCode = 9`)
+
+- **Pipeline:** `./scripts/build-release.sh --abi=all` (`unsigned` staging pass prior to interactive release signing)
+- **Hygiene & Audits:** `check-repo-hygiene: OK`, `check-license-headers: OK (272 files checked)`, `audit-xml-api23: OK`
+- **Engine Audits (both ABIs):** `audit-aar: PASS` (`relr=relrhack-safe(7)` / `relrhack-safe(8)`, `hash=sysv(11/11)`), `audit-symbols: PASS` (`11` libs each), `audit-dex-api23: PASS` (`1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded)
+- **Unit Tests & Lint:** `:app:testDebugUnitTest` **`491/491` passed** (`95` suites, `0` failures, `0` errors, `0` skipped); `:app:lintRelease` **`0` errors**
+- **Staged Unsigned APKs (`dist/`):**
+  - `corsac-0.6.0-esr153-armeabi-v7a-release.apk`: **`81,541,670 B` (`77.76 MiB`)**, `DEX_COUNT=2` (`4,212` classes), `BASELINE_PROFILE=PRESENT (4611 B)`, `audit-apk: PASS` (`SHA-256: 0df05774aafa30eb7c5c94ebbbfcc5fe7cb2e56ee28f9613fc260ce4844251c7`)
+  - `corsac-0.6.0-esr153-arm64-v8a-release.apk`: **`84,731,440 B` (`80.81 MiB`)**, `DEX_COUNT=2` (`4,212` classes), `BASELINE_PROFILE=PRESENT (4611 B)`, **`ELF64_16KB_ALIGNMENT=PASS`**, `audit-apk: PASS` (`SHA-256: 9ab806f527a3d350f77c805da5adec8a839342e0cc7bbc8326e2342de7e1b34d`)
+- **MPL-2.0 & Checksums:** `dist/MPL-2.0-SOURCE-OFFER.txt` (`17` patches, `4,243 B`, `SHA-256: 19343fd9baf7dc1396f1895899f1dd01899e7de71f6d1f0dd2783d06b18def3b`), `dist/SHA256SUMS`: verified **`OK`**.

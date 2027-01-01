@@ -9,6 +9,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
+### Added
+
+#### Native Privacy, Media & Zero-Bloat Usability
+- **Native Cookie Banner Auto-Reject:** Wired ESR 153's built-in `cookiebanners.service.mode` and `cookiebanners.service.mode.privateBrowsing` (`Off` / `Reject only` / `Reject or accept`) in Settings → Privacy with `0 MiB` extension RAM overhead, integrated into Privacy Profiles and `.corsac-backup`.
+- **Link Long-Press Background & Container Actions:** Added **Open in background tab** (with `"Tab opened · SWITCH"` snackbar leaving the active tab intact) and **Open in container…** (disabled in Private tabs) to `WebContextMenuDialog`.
+- **AwesomeScreen Quick Actions & Local Inline Autocomplete:** Added a compact current-page action bar (`Copy` / `Share` / `Edit`) when opening `AwesomeScreen` from a web page, plus zero-network local inline domain autocomplete ranked by Bookmarks and History frecency (strictly isolated from Private mode).
+- **Fullscreen HTML5 Video Picture-in-Picture (API 26+):** Added `Build.VERSION_CODES.O`–guarded `PictureInPictureParams` entry on user-leave-hint during fullscreen HTML5 video playback (toggleable in Settings → Appearance; cleanly hidden on Android 6.0–7.1 / API 23–25).
+- **Global & Per-Site Autoplay Policy:** Wired GeckoView native `VALUE_AUTOPLAY_AUDIBLE` / `VALUE_AUTOPLAY_INAUDIBLE` into global Privacy defaults and per-origin overrides (`Allow` / `Block Audio` / `Block Audio & Video`) inside `SecurityInfoDialog` (session-only in Private Browsing).
+- **Reader Mode Native Text-to-Speech (API 23+):** Added zero-dependency Android `TextToSpeech` playback (**Listen to article**) inside Reader Mode with play/pause/stop and playback speed controls, releasing TTS automatically on Reader exit or tab close.
+- **Power-User Tab & Privacy Controls:** Added **Sleep background tabs** in Tab Tray overflow (immediately suspending inactive, unpinned, non-media tabs for instant RAM relief), **Bookmark all tabs** and **Export open tabs** (Markdown / URL list via share sheet or SAF), and an opt-in **Burn session** panic action (with confirmation) wiping open/private tabs, history, cookies, site storage, cache, and favicons before exiting cleanly.
+- **Downloads v2 & Encrypted Backup v2:** Added a custom SAF download folder picker, inline **Retry** for failed/cancelled downloads, live search bar, and status filter chips (`All` / `Active` / `Completed` / `Failed`) in `DownloadsFragment`. Upgraded `.corsac-backup` (`SCHEMA_VERSION = 2`, backward-compatible with `v0.3.x`–`v0.5.x` archives) to include **Pinned Tabs** and an installed add-on ID manifest offering one-tap AMO reinstall after restore.
+
+### Improved
+
+#### True 2-Stage CS-PGO Engine (`engine-esr153-ddb95fa1bb32-v0.6.0`), Startup Split & Runtime Efficiency
+- **Dual-ABI 17-Patch CS-PGO Rebuild:** Added `Patch 0017` enabling Android Stage-2 CS-PGO `.profraw` dumping (`CORSAC_CS_PROFILE_GENERATE`) and rebuilt both `armeabi-v7a` (`79,533,593 B`) and 16 KB ELF-aligned `arm64-v8a` (`82,723,277 B`) GeckoView AARs with true 2-stage CS-PGO (`100%` Rust PGO coverage preserved: `16,725` `arm64-v8a` / `16,733` `armeabi-v7a` functions), `Cross-ThinLTO`, `ExtTSP`, `arm64-v8a` Machine Function Splitting, `-fomit-frame-pointer`, LLD native `--call-graph-profile-sort`, and unused subsystem stripping (`--disable-webspeech --disable-parental-controls`).
+- **Lazy Cold Start & R8 Startup DEX Split:** Deferred `CorsacDatabase` and `ExtensionManager` initialization off cold-home `onCreate()`, applied saved toolbar position once, converted `GeckoView` in `activity_browser.xml` to a lazy `<ViewStub>` on `about:home`, enabled AGP 8.7.3 R8 DEX startup optimization (`baselineProfiles/startup-prof.txt`, `DEX_COUNT=2`), and refreshed `app/src/main/baseline-prof.txt`.
+- **ESR 153 Runtime Prefs & App RAM/Battery Cleanup:** Added navigation stencil caching, async script speculation, adaptive disk-cache chunk caps, `dom.ipc.keepProcessesAlive.web: 0` on 2–3 GB tiers, `surfacecache` discard tuning, background timer/video throttling (`media.suspend-bkgnd-video.enabled: true`), tighter GC allocation thresholds, a shared timeout-capable `CorsacExecutors` IO pool (`allowCoreThreadTimeOut(true)`), silent `TabStore` serialized-state updates, SHA-256 `SessionStateSerializer` write dedupe, change-gated toolbar/back callbacks, and RAM-tier bitmap caches with `RGB_565` monograms.
+- **Verified Two-Device Benchmarks:**
+  - **Galaxy S10+ (`arm64-v8a`, Android 12):** **`8.70`** Speedometer 3.1 median (`8.68 / 8.74 / 8.70`, peak iteration **`9.25`**, **`+0.24` / `+2.8%`** vs. `v0.5.0`'s `8.46`, **`+0.01`** vs. live Firefox `8.69`), **`240 ms`** clean cold start (`-4.4%` vs. `v0.5.0`), **`1,224.54 ms`** cold-link FCP (`-2.0%` vs. `v0.5.0`), **`0.00%`** median scroll jank (`p50=9.0 ms`), **`54.33 MiB`** `idle-home` PSS (`-5.7%`), **`1,262.43 MiB`** `5-tabs` PSS (**`-13.4%`** vs. `v0.5.0`, dropping **`-41.5%`** to `738.62 MiB` after **Sleep background tabs**).
+  - **Galaxy Note 4 (`armeabi-v7a`, Android 6.0.1 / API 23):** **`2.05`** Speedometer 3.1 median (`2.07 / 2.05 / 2.05`, mean `2.06`, `TodoMVC-jQuery` **`-94.1 ms`** vs. `v0.5.0`), **`420 ms`** clean cold start (`-3.4%` vs. `v0.5.0`), **`407 ms`** restored cold start (`-8.5%` vs. `v0.5.0`), **`581.53 MiB`** `5-tabs` PSS (**`-3.4%`** PSS / **`-16.7%`** RSS vs. `v0.5.0`), and **`+93.08 MiB`** free RAM reclaimed via **Sleep background tabs**.
+
+### Fixed
+- **Home Downloads Chip, Reader URL & Theme Studio Refresh:** Routed the `about:home` Downloads chip directly to `DownloadsFragment`, displayed the clean original article host/URL (with Reader indicator and preserved copy/share URL) during Reader Mode, and refreshed Theme Studio editor inputs and parent `SettingsActivity` immediately on palette switch.
+- **CI Reliability:** Added Gradle/Robolectric jar caching with transient HTTP `429` retry handling in CI and replaced fixed `Thread.sleep` waits in unit tests with deterministic main-looper condition polling.
+
 ## [0.5.0] - 2026-12-31
 
 ### Added
