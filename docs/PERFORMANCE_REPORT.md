@@ -1210,3 +1210,61 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
 
 - **Logcat lines inspected:** `72,268` — **`ZERO_FATAL_HITS`** (`0` `FATAL EXCEPTION`, `SIGSEGV`, `SIGILL`, `UnsatisfiedLinkError`, `ANR`, `NoClassDefFoundError`, `ClassNotFoundException`, `VerifyError`).
 - **Battery / Thermal:** `69%` / **`25.0°C`** at Speedometer start → `73%` / **`28.0°C`** after Cold Start.
+
+## v0.6.0 — `armeabi-v7a` 2-Stage CS-PGO Engine, API 23 Audits & Note 4 Benchmarks
+
+- **Date (UTC):** `2027-01-01`
+- **Device:** Samsung Galaxy Note 4 (`SM-N910C`, serial `4100fe9fe4b813f3`), Exynos 5433 (`armeabi-v7a`), Android `6.0.1` (API `23`), `2,828 MiB` RAM (`Legacy 3 GB` tier), `1440×2560 @ 640 dpi` (`xxxhdpi`).
+- **Engine Artifact:** `app/libs/geckoview-corsac-armv7.aar` (`FIREFOX_153_9_0esr_RELEASE`, `ddb95fa1bb32`, **`17`** patches, `Cross-ThinLTO` + **true 2-stage CS-PGO** + `ExtTSP` + `-fomit-frame-pointer` + LLD native `--call-graph-profile-sort` + `--disable-webspeech --disable-parental-controls` + APS2 packed relocations)
+  - **AAR Size:** **`79,533,593 B` (`75.85 MiB`)** (`SHA-256: 5f9b48bd06f461d69046a94212997a9369d75c27ef3257c360dce042b21b0f2a`)
+  - **`libxul.so` Size:** **`118,835,668 B`** (`113.33 MiB`) uncompressed / **`62,308,732 B`** (`59.42 MiB`) compressed
+  - **Profile Collection (Note 4, API 23):**
+    - Stage 1: `PROFRAW_DUMP_LOG_HITS=9`, `PROFRAW_COUNT=14`, `merged.profdata` `118,343,208 B` (`113 MiB`, `SHA-256: e3994fe9…`), `481,379` functions, `16,733` Rust PGO functions, `32.0B` total count, **`SANITIZED_ZERO_COUNTER_RECORDS=0`**, `en-US.log` `391,565 B`.
+    - Stage 2 (CS-PGO via Patch `0017` + `toolkit.shutdown.fastShutdownStage: 0`): `PROFRAW_DUMP_LOG_HITS=9`, `PROFRAW_COUNT=19`, `merged-cs.profdata` **`182,215,992 B` (`174 MiB`)** (`SHA-256: 4a5f96aa…`), `481,379` functions, **`16,733` Rust PGO functions preserved (`100%`)**, **`SANITIZED_ZERO_COUNTER_RECORDS=0`**, `en-US.log` `391,565 B`.
+  - **Build Warnings:** `PGO_BACKEND_PLUGIN_WARNINGS=97`
+
+### API 23 Engine & APK Audits (`armeabi-v7a`)
+
+| Check | Verdict | Details |
+| :--- | :--- | :--- |
+| `audit-aar.sh --abi=armeabi-v7a` | **`PASS`** | `minSdk=23`, `11 ELF32 ARM libs`, `relr=relrhack-safe(7)`, `hash=sysv(11/11)`, `res=clean` |
+| `audit-symbols.sh --abi=armeabi-v7a` | **`PASS`** | `11` libraries checked, API 23 clean |
+| `audit-dex-api23.sh` | **`PASS`** | `1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded |
+| `audit-apk.sh --abi=armeabi-v7a` | **`PASS`** | **`81,491,909 B` (`77.72 MiB`)** unsigned, `BASELINE_PROFILE=PRESENT (4357 B)`, `DEX_COUNT=2` (`4,166` classes; startup `classes.dex` **`275,768 B`** uncompressed / `123,195 B` compressed, `classes2.dex` `4,472,892 B` uncompressed / `1,966,750 B` compressed) |
+
+### Speedometer 3.1 (`scripts/bench-speedometer.sh`, strict 1-tab, `--clean-primary --baseline 2.06 --runs 3 --cooldown 60`)
+
+| Run | Score | Delta | Geomean |
+| :--- | ---: | ---: | ---: |
+| Run 1/3 | **`2.05`** *(iter 0 `2.51`)* | `±0.12` | `491.58 ms` |
+| Run 2/3 | **`2.31`** *(iter 0 `2.46`, late boost `3.17` / `3.01`)* | `±0.32` | `446.60 ms` |
+| Run 3/3 | **`1.95`** *(iter 0 `1.73`)* | `±0.06` | `513.35 ms` |
+| **Summary** | **`min=1.95 median=2.05 mean=2.10 max=2.31`** | — | **`median=491.58 ms`** |
+
+- **Delta vs `v0.5.0` (`2.06`):** `-0.01` (`-0.7%`) — sustained Exynos 5433 thermal-clamp ceiling. Iteration 0 bursts generally hit `2.46–2.51` (with Run 2 briefly holding late big-core boost clocks up to `3.17` / `3.01`) before thermal throttling settled steady-state iterations around `~2.0`. *(Earlier passes: `--cooldown 75` from `29.3°C` scored `2.05 / 2.03 / 2.04`, median `2.04`, mean `2.04`, `geomean 492.14 ms`, `TodoMVC-jQuery=1,651.4 ms`; initial `--cooldown 35` pass scored `2.04 / 2.04 / 2.69`, Run 3 burst `3.00`.)*
+- **Slowest suites (median run):** `TodoMVC-jQuery=1,894.8 ms`, `React-Stockcharts-SVG=1,103.6 ms`, `NewsSite-Next=1,093.2 ms`, `NewsSite-Nuxt=1,016.6 ms`, `Perf-Dashboard=763.4 ms`.
+
+### Cold Start (`scripts/bench-cold-start.sh`, `5` runs)
+
+| Scenario | `ThisTime` / `TotalTime` (`min / median / max`) | `WaitTime` (`min / median / max`) | Delta vs `v0.5.0` |
+| :--- | ---: | ---: | ---: |
+| Clean `about:home` | `ThisTime`: **`304 / 311 / 716 ms`** *(see note)* | **`317 / 323 / 724 ms`** | **`-118 ms` (`-26.8%` vs `441 ms` `WaitTime`)** |
+| Restored `https://example.com` | `TotalTime`: `353 / 480 / 494 ms` | `359 / 487 / 501 ms` | `+35 ms` / `+33 ms` vs `445 / 454 ms` |
+
+*(Note: On clean `about:home`, Android 6.0.1's `ActivityManager` reported its `TotalTime` idle-window counter artifact of `3,376–6,992 ms` after prior `am start`; `ThisTime` and `WaitTime` capture actual activity launch latency. Individual `about:home` runs: `ThisTime 716 / 329 / 308 / 304 / 311 ms`, `WaitTime 724 / 343 / 321 / 317 / 323 ms`. Individual restored `example.com` runs: `TotalTime 494 / 454 / 353 / 494 / 480 ms`, `WaitTime 500 / 462 / 359 / 501 / 487 ms`.)*
+
+### Cold-Link FCP (`scripts/bench-cold-link.sh`, `5` runs, `--clean-primary`)
+
+| Metric | Min | Median | Max | Delta vs `v0.5.0` |
+| :--- | ---: | ---: | ---: | ---: |
+| `ColdLaunchToFCP` | `2,084.34 ms` | `2,117.11 ms` | `11,302.9 ms` | `+8.59 ms` vs `2,108.52 ms` |
+| `LaunchToHttpReq` | `1,896.76 ms` | `1,904.16 ms` | `2,066.27 ms` | `+2.28 ms` vs `1,901.88 ms` |
+| `PageFCP` | `139.0 ms` | `155.0 ms` | `9,152.0 ms` | `+13.0 ms` vs `142.0 ms` |
+| `ActivityTotalTime` | `470.0 ms` | `502.0 ms` | `656.0 ms` | `-4.0 ms` vs `506.0 ms` |
+
+*(Per-run `ColdLaunchToFCP`: `2,383.59 / 2,094.83 / 2,117.11 / 2,084.34 / 11,302.9 ms`; Run 5 outlier triggered `raf-fallback` at `PageFCP=9,152.0 ms`.)*
+
+### Post-Benchmark API 23 Logcat & Thermal Audit
+
+- **Logcat lines inspected:** `20,805` — **`0`** `FATAL EXCEPTION`, `SIGSEGV`, `SIGILL`, `UnsatisfiedLinkError`, `ANR`, `NoClassDefFoundError`, `ClassNotFoundException`, `VerifyError`, `NoSuchMethodError`, or `NoSuchFieldError` hits.
+- **Battery / Thermal:** `92%` / `25.2°C` at install → `88%` / `29.3°C` before `--cooldown 75` Speedometer → `85%` / `24.2°C` after initial suite → `85%` / **`23.5°C`** at start of extra cool `--cooldown 60` Speedometer pass.

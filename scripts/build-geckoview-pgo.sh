@@ -154,7 +154,6 @@ PGO_ABI_DIR="$PGO_ROOT/$abi_slug"
 RAW_DIR="$PGO_ABI_DIR/raw"
 GEN_APK="$PGO_ABI_DIR/geckoview_example-pgo-gen.apk"
 MERGED_PROFDATA="$PGO_ABI_DIR/merged.profdata"
-ORDERFILE="$PGO_ABI_DIR/orderfile.txt"
 JARLOG_FILE="$PGO_ABI_DIR/en-US.log"
 PROFILE_META="$PGO_ABI_DIR/profile-meta.env"
 USE_BUILD_LOG="$PGO_ABI_DIR/pgo-use-build.log"
@@ -162,7 +161,6 @@ USE_BUILD_LOG="$PGO_ABI_DIR/pgo-use-build.log"
 CS_RAW_DIR="$PGO_ABI_DIR/raw-cs"
 CS_GEN_APK="$PGO_ABI_DIR/geckoview_example-cspgo-gen.apk"
 MERGED_CS_PROFDATA="$PGO_ABI_DIR/merged-cs.profdata"
-CS_ORDERFILE="$PGO_ABI_DIR/orderfile-cs.txt"
 CS_PROFILE_META="$PGO_ABI_DIR/profile-cs-meta.env"
 CS_USE_BUILD_LOG="$PGO_ABI_DIR/cspgo-use-build.log"
 
@@ -171,7 +169,6 @@ if [[ "$cs_pgo" -eq 1 ]]; then
   ACTIVE_GEN_APK="$CS_GEN_APK"
   ACTIVE_RAW_DIR="$CS_RAW_DIR"
   ACTIVE_PROFDATA="$MERGED_CS_PROFDATA"
-  ACTIVE_ORDERFILE="$CS_ORDERFILE"
   ACTIVE_PROFILE_META="$CS_PROFILE_META"
   ACTIVE_USE_BUILD_LOG="$CS_USE_BUILD_LOG"
 else
@@ -179,7 +176,6 @@ else
   ACTIVE_GEN_APK="$GEN_APK"
   ACTIVE_RAW_DIR="$RAW_DIR"
   ACTIVE_PROFDATA="$MERGED_PROFDATA"
-  ACTIVE_ORDERFILE="$ORDERFILE"
   ACTIVE_PROFILE_META="$PROFILE_META"
   ACTIVE_USE_BUILD_LOG="$USE_BUILD_LOG"
 fi
@@ -328,7 +324,6 @@ src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 abi_slug = sys.argv[2]
 stage1_profdata = sys.argv[3]
 src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_PROFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
-src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_ORDERFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
 src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_JARLOG:-\}\".*?\nfi\n?", "", src, flags=re.S)
 out_lines = []
 for line in src.splitlines():
