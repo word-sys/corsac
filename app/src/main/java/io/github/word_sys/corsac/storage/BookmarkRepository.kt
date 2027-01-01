@@ -202,6 +202,21 @@ class BookmarkRepository(
             dao.search("%$escaped%", limit)
         }
 
+    suspend fun searchDomainPrefix(prefix: String, limit: Int = 8): List<BookmarkEntity> =
+        withContext(ioDispatcher) {
+            if (limit <= 0) return@withContext emptyList()
+            val normalized = HistoryRepository.normalizeDomainPrefix(prefix)
+                ?: return@withContext emptyList()
+            val escaped = HistoryRepository.escapeLike(normalized)
+            dao.searchDomainPrefix(
+                httpPattern = "http://$escaped%",
+                httpsPattern = "https://$escaped%",
+                httpWwwPattern = "http://www.$escaped%",
+                httpsWwwPattern = "https://www.$escaped%",
+                limit = limit,
+            )
+        }
+
     private suspend fun resolveValidParentId(parentId: Long): Long {
         ensureRootFolder()
         val candidate = dao.getById(parentId)

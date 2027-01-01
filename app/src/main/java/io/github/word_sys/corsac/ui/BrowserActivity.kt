@@ -747,7 +747,8 @@ class BrowserActivity :
         onCloseFindInPage = { findInPageController?.dismiss() == true }
         onOpenFindInPage = { openFindInPage() }
         binding.browserToolbar.onUrlClicked = {
-            ensureAwesomeScreenController().show(currentTabState().url)
+            val state = currentTabState()
+            ensureAwesomeScreenController().show(state.url, currentTitle = state.title)
             binding.browserRoot.post {
                 if (!isDestroyed && !isQuitting) {
                     app.runtimeManager.warmUpForUrlTapIfEligible(this)
@@ -1187,7 +1188,8 @@ class BrowserActivity :
         val shortcut = resolveKeyboardShortcut(event) ?: return super.dispatchKeyEvent(event)
         when (shortcut) {
             KeyboardShortcut.FOCUS_URL_BAR -> {
-                ensureAwesomeScreenController().show(currentTabState().url)
+                val state = currentTabState()
+                ensureAwesomeScreenController().show(state.url, currentTitle = state.title)
                 return true
             }
             KeyboardShortcut.NEW_TAB -> {

@@ -35,6 +35,22 @@ interface HistoryDao {
     )
     suspend fun search(pattern: String, limit: Int): List<HistoryEntity>
 
+    @Query(
+        "SELECT * FROM history " +
+            "WHERE url LIKE :httpPattern ESCAPE '\\' " +
+            "OR url LIKE :httpsPattern ESCAPE '\\' " +
+            "OR url LIKE :httpWwwPattern ESCAPE '\\' " +
+            "OR url LIKE :httpsWwwPattern ESCAPE '\\' " +
+            "ORDER BY frecencyScore DESC, lastVisitedAt DESC LIMIT :limit",
+    )
+    suspend fun searchDomainPrefix(
+        httpPattern: String,
+        httpsPattern: String,
+        httpWwwPattern: String,
+        httpsWwwPattern: String,
+        limit: Int,
+    ): List<HistoryEntity>
+
     @Query("UPDATE history SET title = :title WHERE url = :url")
     suspend fun updateTitle(url: String, title: String)
 

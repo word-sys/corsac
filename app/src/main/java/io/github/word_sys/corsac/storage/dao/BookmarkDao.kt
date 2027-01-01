@@ -54,6 +54,22 @@ interface BookmarkDao {
     suspend fun search(pattern: String, limit: Int): List<BookmarkEntity>
 
     @Query(
+        "SELECT * FROM bookmarks WHERE isFolder = 0 AND url IS NOT NULL " +
+            "AND (url LIKE :httpPattern ESCAPE '\\' " +
+            "OR url LIKE :httpsPattern ESCAPE '\\' " +
+            "OR url LIKE :httpWwwPattern ESCAPE '\\' " +
+            "OR url LIKE :httpsWwwPattern ESCAPE '\\') " +
+            "ORDER BY updatedAt DESC LIMIT :limit",
+    )
+    suspend fun searchDomainPrefix(
+        httpPattern: String,
+        httpsPattern: String,
+        httpWwwPattern: String,
+        httpsWwwPattern: String,
+        limit: Int,
+    ): List<BookmarkEntity>
+
+    @Query(
         "UPDATE bookmarks SET parentId = :newParentId, position = :newPosition, updatedAt = :updatedAt " +
             "WHERE id = :id",
     )

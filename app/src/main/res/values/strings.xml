@@ -133,6 +133,12 @@
     <string name="action_close">Close</string>
     <string name="cd_clear_input">Clear address bar</string>
     <string name="awesome_paste_and_go">Paste &amp; Go: %1$s</string>
+    <string name="awesome_action_copy">Copy</string>
+    <string name="awesome_action_share">Share</string>
+    <string name="awesome_action_edit">Edit</string>
+    <string name="cd_awesome_copy_url">Copy current URL</string>
+    <string name="cd_awesome_share_url">Share current page</string>
+    <string name="cd_awesome_edit_url">Edit current URL</string>
     <string name="cd_insert_suggestion">Insert suggestion into address bar</string>
     <string name="awesome_switch_to_tab">Switch to tab</string>
     <string name="top_sites_title">Top sites</string>

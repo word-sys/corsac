@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui.awesome
 
+import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
@@ -13,6 +14,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.LinearLayout
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -21,6 +23,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ViewAwesomeScreenBinding
 import io.github.word_sys.corsac.databinding.ViewHomeTopSitesBinding
 import io.github.word_sys.corsac.storage.BookmarkRepository
+import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.HistoryRepository
 import io.github.word_sys.corsac.storage.SearchEngine
 import io.github.word_sys.corsac.storage.entity.BookmarkEntity
@@ -30,7 +33,9 @@ import io.github.word_sys.corsac.tabs.TabStore
 import io.github.word_sys.corsac.ui.anim.CorsacMotion
 import io.github.word_sys.corsac.ui.home.HomeView
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
+import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlClassifier
+import io.github.word_sys.corsac.util.UrlTrackingSanitizer
 import java.util.Locale
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +59,8 @@ class AwesomeScreenController(
     private val onQueryChanged: (String) -> Unit = {},
     private val onVisibilityChanged: (Boolean) -> Unit = {},
     private val toolbarPositionProvider: () -> ToolbarPosition = { ToolbarPosition.TOP },
+    private val onCopyCurrentUrl: ((String) -> Unit)? = null,
+    private val onShareCurrentUrl: ((String?, String) -> Unit)? = null,
 ) {
     enum class HomePanelTab {
         TOP_SITES,
@@ -78,6 +85,11 @@ class AwesomeScreenController(
 
     private val context: Context = binding.root.context
     private var clipboardText: String? = null
+    private var currentPageUrl: String? = null
+    private var currentPageTitle: String? = null
+    private var isApplyingAutocomplete = false
+    private var lastUserDeleted = false
+    private var currentAutocomplete: InlineAutocompleteResult? = null
     private var selectedTab: HomePanelTab = HomePanelTab.TOP_SITES
     private var suppressInitialQueryChange = false
     private var showingSuggestions = false
@@ -113,9 +125,14 @@ class AwesomeScreenController(
 
         binding.awesomeUrlInput.addTextChangedListener(
             object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {
+                    if (!isApplyingAutocomplete && !suppressInitialQueryChange) {
+                        lastUserDeleted = after < count
+                    }
+                }
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
                 override fun afterTextChanged(s: Editable?) {
+                    if (isApplyingAutocomplete) return
                     val text = s?.toString().orEmpty()
                     if (text.isEmpty()) {
                         CorsacMotion.fadeOut(binding.awesomeBtnClear, CorsacMotion.FAST_MS)
@@ -123,10 +140,12 @@ class AwesomeScreenController(
                         CorsacMotion.fadeIn(binding.awesomeBtnClear, CorsacMotion.FAST_MS)
                     }
                     if (!suppressInitialQueryChange) {
+                        currentAutocomplete = null
+                        setCurrentPageBarVisible(false)
                         onQueryChanged(text)
                         updateEngineChips(text)
                         if (liveSources != null) {
-                            handleLiveQuery(text)
+                            handleLiveQuery(text, allowInlineAutocomplete = !lastUserDeleted)
                         }
                     }
                 }
@@ -163,6 +182,46 @@ class AwesomeScreenController(
             submitRawInput(text)
         }
 
+        binding.awesomeBtnCopyUrl.setOnClickListener {
+            val url = currentPageUrl ?: return@setOnClickListener
+            val customCopy = onCopyCurrentUrl
+            if (customCopy != null) {
+                customCopy(url)
+            } else {
+                copyUrlToClipboard(
+                    context = context,
+                    rawUrl = url,
+                    stripTracking = CorsacPreferences(context).stripTrackingOnShareEnabled,
+                )
+            }
+            dismiss()
+        }
+
+        binding.awesomeBtnShareUrl.setOnClickListener {
+            val url = currentPageUrl ?: return@setOnClickListener
+            val customShare = onShareCurrentUrl
+            if (customShare != null) {
+                customShare(currentPageTitle, url)
+            } else {
+                ShareHelper.shareUrl(context, currentPageTitle, url)
+            }
+            dismiss()
+        }
+
+        binding.awesomeBtnEditUrl.setOnClickListener {
+            val url = currentPageUrl ?: return@setOnClickListener
+            setCurrentPageBarVisible(false)
+            currentAutocomplete = null
+            lastUserDeleted = false
+            suppressInitialQueryChange = true
+            binding.awesomeUrlInput.setText(url)
+            binding.awesomeUrlInput.setSelection(url.length)
+            suppressInitialQueryChange = false
+            binding.awesomeBtnClear.visibility = View.VISIBLE
+            binding.awesomeUrlInput.requestFocus()
+            showKeyboard()
+        }
+
         selectPanelTab(HomePanelTab.TOP_SITES)
     }
 
@@ -170,7 +229,11 @@ class AwesomeScreenController(
         liveSources = sources
     }
 
-    fun show(currentUrl: String, initialTab: HomePanelTab? = null) {
+    fun show(
+        currentUrl: String,
+        initialTab: HomePanelTab? = null,
+        currentTitle: String? = null,
+    ) {
         val displayValue = if (
             currentUrl.equals("about:home", ignoreCase = true) ||
             currentUrl.equals("about:newtab", ignoreCase = true)
@@ -180,6 +243,8 @@ class AwesomeScreenController(
             currentUrl
         }
         _isShowing = true
+        currentAutocomplete = null
+        lastUserDeleted = false
         applyTokens(ThemeController.activeTokens(context))
         val edge = if (toolbarPositionProvider() == ToolbarPosition.BOTTOM) {
             CorsacMotion.EdgeDirection.BOTTOM
@@ -202,6 +267,7 @@ class AwesomeScreenController(
         binding.awesomeBtnClear.visibility =
             if (displayValue.isEmpty()) View.GONE else View.VISIBLE
         CorsacMotion.cancelAndReset(binding.awesomeBtnClear)
+        updateCurrentPageBar(currentUrl, currentTitle)
         setShowingTopSites(true)
         updatePasteAndGoChip(currentUrl)
         updateEngineChips(displayValue)
@@ -245,12 +311,13 @@ class AwesomeScreenController(
         }
     }
 
-    private fun handleLiveQuery(rawQuery: String) {
+    private fun handleLiveQuery(rawQuery: String, allowInlineAutocomplete: Boolean) {
         val sources = liveSources ?: return
         queryJob?.cancel()
         queryJob = null
         val trimmed = rawQuery.trim()
         if (trimmed.isEmpty()) {
+            currentAutocomplete = null
             sources.searchSuggestionClient.cancel()
             setShowingTopSites(true)
             return
@@ -269,8 +336,9 @@ class AwesomeScreenController(
             val bookmarksLabel = context.getString(R.string.awesome_tab_bookmarks)
             val historyLabel = context.getString(R.string.awesome_tab_history)
             val searchLabel = context.getString(R.string.awesome_section_search_with, engine.name)
+            val canAutocomplete = allowInlineAutocomplete && isEligibleForInlineAutocomplete(rawQuery)
 
-            val items = coroutineScope {
+            val (items, autocomplete) = coroutineScope {
                 val tabsDeferred = async(sources.ioDispatcher) {
                     tabsSnapshot.tabs
                         .asSequence()
@@ -295,6 +363,30 @@ class AwesomeScreenController(
                         sources.historyRepository.search(trimmed, MAX_HISTORY_RESULTS)
                     }.getOrDefault(emptyList())
                 }
+                val acBookmarksDeferred = async(sources.ioDispatcher) {
+                    if (!canAutocomplete) {
+                        emptyList()
+                    } else {
+                        runCatching {
+                            sources.bookmarkRepository.searchDomainPrefix(
+                                rawQuery,
+                                MAX_AUTOCOMPLETE_CANDIDATES,
+                            )
+                        }.getOrDefault(emptyList())
+                    }
+                }
+                val acHistoryDeferred = async(sources.ioDispatcher) {
+                    if (!canAutocomplete || isPrivate) {
+                        emptyList()
+                    } else {
+                        runCatching {
+                            sources.historyRepository.searchDomainPrefix(
+                                rawQuery,
+                                MAX_AUTOCOMPLETE_CANDIDATES,
+                            )
+                        }.getOrDefault(emptyList())
+                    }
+                }
                 val suggestionsDeferred = async(sources.ioDispatcher) {
                     runCatching {
                         sources.searchSuggestionClient.fetch(
@@ -311,10 +403,12 @@ class AwesomeScreenController(
                 val tabs = tabsDeferred.await()
                 val bookmarks = bookmarksDeferred.await()
                 val history = historyDeferred.await()
+                val acBookmarks = acBookmarksDeferred.await()
+                val acHistory = acHistoryDeferred.await()
                 val suggestions = suggestionsDeferred.await()
 
                 withContext(sources.ioDispatcher) {
-                    mergeQueryResults(
+                    val merged = mergeQueryResults(
                         tabs = tabs,
                         bookmarks = bookmarks,
                         history = history,
@@ -324,10 +418,44 @@ class AwesomeScreenController(
                         historyHeader = historyLabel,
                         searchHeader = searchLabel,
                     )
+                    val ac = if (canAutocomplete) {
+                        resolveInlineAutocomplete(
+                            rawInput = rawQuery,
+                            bookmarks = acBookmarks,
+                            history = acHistory,
+                            isPrivate = isPrivate,
+                        )
+                    } else {
+                        null
+                    }
+                    merged to ac
                 }
             }
 
             if (!isShowing) return@launch
+            if (allowInlineAutocomplete &&
+                autocomplete != null &&
+                autocomplete.completionSuffix.isNotEmpty()
+            ) {
+                val input = binding.awesomeUrlInput
+                val currentText = input.text?.toString().orEmpty()
+                if (currentText == rawQuery &&
+                    input.selectionStart == rawQuery.length &&
+                    input.selectionEnd == rawQuery.length
+                ) {
+                    isApplyingAutocomplete = true
+                    try {
+                        input.setText(autocomplete.completedText)
+                        input.setSelection(
+                            autocomplete.typedPrefix.length,
+                            autocomplete.completedText.length,
+                        )
+                        currentAutocomplete = autocomplete
+                    } finally {
+                        isApplyingAutocomplete = false
+                    }
+                }
+            }
             sources.adapter.submitList(items)
             setShowingTopSites(items.isEmpty())
         }
@@ -339,6 +467,41 @@ class AwesomeScreenController(
         val strokePx = tokens.strokeWidthPx(density)
         binding.awesomeRoot.setBackgroundColor(tokens.bg)
         (binding.awesomeUrlBox.parent as? View)?.setBackgroundColor(tokens.bg)
+        binding.awesomeCurrentPageBar.setBackgroundColor(tokens.bg)
+        binding.awesomeCurrentPageDivider.setBackgroundColor(tokens.divider)
+        binding.awesomeCurrentPageTitle.setTextColor(tokens.textPrimary)
+        binding.awesomeCurrentPageUrl.setTextColor(tokens.textSecondary)
+        val actionStrokePx = strokePx.coerceAtLeast(1)
+        binding.awesomeBtnCopyUrl.background = CorsacDrawableFactory.interactiveSurface(
+            context = context,
+            fillColor = tokens.surface,
+            strokeColor = tokens.divider,
+            rippleColor = tokens.touchHighlight,
+            shapeStyle = tokens.shapeStyle,
+            slot = ShapeSlot.PILL,
+            strokeWidthPx = actionStrokePx,
+        )
+        binding.awesomeBtnCopyUrl.setTextColor(tokens.accent)
+        binding.awesomeBtnShareUrl.background = CorsacDrawableFactory.interactiveSurface(
+            context = context,
+            fillColor = tokens.surface,
+            strokeColor = tokens.divider,
+            rippleColor = tokens.touchHighlight,
+            shapeStyle = tokens.shapeStyle,
+            slot = ShapeSlot.PILL,
+            strokeWidthPx = actionStrokePx,
+        )
+        binding.awesomeBtnShareUrl.setTextColor(tokens.accent)
+        binding.awesomeBtnEditUrl.background = CorsacDrawableFactory.interactiveSurface(
+            context = context,
+            fillColor = tokens.surface,
+            strokeColor = tokens.divider,
+            rippleColor = tokens.touchHighlight,
+            shapeStyle = tokens.shapeStyle,
+            slot = ShapeSlot.PILL,
+            strokeWidthPx = actionStrokePx,
+        )
+        binding.awesomeBtnEditUrl.setTextColor(tokens.textPrimary)
         binding.awesomePasteContainer.setBackgroundColor(tokens.bg)
         binding.awesomePanelTabs.setBackgroundColor(tokens.bg)
         binding.awesomePanelDivider.setBackgroundColor(tokens.divider)
@@ -509,14 +672,42 @@ class AwesomeScreenController(
     fun submitRawInput(raw: String) {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return
-        val targetUrl = when (
-            val classification = UrlClassifier.classify(trimmed, searchTemplateProvider())
-        ) {
-            is UrlClassifier.Classification.Url -> classification.url
-            is UrlClassifier.Classification.Search -> classification.url
+        val ac = currentAutocomplete
+        val targetUrl = if (ac != null && trimmed.equals(ac.completedText, ignoreCase = true)) {
+            ac.targetUrl
+        } else {
+            when (val classification = UrlClassifier.classify(trimmed, searchTemplateProvider())) {
+                is UrlClassifier.Classification.Url -> classification.url
+                is UrlClassifier.Classification.Search -> classification.url
+            }
         }
         dismiss()
         onNavigate(targetUrl)
+    }
+
+    private fun updateCurrentPageBar(currentUrl: String, currentTitle: String?) {
+        val trimmedUrl = currentUrl.trim()
+        if (!ShareHelper.isShareableUrl(trimmedUrl)) {
+            currentPageUrl = null
+            currentPageTitle = null
+            setCurrentPageBarVisible(false)
+            return
+        }
+        currentPageUrl = trimmedUrl
+        val cleanTitle = currentTitle?.trim()?.takeIf { it.isNotEmpty() }
+        currentPageTitle = cleanTitle
+        val fallbackHost = runCatching { Uri.parse(trimmedUrl).host }.getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?: trimmedUrl
+        binding.awesomeCurrentPageTitle.text = cleanTitle ?: fallbackHost
+        binding.awesomeCurrentPageUrl.text = trimmedUrl
+        setCurrentPageBarVisible(true)
+    }
+
+    private fun setCurrentPageBarVisible(visible: Boolean) {
+        val vis = if (visible) View.VISIBLE else View.GONE
+        binding.awesomeCurrentPageBar.visibility = vis
+        binding.awesomeCurrentPageDivider.visibility = vis
     }
 
     private fun updateEngineChips(rawQuery: String) {
@@ -613,6 +804,186 @@ class AwesomeScreenController(
         private const val MAX_BOOKMARK_RESULTS = 5
         private const val MAX_HISTORY_RESULTS = 6
         private const val MAX_PANEL_ITEMS = 50
+        private const val MAX_AUTOCOMPLETE_CANDIDATES = 12
+        internal const val BOOKMARK_AUTOCOMPLETE_BONUS = 200.0
+
+        data class InlineAutocompleteResult(
+            val typedPrefix: String,
+            val completedText: String,
+            val targetUrl: String,
+        ) {
+            val completionSuffix: String
+                get() = if (completedText.length > typedPrefix.length) {
+                    completedText.substring(typedPrefix.length)
+                } else {
+                    ""
+                }
+        }
+
+        private data class AutocompleteCandidate(
+            val candidateLower: String,
+            val targetUrl: String,
+            var maxFrecency: Double = 0.0,
+            var lastVisitedAt: Long = 0L,
+            var isBookmarked: Boolean = false,
+            var updatedAt: Long = 0L,
+        ) {
+            val totalScore: Double
+                get() = maxFrecency + if (isBookmarked) BOOKMARK_AUTOCOMPLETE_BONUS else 0.0
+
+            val recencyTimestamp: Long
+                get() = maxOf(lastVisitedAt, updatedAt)
+        }
+
+        fun isEligibleForInlineAutocomplete(rawInput: String): Boolean {
+            if (rawInput.isEmpty()) return false
+            if (rawInput.any { it.isWhitespace() || it == '?' || it == '#' }) return false
+            val first = rawInput[0]
+            if (!first.isLetterOrDigit()) return false
+            val lower = rawInput.lowercase(Locale.ROOT)
+            return !lower.startsWith("about:") &&
+                !lower.startsWith("javascript:") &&
+                !lower.startsWith("data:") &&
+                !lower.startsWith("file:") &&
+                !lower.startsWith("moz-extension:")
+        }
+
+        fun resolveInlineAutocomplete(
+            rawInput: String,
+            bookmarks: List<BookmarkEntity>,
+            history: List<HistoryEntity>,
+            isPrivate: Boolean = false,
+        ): InlineAutocompleteResult? {
+            if (!isEligibleForInlineAutocomplete(rawInput)) return null
+            val lowerInput = rawInput.lowercase(Locale.ROOT)
+            val hasScheme = lowerInput.startsWith("http://") || lowerInput.startsWith("https://")
+            val restInput = if (hasScheme) lowerInput.substringAfter("://") else lowerInput
+            val wantsPath = restInput.contains('/')
+            val candidates = LinkedHashMap<String, AutocompleteCandidate>()
+
+            fun offer(
+                rawUrl: String?,
+                frecency: Double,
+                visitedAt: Long,
+                bookmarked: Boolean,
+                updatedAt: Long,
+            ) {
+                val url = rawUrl?.trim().orEmpty()
+                if (url.isEmpty()) return
+                val parsed = runCatching { Uri.parse(url) }.getOrNull() ?: return
+                val scheme = parsed.scheme?.lowercase(Locale.ROOT) ?: return
+                if (scheme != "http" && scheme != "https") return
+                val host = parsed.host?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return
+                val port = if (parsed.port > 0) ":${parsed.port}" else ""
+                val hostWithPort = "$host$port"
+                val hostNoWww = hostWithPort.removePrefix("www.")
+                val rawPath = parsed.encodedPath.orEmpty()
+                val normalizedPath = if (rawPath == "/") "" else rawPath
+                val matchOptions = ArrayList<Pair<String, String>>(2)
+                if (hasScheme) {
+                    if (wantsPath) {
+                        matchOptions.add("$scheme://$hostWithPort$normalizedPath" to url)
+                        if (hostWithPort != hostNoWww && !restInput.startsWith("www.")) {
+                            matchOptions.add("$scheme://$hostNoWww$normalizedPath" to url)
+                        }
+                    } else {
+                        val origin = "$scheme://$hostWithPort/"
+                        matchOptions.add(origin to origin)
+                        if (hostWithPort != hostNoWww && !restInput.startsWith("www.")) {
+                            matchOptions.add("$scheme://$hostNoWww/" to origin)
+                        }
+                    }
+                } else {
+                    if (wantsPath) {
+                        matchOptions.add("$hostWithPort$normalizedPath" to url)
+                        if (hostWithPort != hostNoWww && !restInput.startsWith("www.")) {
+                            matchOptions.add("$hostNoWww$normalizedPath" to url)
+                        }
+                    } else {
+                        val origin = "$scheme://$hostWithPort/"
+                        if (restInput.startsWith("www.") || hostWithPort == hostNoWww) {
+                            matchOptions.add(hostWithPort to origin)
+                        } else {
+                            matchOptions.add(hostNoWww to origin)
+                            matchOptions.add(hostWithPort to origin)
+                        }
+                    }
+                }
+                for ((candidate, target) in matchOptions) {
+                    if (candidate.startsWith(lowerInput) && candidate.length > lowerInput.length) {
+                        val existing = candidates[candidate]
+                        if (existing == null) {
+                            candidates[candidate] = AutocompleteCandidate(
+                                candidateLower = candidate,
+                                targetUrl = target,
+                                maxFrecency = frecency,
+                                lastVisitedAt = visitedAt,
+                                isBookmarked = bookmarked,
+                                updatedAt = updatedAt,
+                            )
+                        } else {
+                            existing.maxFrecency = maxOf(existing.maxFrecency, frecency)
+                            existing.lastVisitedAt = maxOf(existing.lastVisitedAt, visitedAt)
+                            existing.isBookmarked = existing.isBookmarked || bookmarked
+                            existing.updatedAt = maxOf(existing.updatedAt, updatedAt)
+                        }
+                        break
+                    }
+                }
+            }
+
+            val effectiveHistory = if (isPrivate) emptyList() else history
+            for (entry in effectiveHistory) {
+                offer(
+                    rawUrl = entry.url,
+                    frecency = entry.frecencyScore,
+                    visitedAt = entry.lastVisitedAt,
+                    bookmarked = false,
+                    updatedAt = 0L,
+                )
+            }
+            for (bookmark in bookmarks) {
+                if (bookmark.isFolder) continue
+                offer(
+                    rawUrl = bookmark.url,
+                    frecency = 0.0,
+                    visitedAt = 0L,
+                    bookmarked = true,
+                    updatedAt = bookmark.updatedAt,
+                )
+            }
+
+            val best = candidates.values.maxWithOrNull(
+                compareBy<AutocompleteCandidate> { it.totalScore }
+                    .thenBy { it.recencyTimestamp }
+                    .thenByDescending { -it.candidateLower.length },
+            ) ?: return null
+            val completed = rawInput + best.candidateLower.substring(rawInput.length)
+            return InlineAutocompleteResult(
+                typedPrefix = rawInput,
+                completedText = completed,
+                targetUrl = best.targetUrl,
+            )
+        }
+
+        fun copyUrlToClipboard(
+            context: Context,
+            rawUrl: String,
+            stripTracking: Boolean,
+        ): UrlTrackingSanitizer.SanitizeResult? {
+            if (!ShareHelper.isShareableUrl(rawUrl)) return null
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                ?: return null
+            val result = if (stripTracking) {
+                UrlTrackingSanitizer.sanitizeWithResult(rawUrl)
+            } else {
+                UrlTrackingSanitizer.SanitizeResult(rawUrl.trim(), 0)
+            }
+            clipboard.setPrimaryClip(ClipData.newPlainText("url", result.url))
+            val toastRes = if (result.removedCount > 0) R.string.toast_copied_clean else R.string.toast_copied
+            Toast.makeText(context, toastRes, Toast.LENGTH_SHORT).show()
+            return result
+        }
 
         fun shouldShowEngineChips(query: String, engineCount: Int): Boolean =
             query.trim().isNotEmpty() && engineCount > 1

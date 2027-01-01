@@ -67,6 +67,20 @@ class HistoryRepository(
             dao.search("%$escaped%", limit)
         }
 
+    suspend fun searchDomainPrefix(prefix: String, limit: Int = 8): List<HistoryEntity> =
+        withContext(ioDispatcher) {
+            if (limit <= 0) return@withContext emptyList()
+            val normalized = normalizeDomainPrefix(prefix) ?: return@withContext emptyList()
+            val escaped = escapeLike(normalized)
+            dao.searchDomainPrefix(
+                httpPattern = "http://$escaped%",
+                httpsPattern = "https://$escaped%",
+                httpWwwPattern = "http://www.$escaped%",
+                httpsWwwPattern = "https://www.$escaped%",
+                limit = limit,
+            )
+        }
+
     suspend fun listRecent(limit: Int = 200): List<HistoryEntity> = withContext(ioDispatcher) {
         if (limit <= 0) emptyList() else dao.listRecent(limit)
     }
@@ -113,6 +127,28 @@ class HistoryRepository(
             val decay = exp(-LN_2 * (ageMs / HALF_LIFE_MS))
             val frequencyWeight = 1.0 + ln(maxOf(1, visitCount).toDouble() + 1.0)
             return decay * frequencyWeight * 100.0
+        }
+
+        internal fun escapeLike(value: String): String = value
+            .replace("\\", "\\\\")
+            .replace("%", "\\%")
+            .replace("_", "\\_")
+
+        internal fun normalizeDomainPrefix(prefix: String): String? {
+            var value = prefix.trim().lowercase(Locale.ROOT)
+            if (value.isEmpty() || value.any { it.isWhitespace() }) return null
+            value = when {
+                value.startsWith("https://") -> value.removePrefix("https://")
+                value.startsWith("http://") -> value.removePrefix("http://")
+                else -> value
+            }
+            if (value.startsWith("www.")) {
+                value = value.removePrefix("www.")
+            }
+            if (value.isEmpty() || value.startsWith("about:") || value.startsWith("data:") || value.startsWith("javascript:")) {
+                return null
+            }
+            return value
         }
     }
 }
