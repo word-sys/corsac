@@ -674,6 +674,12 @@ class CorsacPreferences(context: Context) {
             prefs.edit().putBoolean(KEY_CLEAR_ON_QUIT, value).apply()
         }
 
+    var showBurnSessionAction: Boolean
+        get() = prefs.getBoolean(KEY_SHOW_BURN_SESSION, false)
+        set(value) {
+            prefs.edit().putBoolean(KEY_SHOW_BURN_SESSION, value).apply()
+        }
+
     fun applyPrivacyProfileSpec(spec: PrivacyProfile.ProfileSpec) {
         val editor = prefs.edit()
             .putString(KEY_TRACKING_PROTECTION, spec.trackingProtectionLevel)
@@ -956,6 +962,7 @@ class CorsacPreferences(context: Context) {
         const val KEY_WEBRTC_POLICY = "pref_webrtc_policy"
         const val KEY_REFERER_TRIMMING = "pref_referer_trimming"
         const val KEY_CLEAR_ON_QUIT = "pref_clear_on_quit"
+        const val KEY_SHOW_BURN_SESSION = "pref_show_burn_session"
         const val KEY_PRIVACY_PROFILE = "pref_privacy_profile"
         const val KEY_CLEAR_ON_QUIT_CATEGORIES = "pref_clear_on_quit_categories"
         const val KEY_AUTOMATIC_FONT_SIZING = "pref_automatic_font_sizing"

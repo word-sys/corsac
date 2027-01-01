@@ -64,6 +64,7 @@ import io.github.word_sys.corsac.tabs.PrivateBrowsingNotification
 import io.github.word_sys.corsac.tabs.SessionRestoreGuard
 import io.github.word_sys.corsac.tabs.SessionStateSerializer
 import io.github.word_sys.corsac.tabs.TabContainer
+import io.github.word_sys.corsac.tabs.TabExportHelper
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
@@ -114,8 +115,10 @@ import io.github.word_sys.corsac.util.WindowSecurityHelper
 import java.io.File
 import java.lang.ref.WeakReference
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoSession
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
@@ -292,6 +295,7 @@ class BrowserActivity :
     private var hasIntentToolbarPositionOverride: Boolean = false
     private var hasIntentDynamicToolbarOverride: Boolean = false
     private var pendingFilePickerCallback: ((Int, Intent?) -> Unit)? = null
+    private var pendingTabExportPayload: String? = null
     private var pendingPrivateUnlockAction: (() -> Unit)? = null
     private var pendingPrivateUnlockCancel: (() -> Unit)? = null
     private var isDeviceCredentialPromptActive = false
@@ -409,6 +413,18 @@ class BrowserActivity :
             val messageRes = if (outcome.isSuccess) R.string.pdf_saved else R.string.pdf_export_failed
             showSnackbar(getString(messageRes))
         }
+    }
+
+    private val exportTabsMarkdownLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(TabExportHelper.Format.MARKDOWN.mimeType),
+    ) { uri ->
+        writePendingTabExport(uri)
+    }
+
+    private val exportTabsTextLauncher = registerForActivityResult(
+        ActivityResultContracts.CreateDocument(TabExportHelper.Format.PLAIN_URLS.mimeType),
+    ) { uri ->
+        writePendingTabExport(uri)
     }
 
     private val contextMenuCallbacks = object : WebContextMenuDialog.Callbacks {
@@ -1991,6 +2007,99 @@ class BrowserActivity :
         tabManager.clearRecentlyClosedTabs()
     }
 
+    override fun getSleepableBackgroundTabCount(): Int =
+        tabManager.countSleepableBackgroundTabs(
+            keepAliveTabIds = setOfNotNull(activePlayingMediaTabId()),
+        )
+
+    override fun onSleepBackgroundTabs(): Int {
+        val evicted = tabManager.sleepBackgroundTabs(
+            keepAliveTabIds = setOfNotNull(activePlayingMediaTabId()),
+        )
+        if (evicted.isNotEmpty()) {
+            tabManager.thumbnailManager.trimToHalf()
+        }
+        return evicted.size
+    }
+
+    override fun onBookmarkAllTabs(
+        folderTitle: String,
+        tabs: List<TabExportHelper.ExportableTab>,
+    ) {
+        if (tabs.isEmpty()) {
+            showTrayOrActivityMessage(getString(R.string.tab_tray_no_web_tabs))
+            return
+        }
+        val app = CorsacApplication.from(this)
+        lifecycleScope.launch {
+            val created = app.bookmarkRepository.bookmarkTabsToNewFolder(
+                folderTitle = folderTitle,
+                tabs = tabs.map { it.title to it.url },
+            )
+            if (isDestroyed) return@launch
+            val message = if (created != null) {
+                getString(R.string.tab_tray_bookmarked_tabs_count, created.second, created.first.title)
+            } else {
+                getString(R.string.tab_tray_no_web_tabs)
+            }
+            showTrayOrActivityMessage(message)
+        }
+    }
+
+    override fun onShareExportedTabs(title: String, content: String) {
+        val chooser = Intent.createChooser(
+            TabExportHelper.buildShareIntent(title, content),
+            getString(R.string.tab_tray_export_open_tabs),
+        )
+        runCatching { startActivity(chooser) }
+    }
+
+    override fun onSaveExportedTabs(
+        format: TabExportHelper.Format,
+        suggestedFileName: String,
+        content: String,
+    ) {
+        pendingTabExportPayload = content
+        val launcher = when (format) {
+            TabExportHelper.Format.MARKDOWN -> exportTabsMarkdownLauncher
+            TabExportHelper.Format.PLAIN_URLS -> exportTabsTextLauncher
+        }
+        launcher.launch(suggestedFileName)
+    }
+
+    private fun activePlayingMediaTabId(): String? =
+        CorsacApplication.from(this).backgroundMediaController.activeState
+            ?.takeIf { it.playbackState == BackgroundMediaController.PlaybackState.PLAYING }
+            ?.tabId
+
+    private fun writePendingTabExport(uri: Uri?) {
+        val payload = pendingTabExportPayload
+        pendingTabExportPayload = null
+        if (uri == null || payload == null || isDestroyed) return
+        val resolver = contentResolver
+        lifecycleScope.launch {
+            val saved = runCatching {
+                withContext(Dispatchers.IO) {
+                    resolver.openOutputStream(uri)?.bufferedWriter(Charsets.UTF_8)?.use {
+                        it.write(payload)
+                    } != null
+                }
+            }.getOrDefault(false)
+            if (isDestroyed) return@launch
+            val msgRes = if (saved) R.string.tab_tray_export_saved else R.string.tab_tray_export_failed
+            showTrayOrActivityMessage(getString(msgRes))
+        }
+    }
+
+    private fun showTrayOrActivityMessage(message: String) {
+        val tray = supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) as? TabTrayFragment
+        if (tray != null && tray.isAdded && tray.dialog?.isShowing == true) {
+            tray.showTrayMessage(message)
+        } else {
+            showSnackbar(message)
+        }
+    }
+
     private fun resolveContainerForTab(tab: TabModel): TabContainer? {
         if (tab.isPrivate || tab.containerId.isNullOrBlank()) return null
         return CorsacApplication.from(this).containerStore.findById(tab.containerId)
@@ -2836,6 +2945,7 @@ class BrowserActivity :
                     isReaderable = state.isReaderable,
                     isReaderActive = state.isReaderActive,
                     canOpenExternalApp = canOpenUrlExternally(state.url),
+                    showBurnSession = app.preferences.showBurnSessionAction,
                     showQuit = app.preferences.clearDataOnQuitEnabled,
                 ),
                 callbacks = object : BrowserOverflowMenu.Callbacks {
@@ -2877,6 +2987,7 @@ class BrowserActivity :
                     override fun onSaveAsPdf() = handleSaveAsPdfOrPrint()
                     override fun onOpenInExternalApp() = openCurrentDocumentInExternalApp()
                     override fun onSettings() = openSettings()
+                    override fun onBurnSession() = confirmBurnSession()
                     override fun onQuit() = quitBrowser()
                 },
                 extensionActions = extActions,
@@ -2936,6 +3047,38 @@ class BrowserActivity :
         lifecycleScope.launch {
             executeClearDataOnQuit(
                 options = options,
+                closePrivateTabs = { tabManager.closePrivateTabsImmediately() },
+                clearAll = { app.siteDataCleaner.clearAll(it) },
+                clearSessionFiles = { tabManager.clearSessionFiles() },
+                finishAndRemoveTask = { finishAndRemoveTask() },
+            )
+        }
+    }
+
+    private fun confirmBurnSession() {
+        if (isFinishing || isDestroyed) return
+        val dialog = AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.burn_session_confirm_title)
+            .setMessage(R.string.burn_session_confirm_message)
+            .setPositiveButton(R.string.burn_session_confirm_action) { _, _ ->
+                burnSessionNow()
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        ThemeApplier.applyDialogChrome(dialog, this, ThemeController.activeTokens(this))
+        dialog.show()
+    }
+
+    private fun burnSessionNow() {
+        if (isQuitting) return
+        isQuitting = true
+        val app = CorsacApplication.from(this)
+        lifecycleScope.launch {
+            executeBurnSession(
+                stopMediaAndTts = {
+                    app.backgroundMediaController.stopAll()
+                    app.stopReaderTtsIfInitialized()
+                },
                 closePrivateTabs = { tabManager.closePrivateTabsImmediately() },
                 clearAll = { app.siteDataCleaner.clearAll(it) },
                 clearSessionFiles = { tabManager.clearSessionFiles() },
@@ -3933,6 +4076,20 @@ class BrowserActivity :
             if (options.openTabs) {
                 runCatching { clearSessionFiles() }
             }
+            finishAndRemoveTask()
+        }
+
+        internal suspend fun executeBurnSession(
+            stopMediaAndTts: () -> Unit,
+            closePrivateTabs: () -> Unit,
+            clearAll: suspend (ClearDataOptions) -> Unit,
+            clearSessionFiles: suspend () -> Unit,
+            finishAndRemoveTask: () -> Unit,
+        ) {
+            runCatching { stopMediaAndTts() }
+            closePrivateTabs()
+            runCatching { clearAll(ClearDataOptions.burnSession()) }
+            runCatching { clearSessionFiles() }
             finishAndRemoveTask()
         }
 

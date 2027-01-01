@@ -54,6 +54,20 @@ data class ClearDataOptions(
             downloads = true,
             favicons = true,
         )
+
+        fun burnSession(): ClearDataOptions = ClearDataOptions(
+            openTabs = true,
+            closedTabs = true,
+            browsingHistory = true,
+            cookies = true,
+            domStorages = true,
+            authSessions = true,
+            cache = true,
+            imageCache = true,
+            siteSettings = false,
+            downloads = false,
+            favicons = true,
+        )
     }
 }
 

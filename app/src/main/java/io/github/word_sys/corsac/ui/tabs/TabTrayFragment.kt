@@ -27,9 +27,11 @@ import androidx.recyclerview.widget.ItemTouchHelper
 import androidx.recyclerview.widget.RecyclerView
 import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.databinding.DialogEditBookmarkBinding
 import io.github.word_sys.corsac.databinding.DialogTabTrayBinding
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.tabs.TabContainer
+import io.github.word_sys.corsac.tabs.TabExportHelper
 import io.github.word_sys.corsac.tabs.TabManager
 import io.github.word_sys.corsac.tabs.TabModel
 import io.github.word_sys.corsac.tabs.TabStore
@@ -68,6 +70,15 @@ class TabTrayFragment : DialogFragment() {
         fun getRecentlyClosedTabs(): List<TabManager.RecentlyClosedTab> = emptyList()
         fun onReopenRecentlyClosedTab(entry: TabManager.RecentlyClosedTab) {}
         fun onClearRecentlyClosedTabs() {}
+        fun getSleepableBackgroundTabCount(): Int = 0
+        fun onSleepBackgroundTabs(): Int = 0
+        fun onBookmarkAllTabs(folderTitle: String, tabs: List<TabExportHelper.ExportableTab>) {}
+        fun onShareExportedTabs(title: String, content: String) {}
+        fun onSaveExportedTabs(
+            format: TabExportHelper.Format,
+            suggestedFileName: String,
+            content: String,
+        ) {}
         fun requestPrivateUnlock(onUnlocked: () -> Unit) {
             onUnlocked()
         }
@@ -387,6 +398,30 @@ class TabTrayFragment : DialogFragment() {
         snackbar.show()
     }
 
+    fun showTrayMessage(message: String, isPrivate: Boolean = showingPrivate) {
+        val root = _binding?.tabTrayRoot ?: return
+        undoSnackbar?.dismiss()
+        val ctx = dialog?.context ?: requireContext()
+        val tokens = ThemeController.activeTokens(ctx)
+        val effectiveTokens = effectiveTokensForMode(ctx, tokens, isPrivate)
+        val strokePx = effectiveTokens.strokeWidthPx(ctx.resources.displayMetrics.density)
+        val snackbar = Snackbar.make(root, message, Snackbar.LENGTH_SHORT)
+            .setTextColor(effectiveTokens.textPrimary)
+        snackbar.view.apply {
+            background = CorsacDrawableFactory.surface(
+                context = ctx,
+                fillColor = effectiveTokens.surfaceElevated,
+                strokeColor = effectiveTokens.divider,
+                shapeStyle = effectiveTokens.shapeStyle,
+                slot = ShapeSlot.SMALL,
+                strokeWidthPx = strokePx,
+            )
+            elevation = 0f
+        }
+        undoSnackbar = snackbar
+        snackbar.show()
+    }
+
     private fun toggleSearchBar() {
         val currentlyVisible = binding.tabTraySearchBar.visibility == View.VISIBLE
         if (currentlyVisible) {
@@ -678,7 +713,8 @@ class TabTrayFragment : DialogFragment() {
             else -> getString(R.string.tab_tray_empty_normal)
         }
 
-        val menuEnabled = !showingPrivate || !isEmpty
+        val sleepableCount = callbacks?.getSleepableBackgroundTabCount() ?: 0
+        val menuEnabled = !showingPrivate || !isEmpty || sleepableCount > 0
         binding.tabTrayMenu.isEnabled = menuEnabled
         binding.tabTrayMenu.alpha = if (menuEnabled) 1f else 0.4f
     }
@@ -719,6 +755,22 @@ class TabTrayFragment : DialogFragment() {
             )
         }
 
+        val sleepableCount = callbacks?.getSleepableBackgroundTabCount() ?: 0
+        val sleepLabel = if (sleepableCount > 0) {
+            ctx.getString(R.string.tab_tray_sleep_background_count, sleepableCount)
+        } else {
+            ctx.getString(R.string.tab_tray_sleep_background)
+        }
+        addMenuItem(sleepLabel, enabled = sleepableCount > 0) {
+            val sleptCount = callbacks?.onSleepBackgroundTabs() ?: 0
+            val message = when (sleptCount) {
+                0 -> ctx.getString(R.string.tab_tray_slept_none)
+                1 -> ctx.getString(R.string.tab_tray_slept_single)
+                else -> ctx.getString(R.string.tab_tray_slept_multiple, sleptCount)
+            }
+            showTrayMessage(message, isPrivate = showingPrivate)
+        }
+
         if (!showingPrivate) {
             val closedCount = callbacks?.getRecentlyClosedTabs()?.size ?: 0
             val closedLabel = if (closedCount > 0) {
@@ -728,6 +780,22 @@ class TabTrayFragment : DialogFragment() {
             }
             addMenuItem(closedLabel, enabled = closedCount > 0) {
                 showRecentlyClosedDialog()
+            }
+            val exportableTabs = TabExportHelper.filterExportableTabs(
+                tabs = currentSnapshot.tabs,
+                containerId = selectedContainerId,
+            )
+            addMenuItem(
+                ctx.getString(R.string.tab_tray_bookmark_all),
+                enabled = exportableTabs.isNotEmpty(),
+            ) {
+                showBookmarkAllTabsDialog(exportableTabs)
+            }
+            addMenuItem(
+                ctx.getString(R.string.tab_tray_export_open_tabs),
+                enabled = exportableTabs.isNotEmpty(),
+            ) {
+                showExportOpenTabsDialog(exportableTabs)
             }
             addMenuItem(ctx.getString(R.string.tab_tray_new_container_tab)) {
                 dismissAllowingStateLoss()
@@ -751,7 +819,7 @@ class TabTrayFragment : DialogFragment() {
             }
         }
 
-        val widthPx = (200 * density).toInt()
+        val widthPx = (236 * density).toInt()
         val popup = PopupWindow(
             list,
             widthPx,
@@ -806,6 +874,73 @@ class TabTrayFragment : DialogFragment() {
             .create()
         ThemeApplier.applyDialogChrome(listDialog, ctx, tokens)
         listDialog.show()
+    }
+
+    private fun showBookmarkAllTabsDialog(tabs: List<TabExportHelper.ExportableTab>) {
+        val ctx = dialog?.context ?: requireContext()
+        val tokens = ThemeController.activeTokens(ctx)
+        val containerName = selectedContainerId?.let { containersById[it]?.name }
+        val defaultTitle = TabExportHelper.defaultBookmarkFolderTitle(containerName = containerName)
+        val form = DialogEditBookmarkBinding.inflate(LayoutInflater.from(ctx))
+        form.editBookmarkUrlGroup.visibility = View.GONE
+        form.editBookmarkFolderGroup.visibility = View.GONE
+        form.editBookmarkTitle.setText(defaultTitle)
+        form.editBookmarkTitle.setSelection(defaultTitle.length)
+        val dialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.tab_tray_bookmark_all_title)
+            .setView(form.root)
+            .setPositiveButton(R.string.bookmarks_save) { _, _ ->
+                val folderTitle = form.editBookmarkTitle.text?.toString()?.trim()
+                    .takeUnless { it.isNullOrEmpty() }
+                    ?: defaultTitle
+                callbacks?.onBookmarkAllTabs(folderTitle, tabs)
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        ThemeApplier.applyDialogChrome(dialog, ctx, tokens)
+        dialog.show()
+    }
+
+    private fun showExportOpenTabsDialog(tabs: List<TabExportHelper.ExportableTab>) {
+        val ctx = dialog?.context ?: requireContext()
+        val tokens = ThemeController.activeTokens(ctx)
+        val containerName = selectedContainerId?.let { containersById[it]?.name }
+        val subject = ctx.getString(R.string.tab_tray_export_subject)
+        val header = TabExportHelper.defaultBookmarkFolderTitle(containerName = containerName)
+        val options = arrayOf(
+            ctx.getString(R.string.tab_tray_export_share_markdown),
+            ctx.getString(R.string.tab_tray_export_share_urls),
+            ctx.getString(R.string.tab_tray_export_save_markdown),
+            ctx.getString(R.string.tab_tray_export_save_urls),
+        )
+        val dialog = AlertDialog.Builder(ctx, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.tab_tray_export_open_tabs)
+            .setItems(options) { _, which ->
+                when (which) {
+                    0 -> callbacks?.onShareExportedTabs(
+                        subject,
+                        TabExportHelper.formatMarkdown(tabs, headerTitle = header),
+                    )
+                    1 -> callbacks?.onShareExportedTabs(
+                        subject,
+                        TabExportHelper.formatPlainUrls(tabs),
+                    )
+                    2 -> callbacks?.onSaveExportedTabs(
+                        TabExportHelper.Format.MARKDOWN,
+                        TabExportHelper.defaultExportFileName(TabExportHelper.Format.MARKDOWN),
+                        TabExportHelper.formatMarkdown(tabs, headerTitle = header),
+                    )
+                    3 -> callbacks?.onSaveExportedTabs(
+                        TabExportHelper.Format.PLAIN_URLS,
+                        TabExportHelper.defaultExportFileName(TabExportHelper.Format.PLAIN_URLS),
+                        TabExportHelper.formatPlainUrls(tabs),
+                    )
+                }
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        ThemeApplier.applyDialogChrome(dialog, ctx, tokens)
+        dialog.show()
     }
 
     private fun confirmCloseAll() {

@@ -201,6 +201,45 @@ class SessionPool(
         return toEvict.map { it.first }
     }
 
+    fun evictBackgroundSessions(
+        protectedTabId: String? = tabStore.activeTabId(),
+        additionalProtectedTabIds: Set<String> = emptySet(),
+        preservePinned: Boolean = true,
+    ): List<String> {
+        var evicted: MutableList<Pair<String, CorsacSession>>? = null
+        synchronized(lock) {
+            if (sessions.isEmpty()) return emptyList()
+            val iterator = sessions.entries.iterator()
+            while (iterator.hasNext()) {
+                val entry = iterator.next()
+                if (entry.key == protectedTabId || entry.key in additionalProtectedTabIds) continue
+                if (preservePinned && tabStore.getTab(entry.key)?.isPinned == true) continue
+                if (evicted == null) {
+                    evicted = mutableListOf()
+                }
+                evicted.add(entry.key to entry.value)
+                iterator.remove()
+            }
+        }
+        val toEvict = evicted ?: return emptyList()
+        toEvict.forEach { (id, session) -> suspendAndClose(id, session) }
+        return toEvict.map { it.first }
+    }
+
+    fun countEvictableBackgroundSessions(
+        protectedTabId: String? = tabStore.activeTabId(),
+        additionalProtectedTabIds: Set<String> = emptySet(),
+        preservePinned: Boolean = true,
+    ): Int = synchronized(lock) {
+        var count = 0
+        for (key in sessions.keys) {
+            if (key == protectedTabId || key in additionalProtectedTabIds) continue
+            if (preservePinned && tabStore.getTab(key)?.isPinned == true) continue
+            count++
+        }
+        count
+    }
+
     fun release(tabId: String, closeSession: Boolean = true): CorsacSession? {
         val removed = synchronized(lock) {
             pendingOpenTabIds.remove(tabId)

@@ -180,6 +180,28 @@ class TabManager(
         return evicted
     }
 
+    fun sleepBackgroundTabs(
+        keepAliveTabIds: Set<String> = emptySet(),
+    ): List<String> {
+        val evicted = sessionPool.evictBackgroundSessions(
+            protectedTabId = tabStore.activeTabId(),
+            additionalProtectedTabIds = keepAliveTabIds,
+            preservePinned = true,
+        )
+        if (evicted.isNotEmpty()) {
+            persistAsync()
+        }
+        return evicted
+    }
+
+    fun countSleepableBackgroundTabs(
+        keepAliveTabIds: Set<String> = emptySet(),
+    ): Int = sessionPool.countEvictableBackgroundSessions(
+        protectedTabId = tabStore.activeTabId(),
+        additionalProtectedTabIds = keepAliveTabIds,
+        preservePinned = true,
+    )
+
     private val privateStateListener = TabStore.Listener { snapshot ->
         syncPrivateBrowsingState(snapshot)
     }

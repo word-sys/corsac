@@ -261,6 +261,7 @@ class BackupRepository(
         put("proxyNoProxyFor", preferences.proxyNoProxyFor)
         put("clearDataOnQuitEnabled", preferences.clearDataOnQuitEnabled)
         put("clearOnQuitCategories", JSONArray(preferences.clearOnQuitCategories.sorted()))
+        put("showBurnSessionAction", preferences.showBurnSessionAction)
         put("automaticFontSizing", preferences.automaticFontSizing)
         put("fontSizePercent", preferences.fontSizePercent)
         put("openLinksInExternalApps", preferences.openLinksInAppsPolicy)
@@ -316,6 +317,7 @@ class BackupRepository(
         if (obj.has("proxyPort")) { preferences.proxyPort = obj.optInt("proxyPort"); applied++ }
         if (obj.has("proxyNoProxyFor")) { preferences.proxyNoProxyFor = obj.optString("proxyNoProxyFor"); applied++ }
         if (obj.has("clearDataOnQuitEnabled")) { preferences.clearDataOnQuitEnabled = obj.optBoolean("clearDataOnQuitEnabled"); applied++ }
+        if (obj.has("showBurnSessionAction")) { preferences.showBurnSessionAction = obj.optBoolean("showBurnSessionAction"); applied++ }
         obj.optJSONArray("clearOnQuitCategories")?.let { catArr ->
             val set = mutableSetOf<String>()
             for (i in 0 until catArr.length()) {

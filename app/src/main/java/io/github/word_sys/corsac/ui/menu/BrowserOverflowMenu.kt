@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.LinearLayout
 import android.widget.PopupWindow
+import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.PopupBrowserMenuBinding
@@ -31,6 +32,7 @@ class BrowserOverflowMenu(private val context: Context) {
         val isReaderable: Boolean,
         val isReaderActive: Boolean,
         val canOpenExternalApp: Boolean = false,
+        val showBurnSession: Boolean = false,
         val showQuit: Boolean = false,
     )
 
@@ -60,6 +62,7 @@ class BrowserOverflowMenu(private val context: Context) {
         fun onSaveAsPdf() {}
         fun onOpenInExternalApp() {}
         fun onSettings() {}
+        fun onBurnSession() {}
         fun onQuit() {}
     }
 
@@ -116,6 +119,12 @@ class BrowserOverflowMenu(private val context: Context) {
             binding.menuSettings,
             binding.menuQuit,
         ).forEach { it.setTextColor(tokens.textPrimary) }
+        binding.menuBurnSession.setTextColor(
+            ContextCompat.getColor(
+                context,
+                if (tokens.isDark) R.color.chrome_danger_dark else R.color.chrome_danger_light,
+            ),
+        )
 
         binding.menuBtnBack.isEnabled = state.canGoBack
         binding.menuBtnBack.alpha = if (state.canGoBack) 1f else 0.4f
@@ -174,6 +183,7 @@ class BrowserOverflowMenu(private val context: Context) {
         binding.menuReaderAppearance.visibility = if (state.isReaderActive) View.VISIBLE else View.GONE
         binding.menuReaderListen.visibility = if (state.isReaderActive) View.VISIBLE else View.GONE
         binding.menuOpenExternalApp.visibility = if (state.canOpenExternalApp) View.VISIBLE else View.GONE
+        binding.menuBurnSession.visibility = if (state.showBurnSession) View.VISIBLE else View.GONE
         binding.menuQuit.visibility = if (state.showQuit) View.VISIBLE else View.GONE
 
         if (extensionActions.isNotEmpty()) {
@@ -240,6 +250,7 @@ class BrowserOverflowMenu(private val context: Context) {
         bindAction(binding.menuSavePdf, callbacks::onSaveAsPdf)
         bindAction(binding.menuOpenExternalApp, callbacks::onOpenInExternalApp)
         bindAction(binding.menuSettings, callbacks::onSettings)
+        bindAction(binding.menuBurnSession, callbacks::onBurnSession)
         bindAction(binding.menuQuit, callbacks::onQuit)
 
         val widthPx = (268 * density).toInt()

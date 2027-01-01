@@ -118,6 +118,47 @@ class BookmarkRepository(
         entity.copy(id = id)
     }
 
+    suspend fun bookmarkTabsToNewFolder(
+        folderTitle: String,
+        tabs: List<Pair<String, String>>,
+    ): Pair<BookmarkEntity, Int>? = withContext(ioDispatcher) {
+        val validTabs = tabs.mapNotNull { (title, url) ->
+            val cleanUrl = url.trim()
+            if (cleanUrl.isEmpty()) null else title.trim().ifEmpty { cleanUrl } to cleanUrl
+        }
+        if (validTabs.isEmpty()) return@withContext null
+        ensureRootFolder()
+        val now = clock()
+        val cleanFolderTitle = folderTitle.trim().ifEmpty { "Open Tabs" }
+        val folderPosition = dao.nextPosition(BookmarkEntity.ROOT_FOLDER_ID)
+        val folderEntity = BookmarkEntity(
+            parentId = BookmarkEntity.ROOT_FOLDER_ID,
+            isFolder = true,
+            title = cleanFolderTitle,
+            url = null,
+            position = folderPosition,
+            createdAt = now,
+            updatedAt = now,
+        )
+        val folderId = dao.insert(folderEntity)
+        val createdFolder = folderEntity.copy(id = folderId)
+        var position = dao.nextPosition(folderId)
+        for ((title, url) in validTabs) {
+            dao.insert(
+                BookmarkEntity(
+                    parentId = folderId,
+                    isFolder = false,
+                    title = title,
+                    url = url,
+                    position = position++,
+                    createdAt = now,
+                    updatedAt = now,
+                ),
+            )
+        }
+        createdFolder to validTabs.size
+    }
+
     suspend fun editBookmark(
         id: Long,
         title: String,

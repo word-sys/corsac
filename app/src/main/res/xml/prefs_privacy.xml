@@ -294,6 +294,13 @@
             app:key="pref_clear_on_quit_categories"
             app:title="@string/pref_clear_on_quit_categories_title" />
 
+        <SwitchPreferenceCompat
+            app:defaultValue="false"
+            app:iconSpaceReserved="false"
+            app:key="pref_show_burn_session"
+            app:summary="@string/pref_show_burn_session_summary"
+            app:title="@string/pref_show_burn_session_title" />
+
     </PreferenceCategory>
 
 </androidx.preference.PreferenceScreen>
