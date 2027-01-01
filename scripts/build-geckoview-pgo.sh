@@ -234,11 +234,15 @@ is_patch_0017_applied() {
   local boot_cpp="$GECKO_DIR/toolkit/xre/Bootstrap.cpp"
   local apk_open="$GECKO_DIR/mozglue/android/APKOpen.cpp"
   local content_parent="$GECKO_DIR/dom/ipc/ContentParent.cpp"
-  [[ -f "$boot_h" && -f "$boot_cpp" && -f "$apk_open" && -f "$content_parent" ]] &&
+  local nscore_h="$GECKO_DIR/xpcom/base/nscore.h"
+  local static_prefs="$GECKO_DIR/modules/libpref/init/StaticPrefList.yaml"
+  [[ -f "$boot_h" && -f "$boot_cpp" && -f "$apk_open" && -f "$content_parent" && -f "$nscore_h" && -f "$static_prefs" ]] &&
     grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$boot_h" &&
     grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$boot_cpp" &&
     grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$apk_open" &&
-    grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$content_parent"
+    grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$content_parent" &&
+    grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$nscore_h" &&
+    grep -qF 'CORSAC_CS_PROFILE_GENERATE' "$static_prefs"
 }
 
 verify_patch_0017_applied() {
@@ -246,6 +250,75 @@ verify_patch_0017_applied() {
     echo "Patch 0017 (Android CS-PGO profraw dump) must be applied before CS-PGO generation; run ./scripts/apply-patches.sh first." >&2
     exit 1
   fi
+}
+
+# LLVM 21.1.8 temporal PGO + cross-language Rust merge can emit malformed
+# "Num Counters: 0" records that crash clang/rustc/llvm-profdata.
+sanitize_profdata_zero_counters() {
+  local profdata="$1"
+  local tmp_check tmp_text tmp_clean dropped
+  tmp_check="$(mktemp)"
+  if "$LLVM_PROFDATA" merge -o "$tmp_check" "$profdata" >/dev/null 2>&1; then
+    rm -f "$tmp_check"
+    echo "SANITIZED_ZERO_COUNTER_RECORDS=0"
+    return 0
+  fi
+  rm -f "$tmp_check"
+
+  tmp_text="$(mktemp)"
+  tmp_clean="$(mktemp)"
+  dropped="$(python3 - "$LLVM_PROFDATA" "$profdata" "$tmp_text" <<'PYEOF'
+import subprocess, sys
+llvm_profdata, profdata_path, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
+p = subprocess.Popen(
+    [llvm_profdata, "show", "--all-functions", "--text", profdata_path],
+    stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace"
+)
+kept = 0
+dropped = 0
+block = []
+in_header = True
+with open(out_path, "w", encoding="utf-8") as out:
+    for line in p.stdout:
+        if in_header:
+            if line.startswith(":") or line.strip() == "":
+                out.write(line)
+                continue
+            in_header = False
+        if line.strip() == "":
+            if block:
+                if any(block[i].strip() == "# Num Counters:" and i + 1 < len(block) and block[i + 1].strip() == "0" for i in range(len(block))):
+                    dropped += 1
+                else:
+                    out.writelines(block)
+                    out.write("\n")
+                    kept += 1
+                block = []
+        else:
+            block.append(line)
+    if block:
+        if any(block[i].strip() == "# Num Counters:" and i + 1 < len(block) and block[i + 1].strip() == "0" for i in range(len(block))):
+            dropped += 1
+        else:
+            out.writelines(block)
+            out.write("\n")
+            kept += 1
+p.wait()
+if p.returncode != 0 or kept == 0:
+    sys.stderr.write(f"sanitize_profdata_zero_counters failed (exit={p.returncode}, kept={kept})\n")
+    sys.exit(1)
+print(dropped)
+PYEOF
+)"
+  "$LLVM_PROFDATA" merge --binary -o "$tmp_clean" "$tmp_text"
+  rm -f "$tmp_text"
+  if [[ ! -s "$tmp_clean" ]]; then
+    rm -f "$tmp_clean"
+    echo "ERROR: Sanitized profdata is empty: $profdata" >&2
+    exit 1
+  fi
+  mv "$tmp_clean" "$profdata"
+  echo "SANITIZED_ZERO_COUNTER_RECORDS=$dropped"
 }
 
 render_cs_generate_mozconfig() {
@@ -284,7 +357,6 @@ import pathlib, re, sys
 src = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8")
 abi_slug = sys.argv[2]
 src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_PROFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
-src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_ORDERFILE:-\}\".*?\nfi\n?", "", src, flags=re.S)
 src = re.sub(r"if \[ -n \"\$\{CORSAC_PGO_JARLOG:-\}\".*?\nfi\n?", "", src, flags=re.S)
 out_lines = []
 for line in src.splitlines():
@@ -294,15 +366,11 @@ for line in src.splitlines():
         continue
     elif line.startswith("export LDFLAGS="):
         continue
-    elif line.startswith("ac_add_options --enable-optimize="):
-        continue
     else:
         out_lines.append(line)
 out_lines.append("")
-out_lines.append("# Clang 21 + Rust 1.94.1 cross-language PGO + temporal trace instrumentation (activates MOZ_PGO_RUST=1).")
+out_lines.append("# Clang 21 + Rust 1.94.1 cross-language PGO instrumentation (activates MOZ_PGO_RUST=1).")
 out_lines.append("ac_add_options --enable-profile-generate=cross")
-out_lines.append('CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -mllvm=-pgo-temporal-instrumentation"')
-out_lines.append('ac_add_options --enable-optimize="$CORSAC_OPT_FLAGS"')
 print("\n".join(out_lines))
 PYEOF
 }
@@ -313,6 +381,7 @@ env:
   LLVM_PROFILE_FILE: "/data/user/0/${EXAMPLE_PKG}/files/pgo/default_%p_random_%m.profraw"
   MOZ_JAR_LOG_FILE: "/data/user/0/${EXAMPLE_PKG}/files/pgo/en-US.log"
 prefs:
+  toolkit.shutdown.fastShutdownStage: 0
 EOF
   if [[ "$build_abi" == "arm64-v8a" ]]; then
     cat <<EOF
@@ -928,16 +997,7 @@ PYEOF
   else
     "$LLVM_PROFDATA" merge -o "$ACTIVE_PROFDATA" "${profraw_files[@]}"
   fi
-  local orderfile_symbols=0
-  rm -f "$ACTIVE_ORDERFILE"
-  if "$LLVM_PROFDATA" order "$ACTIVE_PROFDATA" -o "$ACTIVE_ORDERFILE" 2>/dev/null; then
-    orderfile_symbols="$(grep -cvE '^[[:space:]]*(#|$)' "$ACTIVE_ORDERFILE" || true)"
-    if [[ "$orderfile_symbols" -eq 0 ]]; then
-      rm -f "$ACTIVE_ORDERFILE"
-    fi
-  else
-    rm -f "$ACTIVE_ORDERFILE"
-  fi
+  sanitize_profdata_zero_counters "$ACTIVE_PROFDATA"
   if [[ -s "$ACTIVE_RAW_DIR/en-US.log" ]]; then
     cp "$ACTIVE_RAW_DIR/en-US.log" "$JARLOG_FILE"
     echo "JARLOG_BYTES=$(stat -c '%s' "$JARLOG_FILE")"
@@ -960,7 +1020,6 @@ DEVICE_MODEL="$device_model"
 DEVICE_ABI=$device_abi
 PROFRAW_COUNT=${#profraw_files[@]}
 RUST_PROFILED_FUNCTIONS=$rust_funcs
-ORDERFILE_SYMBOLS=$orderfile_symbols
 MERGED_PROFDATA_SHA256=$merged_sha
 COLLECTED_AT_UTC=$collected_at
 EOF
@@ -969,10 +1028,6 @@ EOF
   echo "MERGED_PROFDATA_BYTES=$(stat -c '%s' "$ACTIVE_PROFDATA")"
   echo "MERGED_PROFDATA_SHA256=$merged_sha"
   echo "RUST_PROFILED_FUNCTIONS=$rust_funcs"
-  if [[ -s "$ACTIVE_ORDERFILE" ]]; then
-    echo "ORDERFILE_PATH=$ACTIVE_ORDERFILE"
-  fi
-  echo "ORDERFILE_SYMBOLS=$orderfile_symbols"
   echo "PROFILE_META=$ACTIVE_PROFILE_META"
   "$LLVM_PROFDATA" show --topn=10 "$ACTIVE_PROFDATA"
 
@@ -1013,7 +1068,6 @@ run_use() {
     echo "CLANG_VERSION=$CLANG_VERSION"
     echo "MOZ_PGO_RUST=1"
     echo "CORSAC_PGO_PROFILE=$ACTIVE_PROFDATA"
-    echo "CORSAC_PGO_ORDERFILE=$ACTIVE_ORDERFILE"
     echo "CORSAC_PGO_JARLOG=$JARLOG_FILE"
     echo "MOZCONFIG_SRC=$mozconfig_src"
     echo "--- EFFECTIVE MOZCONFIG ---"
@@ -1044,9 +1098,6 @@ run_use() {
 
   mkdir -p "$PGO_ABI_DIR"
   export CORSAC_PGO_PROFILE="$ACTIVE_PROFDATA"
-  if [[ -s "$ACTIVE_ORDERFILE" ]]; then
-    export CORSAC_PGO_ORDERFILE="$ACTIVE_ORDERFILE"
-  fi
   if [[ -s "$JARLOG_FILE" ]]; then
     export CORSAC_PGO_JARLOG="$JARLOG_FILE"
   fi

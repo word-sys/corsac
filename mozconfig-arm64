@@ -23,7 +23,7 @@ export MOZ_APP_DISPLAYNAME=Corsac
 
 ac_add_options --enable-release
 ac_add_options --disable-debug
-CORSAC_OPT_FLAGS="-O3 -march=armv8-a -mtune=cortex-a76 -moutline-atomics -fomit-frame-pointer"
+CORSAC_OPT_FLAGS="-O3 -march=armv8-a -mtune=cortex-a76 -fomit-frame-pointer"
 ac_add_options --enable-linker=lld
 ac_add_options --enable-strip
 ac_add_options --disable-debug-symbols
@@ -32,8 +32,8 @@ ac_add_options --with-android-version=23
 # Clang 21.1.8 + Rust 1.94.1 (LLVM 21.1.8) cross-language LTO + lld layout tuning.
 # Defaults to cross (ThinLTO, safe on 16 GiB hosts); set CORSAC_LTO_MODE=cross,full on high-RAM hosts.
 ac_add_options --enable-lto="${CORSAC_LTO_MODE:-cross}"
-# Android 15+ requires 16 KB ELF PT_LOAD page alignment; keep APS2 relocations + DT_GNU_HASH (API 23+, never DT_RELR).
-export LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,--icf=safe -Wl,-z,keep-text-section-prefix -Wl,--pack-dyn-relocs=android -Wl,--hash-style=gnu -Wl,-O2 -Wl,--thinlto-jobs=4"
+# Android 15+ requires 16 KB ELF PT_LOAD page alignment; keep APS2 relocations (never DT_RELR).
+export LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,--icf=safe -Wl,-z,keep-text-section-prefix -Wl,--pack-dyn-relocs=android -Wl,-O2 -Wl,--thinlto-jobs=4"
 
 if [ -n "${CORSAC_PGO_PROFILE:-}" ] && [ -f "$CORSAC_PGO_PROFILE" ]; then
   ac_add_options --enable-profile-use=cross
@@ -44,9 +44,6 @@ fi
 if [ -n "${CORSAC_PGO_PROFILE:-}" ] && [ -f "$CORSAC_PGO_PROFILE" ] && [ "${CORSAC_ENABLE_MFS:-1}" = "1" ]; then
   CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -mllvm=-enable-split-machine-functions"
   export LDFLAGS="$LDFLAGS -Wl,-mllvm,-enable-split-machine-functions"
-fi
-if [ -n "${CORSAC_PGO_ORDERFILE:-}" ] && [ -s "$CORSAC_PGO_ORDERFILE" ]; then
-  export LDFLAGS="$LDFLAGS -Wl,--symbol-ordering-file=$CORSAC_PGO_ORDERFILE -Wl,--no-warn-symbol-ordering"
 fi
 if [ -n "${CORSAC_PGO_JARLOG:-}" ] && [ -s "$CORSAC_PGO_JARLOG" ]; then
   ac_add_options --with-pgo-jarlog="$CORSAC_PGO_JARLOG"

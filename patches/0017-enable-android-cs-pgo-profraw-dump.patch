@@ -4,11 +4,13 @@ Date: Thu, 31 Dec 2026 21:09:43 +0300
 Subject: [PATCH 17/17] enable android cs pgo profraw dump
 
 ---
- dom/ipc/ContentParent.cpp   | 3 ++-
- mozglue/android/APKOpen.cpp | 2 +-
- toolkit/xre/Bootstrap.cpp   | 4 ++--
- toolkit/xre/Bootstrap.h     | 2 +-
- 4 files changed, 6 insertions(+), 5 deletions(-)
+ dom/ipc/ContentParent.cpp                | 3 ++-
+ modules/libpref/init/StaticPrefList.yaml | 2 +-
+ mozglue/android/APKOpen.cpp              | 2 +-
+ toolkit/xre/Bootstrap.cpp                | 4 ++--
+ toolkit/xre/Bootstrap.h                  | 2 +-
+ xpcom/base/nscore.h                      | 3 ++-
+ 6 files changed, 9 insertions(+), 7 deletions(-)
 
 diff --git a/dom/ipc/ContentParent.cpp b/dom/ipc/ContentParent.cpp
 index e46f84904f..ca795e8ebc 100644
@@ -24,6 +26,19 @@ index e46f84904f..ca795e8ebc 100644
    if (IsAlive()) {
      // We're intentionally killing the content process at this point to ensure
      // that we never have a "dead" content process sitting around and occupying
+diff --git a/modules/libpref/init/StaticPrefList.yaml b/modules/libpref/init/StaticPrefList.yaml
+index 3ec244a842..0d26b815cc 100644
+--- a/modules/libpref/init/StaticPrefList.yaml
++++ b/modules/libpref/init/StaticPrefList.yaml
+@@ -19384,7 +19384,7 @@
+ # for this pref means we call _exit(0) earlier during shutdown.
+ - name: toolkit.shutdown.fastShutdownStage
+   type: int32_t
+-#if !defined(DEBUG) && !defined(MOZ_ASAN) && !defined(MOZ_TSAN) && !defined(MOZ_CODE_COVERAGE) && !defined(MOZ_VALGRIND) && !defined(MOZ_PROFILE_GENERATE) && !defined(JS_STRUCTURED_SPEW)
++#if !defined(DEBUG) && !defined(MOZ_ASAN) && !defined(MOZ_TSAN) && !defined(MOZ_CODE_COVERAGE) && !defined(MOZ_VALGRIND) && !defined(MOZ_PROFILE_GENERATE) && !defined(CORSAC_CS_PROFILE_GENERATE) && !defined(JS_STRUCTURED_SPEW)
+   value: 1
+ #else
+   value: 0
 diff --git a/mozglue/android/APKOpen.cpp b/mozglue/android/APKOpen.cpp
 index ae8c057a30..274f56ae2f 100644
 --- a/mozglue/android/APKOpen.cpp
@@ -72,3 +87,20 @@ index 5d4d70c8f3..b1c4c24812 100644
    virtual void XRE_WriteLLVMProfData() = 0;
  #  endif
  #endif
+diff --git a/xpcom/base/nscore.h b/xpcom/base/nscore.h
+index 48cdfdf774..0bf793fe90 100644
+--- a/xpcom/base/nscore.h
++++ b/xpcom/base/nscore.h
+@@ -152,7 +152,8 @@
+ #ifndef NS_FREE_PERMANENT_DATA
+ #  if defined(NS_BUILD_REFCNT_LOGGING) || defined(MOZ_VALGRIND) ||            \
+       defined(MOZ_ASAN) || defined(MOZ_TSAN) || defined(MOZ_CODE_COVERAGE) || \
+-      defined(MOZ_PROFILE_GENERATE) || defined(JS_STRUCTURED_SPEW)
++      defined(MOZ_PROFILE_GENERATE) || defined(CORSAC_CS_PROFILE_GENERATE) || \
++      defined(JS_STRUCTURED_SPEW)
+ #    define NS_FREE_PERMANENT_DATA
+ #  endif
+ #endif
+-- 
+2.34.1
+

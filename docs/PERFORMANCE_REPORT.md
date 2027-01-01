@@ -1145,3 +1145,68 @@ Device rotation settings (`accelerometer_rotation = 1`, `user_rotation = 0`) and
   - `corsac-0.5.0-esr153-armeabi-v7a-release.apk`: **`81,300,467 B` (`77.53 MiB`)**, `DEX_COUNT=1` (`4,158` classes), `BASELINE_PROFILE=PRESENT (3882 B)`, `audit-apk: PASS` (`SHA-256: a4a919af22acfec50bd2958c89d8c8ab4f026e6e6e449d7d298cd3135cc2f2a5`)
   - `corsac-0.5.0-esr153-arm64-v8a-release.apk`: **`84,580,321 B` (`80.66 MiB`)**, `DEX_COUNT=1` (`4,158` classes), `BASELINE_PROFILE=PRESENT (3883 B)`, **`ELF64_16KB_ALIGNMENT=PASS`**, `audit-apk: PASS` (`SHA-256: af2a51d4c3f701c6d32398628838631100ea30897a26dd4d02b449e4bead736f`)
 - **MPL-2.0 & Checksums:** `dist/MPL-2.0-SOURCE-OFFER.txt` (`16` patches, `SHA-256: b13950b4a5becb1667d7708068ddb9ebf332acccb877b9f73c770d5bada32ab2`), `dist/SHA256SUMS`: verified **`OK`**.
+
+## v0.6.0 — `arm64-v8a` 2-Stage CS-PGO Engine & S10+ Benchmarks
+
+- **Date (UTC):** `2027-01-01`
+- **Device:** Samsung Galaxy S10+ (`SM-G975F`, serial `R58MA1XV3QX`), Exynos 9820 (`arm64-v8a`), Android `12` (API `31`), Enhanced Processing OFF (matched for both browsers), cool start at **`25.0°C`** (`69%` battery), ART `speed-profile` compiled.
+- **Engine Artifact:** `app/libs/geckoview-corsac-arm64.aar` (`FIREFOX_153_9_0esr_RELEASE`, `ddb95fa1bb32`, **`17`** patches, `Cross-ThinLTO` + **true 2-stage CS-PGO** + `ExtTSP` + `MFS` + `-fomit-frame-pointer` + LLD native `--call-graph-profile-sort` + `--disable-webspeech --disable-parental-controls` + `16 KB` ELF64 PT_LOAD alignment)
+  - **AAR Size:** **`82,723,277 B` (`78.89 MiB`)** (`SHA-256: 6c524e66c4c8f858bec0afe50f77da94979d367a2acd203a324a2974b4dde6b6`)
+  - **`libxul.so` Size:** **`159,539,104 B`** (`152.15 MiB`) uncompressed / **`66,189,561 B`** (`63.12 MiB`) compressed
+  - **Profile Collection (S10+):**
+    - Stage 1: `PROFRAW_COUNT=24`, `merged.profdata` `118,154,472 B` (`113 MiB`, `SHA-256: e48a5948…`), `482,496` functions, `16,725` Rust PGO functions, `60.2B` total count, **`SANITIZED_ZERO_COUNTER_RECORDS=0`**, `en-US.log` `391,606 B`.
+    - Stage 2 (CS-PGO, enabled by Patch `0017` + `toolkit.shutdown.fastShutdownStage: 0`): `PROFRAW_DUMP_LOG_HITS=15`, `PROFRAW_COUNT=33`, `merged-cs.profdata` **`181,694,672 B` (`174 MiB`)** (`SHA-256: f74ba89d…`), `482,496` functions, **`16,725` Rust PGO functions preserved (`100%`)**, **`SANITIZED_ZERO_COUNTER_RECORDS=0`**, `en-US.log` `391,506 B`.
+  - **Build Warnings:** `PGO_BACKEND_PLUGIN_WARNINGS=94`
+
+### Engine & APK Audits (`arm64-v8a`)
+
+| Check | Verdict | Details |
+| :--- | :--- | :--- |
+| `audit-aar.sh --abi=arm64-v8a` | **`PASS`** | `minSdk=23`, `11 ELF64 AArch64 (16 KB) libs`, `relr=relrhack-safe(8)`, `hash=sysv(11/11)`, `res=clean` |
+| `audit-symbols.sh --abi=arm64-v8a` | **`PASS`** | `11` libraries checked, API 23 clean |
+| `audit-dex-api23.sh` | **`PASS`** | `1267` classes, `207` guarded API>23 refs, `1` allowlisted, `0` unguarded |
+| `audit-apk.sh --abi=arm64-v8a` | **`PASS`** | **`84,681,831 B` (`80.76 MiB`)** unsigned, `ELF64_16KB_ALIGNMENT=PASS`, `BASELINE_PROFILE=PRESENT (4362 B)`, `DEX_COUNT=2` (`4,166` classes; startup `classes.dex` **`275,768 B`** uncompressed / `123,200 B` compressed, `classes2.dex` `4,472,920 B` uncompressed / `1,966,930 B` compressed) |
+
+### Key Build-Flag A/B Findings (Reverted Regressors)
+
+- **Why `-mllvm=-pgo-temporal-instrumentation` & `-Wl,--symbol-ordering-file` were reverted:** On Clang `21.1.8` + Rust `1.94.1`, enabling temporal instrumentation wrote `22,761` malformed `# Num Counters: 0` records into `merged.profdata` (segfaulting `clang`, `rustc`, and `llvm-profdata merge`). Sanitizing those records kept the build alive but dropped `3,814` Rust PGO functions (`16,725 → 12,911`), and overriding LLD's default `--call-graph-profile-sort` with a `26,145`-symbol orderfile degraded Speedometer 3.1 to **`8.19` median** (`8.12 / 8.19 / 8.21`, `geomean 123.72 ms`, vs. Firefox `8.30`). Reverting both restored `100%` of Rust PGO coverage (`16,725`) and LLD call-graph sorting, jumping **`+0.51` (`+6.2%`)** to **`8.70` median**.
+- **Linker hash style (`DT_HASH`):** Gecko's `toolkit/moz.configure:4191` appends `-Wl,--hash-style=sysv` whenever `MOZ_LINKER` is enabled on Android, overriding `-Wl,--hash-style=gnu` in user `LDFLAGS`. Dead `-Wl,--hash-style=gnu` was removed from `mozconfig` and `mozconfig-arm64`.
+- **AArch64 outline atomics:** Clang `21.1.8` targeting `aarch64-linux-android23` enables `-moutline-atomics` by default (`8` `@libmozglue.so` helper imports in `libxul.so`, matching `v0.5.0`; `-mno-outline-atomics` would be required to inline them). The redundant explicit `-moutline-atomics` flag was removed from `mozconfig-arm64`.
+
+### Speedometer 3.1 (`scripts/bench-speedometer.sh`, strict 1-tab, `--clean-primary --compare-firefox --baseline 8.46 --runs 3 --cooldown 45`)
+
+| Target | Run 1 | Run 2 | Run 3 | Median | Mean | Median Geomean | Delta vs Reference |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Corsac `v0.6.0` (`arm64-v8a`, clean 2-stage CS-PGO)** | **`8.60`** *(peak `9.07`)* | **`8.70`** *(peak `9.29`)* | **`8.74`** *(peak `9.35`)* | **`8.70`** | **`8.68`** | **`116.06 ms`** | **`+0.24` (`+2.9%`) vs `v0.5.0` (`8.46`) · `+0.06` (`+0.7%`) vs Firefox** |
+| **Firefox (live, `0` non-private tabs)** | `8.64` | `8.72` | `8.56` | `8.64` | `8.64` | `116.38 ms` | reference |
+| Corsac `v0.5.0` *(baseline)* | — | — | — | `8.46` | `8.37` | `119.48 ms` | reference |
+| *Corsac A/B build (temporal + orderfile, reverted)* | `8.19` | `8.21` | `8.12` | `8.19` | `8.17` | `123.72 ms` | `-0.27` vs `v0.5.0` |
+
+- **Slowest suites (median run):**
+  - Corsac `v0.6.0`: **`TodoMVC-jQuery=369.2 ms`** (`-65.6 ms` faster than Firefox!), `NewsSite-Next=307.6 ms`, `React-Stockcharts-SVG=288.7 ms`, `NewsSite-Nuxt=239.9 ms`, `Iteration-0-Total=184.8 ms`.
+  - Firefox: `TodoMVC-jQuery=434.8 ms`, `React-Stockcharts-SVG=280.8 ms`, `NewsSite-Next=254.3 ms`, `NewsSite-Nuxt=210.6 ms`, `Iteration-0-Total=167.6 ms`.
+
+### Cold Start (`scripts/bench-cold-start.sh`, `5` runs)
+
+| Scenario | `TotalTime` (`min / median / max`) | `WaitTime` (`min / median / max`) | Delta vs `v0.5.0` |
+| :--- | ---: | ---: | ---: |
+| Clean `about:home` | **`212 / 235 / 246 ms`** | **`213 / 243 / 251 ms`** | **`-16 ms` (`-6.4%` vs `251 ms`)** |
+| Restored `https://example.com` | `209 / 266 / 282 ms` | `212 / 269 / 285 ms` | `+16 ms` (`+6.4%` vs `250 ms`) |
+
+*(Individual runs: `about:home` `242 / 235 / 212 / 223 / 246 ms` `TotalTime`; restored `example.com` `211 / 269 / 282 / 209 / 266 ms` `TotalTime`.)*
+
+### Cold-Link FCP (`scripts/bench-cold-link.sh`, `5` runs, `--clean-primary`)
+
+| Metric | Min | Median | Max | Delta vs `v0.5.0` |
+| :--- | ---: | ---: | ---: | ---: |
+| `ColdLaunchToFCP` | `1,292.60 ms` | `1,369.63 ms` | `2,506.14 ms` | `+120.51 ms` vs `1,249.12 ms` |
+| `LaunchToHttpReq` | `899.69 ms` | `1,005.64 ms` | `1,065.35 ms` | `+100.00 ms` vs `905.64 ms` |
+| `PageFCP` | `341.0 ms` | `360.0 ms` | `1,441.0 ms` | `+44.0 ms` vs `316.0 ms` |
+| `ActivityTotalTime` | `286.0 ms` | `303.0 ms` | `313.0 ms` | `+33.0 ms` vs `270.0 ms` |
+
+*(Per-run `ColdLaunchToFCP`: `1,292.6 / 1,349.32 / 1,441.94 / 1,369.63 / 2,506.14 ms`; Run 5 outlier driven by `PageFCP=1,441 ms`.)*
+
+### Post-Benchmark Logcat & Thermal Audit
+
+- **Logcat lines inspected:** `72,268` — **`ZERO_FATAL_HITS`** (`0` `FATAL EXCEPTION`, `SIGSEGV`, `SIGILL`, `UnsatisfiedLinkError`, `ANR`, `NoClassDefFoundError`, `ClassNotFoundException`, `VerifyError`).
+- **Battery / Thermal:** `69%` / **`25.0°C`** at Speedometer start → `73%` / **`28.0°C`** after Cold Start.

@@ -189,14 +189,16 @@ Corsac never vendors Mozilla Gecko source code. All Android API 23 (`armeabi-v7a
 
 ### `0017-enable-android-cs-pgo-profraw-dump.patch`
 - **Bugzilla:** N/A (Android two-stage Context-Sensitive PGO profile flushing)
-- **Purpose:** Enable `XRE_WriteLLVMProfData()` (`__llvm_profile_dump()`) and clean Android content-process shutdown during Stage-2 CS-PGO instrumented builds (`--enable-profile-use=cross` + `-fcs-profile-generate`), where Gecko's `MOZ_PROFILE_GENERATE` macro is otherwise undefined.
+- **Purpose:** Enable `XRE_WriteLLVMProfData()` (`__llvm_profile_dump()`) and clean Android parent/content/utility shutdown during Stage-2 CS-PGO instrumented builds (`--enable-profile-use=cross` + `-fcs-profile-generate`), where Gecko's `MOZ_PROFILE_GENERATE` macro is otherwise undefined.
 - **Files Touched:**
   - `toolkit/xre/Bootstrap.h`
   - `toolkit/xre/Bootstrap.cpp`
   - `mozglue/android/APKOpen.cpp`
   - `dom/ipc/ContentParent.cpp`
-- **Details:** Extends the four `#ifdef MOZ_PROFILE_GENERATE` guards with `|| defined(CORSAC_CS_PROFILE_GENERATE)` (`!defined(CORSAC_CS_PROFILE_GENERATE)` in `ContentParent::MarkAsDead()`). Has zero effect on standard or release builds unless `-DCORSAC_CS_PROFILE_GENERATE` is explicitly supplied.
-- **Rebase Notes:** Re-verify no new Android-only `MOZ_PROFILE_GENERATE` guards were introduced under `toolkit/xre/`, `mozglue/android/`, or `dom/ipc/`.
+  - `xpcom/base/nscore.h`
+  - `modules/libpref/init/StaticPrefList.yaml`
+- **Details:** Extends the `#ifdef MOZ_PROFILE_GENERATE` guards with `|| defined(CORSAC_CS_PROFILE_GENERATE)` (`!defined(CORSAC_CS_PROFILE_GENERATE)` in `ContentParent::MarkAsDead()` and `StaticPrefList.yaml`'s `toolkit.shutdown.fastShutdownStage`, plus `NS_FREE_PERMANENT_DATA` in `xpcom/base/nscore.h` so child processes return instead of calling `ProcessChild::QuickExit()` / `_exit(0)`). Has zero effect on standard or release builds unless `-DCORSAC_CS_PROFILE_GENERATE` is explicitly supplied.
+- **Rebase Notes:** Re-verify no new Android-only `MOZ_PROFILE_GENERATE` guards were introduced under `toolkit/xre/`, `mozglue/android/`, `dom/ipc/`, `xpcom/base/`, or `StaticPrefList.yaml`.
 
 ## Point-Release Rebase Procedure
 
