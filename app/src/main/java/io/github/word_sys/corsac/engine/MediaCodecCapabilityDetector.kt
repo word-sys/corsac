@@ -6,8 +6,8 @@ import android.media.MediaCodecList
 import android.os.Build
 import android.os.Looper
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.util.CorsacExecutors
 import java.util.Locale
-import java.util.concurrent.Executors
 
 data class CodecDescriptor(
     val name: String,
@@ -30,11 +30,8 @@ object MediaCodecCapabilityDetector {
     private const val MIME_AV1 = "video/av01"
 
     private val probeLock = Any()
-    private val mediaCodecExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "CorsacMediaCodecIO").apply {
-            isDaemon = true
-        }
-    }
+    private val mediaCodecExecutor
+        get() = CorsacExecutors.io
 
     @Volatile
     private var memoryCache: Pair<String, MediaCodecCapabilities>? = null

@@ -11,8 +11,8 @@ import android.opengl.GLES20
 import android.os.Build
 import android.os.Looper
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.util.CorsacExecutors
 import java.util.Locale
-import java.util.concurrent.Executors
 
 enum class GpuProfile {
     LEGACY_ADRENO_3XX,
@@ -50,11 +50,8 @@ object GpuCompatibilityDetector {
     private const val KEY_VERSION = "gl_version"
 
     private val probeLock = Any()
-    private val gpuProbeExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "CorsacGpuProbeIO").apply {
-            isDaemon = true
-        }
-    }
+    private val gpuProbeExecutor
+        get() = CorsacExecutors.io
 
     @Volatile
     private var memoryCache: Pair<String, GpuInfo>? = null

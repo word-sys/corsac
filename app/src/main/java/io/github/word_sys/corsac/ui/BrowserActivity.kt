@@ -1841,20 +1841,64 @@ class BrowserActivity :
     }
 
     private fun attachSession(session: CorsacSession) {
+        var lastUiState: TabState? = null
+        var lastBadgeUrl: String? = null
+        var lastBadgePrivate: Boolean? = null
+        var lastBadgeJsAllowed: Boolean? = null
+        var lastBackCanGoBack: Boolean? = null
+        var lastBackUrl: String? = null
+        var lastBackLoading: Boolean? = null
         session.onStateChanged = { state ->
             if (!isDestroyed) {
                 tabManager.syncSessionState(session.tabId, state)
-                binding.browserToolbar.render(state)
-                updateToolbarSiteOverrideBadge(
-                    url = state.url,
-                    isPrivate = session.isPrivate,
-                    javascriptAllowed = session.session.settings.allowJavascript,
-                )
+                val prevUi = lastUiState
+                val uiChanged = prevUi == null ||
+                    prevUi.url != state.url ||
+                    prevUi.title != state.title ||
+                    prevUi.progress != state.progress ||
+                    prevUi.isLoading != state.isLoading ||
+                    prevUi.isSecure != state.isSecure ||
+                    prevUi.securityInfo != state.securityInfo ||
+                    prevUi.canGoBack != state.canGoBack ||
+                    prevUi.canGoForward != state.canGoForward ||
+                    prevUi.isDesktopMode != state.isDesktopMode ||
+                    prevUi.isPrivate != state.isPrivate ||
+                    prevUi.isReaderable != state.isReaderable ||
+                    prevUi.isReaderActive != state.isReaderActive ||
+                    prevUi.isCrashed != state.isCrashed ||
+                    prevUi.isSuspended != state.isSuspended ||
+                    prevUi.isHttpsOnlyBlocked != state.isHttpsOnlyBlocked
+                if (uiChanged) {
+                    lastUiState = state
+                    binding.browserToolbar.render(state)
+                }
+                val jsAllowed = session.session.settings.allowJavascript
+                if (lastBadgeUrl != state.url ||
+                    lastBadgePrivate != session.isPrivate ||
+                    lastBadgeJsAllowed != jsAllowed
+                ) {
+                    lastBadgeUrl = state.url
+                    lastBadgePrivate = session.isPrivate
+                    lastBadgeJsAllowed = jsAllowed
+                    updateToolbarSiteOverrideBadge(
+                        url = state.url,
+                        isPrivate = session.isPrivate,
+                        javascriptAllowed = jsAllowed,
+                    )
+                }
                 if (!state.isLoading && binding.swipeRefresh.isRefreshing) {
                     binding.swipeRefresh.isRefreshing = false
                 }
                 wasActiveSessionLoading = state.isLoading
-                updateBackCallbackEnabled()
+                if (lastBackCanGoBack != state.canGoBack ||
+                    lastBackUrl != state.url ||
+                    lastBackLoading != state.isLoading
+                ) {
+                    lastBackCanGoBack = state.canGoBack
+                    lastBackUrl = state.url
+                    lastBackLoading = state.isLoading
+                    updateBackCallbackEnabled()
+                }
             }
         }
         session.navigationListener = navigationListener

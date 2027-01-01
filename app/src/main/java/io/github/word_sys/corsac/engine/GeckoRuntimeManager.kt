@@ -13,9 +13,9 @@ import io.github.word_sys.corsac.storage.ProxyConfig
 import io.github.word_sys.corsac.storage.SitePreferencesStore
 import io.github.word_sys.corsac.tabs.SessionPool
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import io.github.word_sys.corsac.util.CorsacExecutors
 import java.io.File
 import java.util.Locale
-import java.util.concurrent.Executors
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -74,6 +74,17 @@ class GeckoRuntimeManager(context: Context) {
         val scriptDiskCacheDelayMs: Int = 10000,
         val networkBufferCacheSize: Int = 16384,
         val jsCompactOnUserInactiveDelayMs: Int = 15000,
+        val diskCacheMaxChunksMemoryKb: Int = 8192,
+        val diskCacheMaxPriorityChunksMemoryKb: Int = 8192,
+        val diskCacheMetadataMemoryLimitKb: Int = 1024,
+        val keepWebProcessesAlive: Int = 1,
+        val imageSurfaceCacheMinExpirationMs: Int = 30000,
+        val imageSurfaceCacheDiscardFactor: Int = 2,
+        val backgroundTimeoutThrottlingDelayMs: Int = 10000,
+        val suspendBackgroundVideoDelayMs: Int = 5000,
+        val jsGcAllocationThresholdMb: Int = 27,
+        val scriptDelazificationStrategy: Int = 255,
+        val httpMaxConnections: Int = 128,
     )
 
     data class TrackingProtectionConfig(
@@ -794,11 +805,8 @@ class GeckoRuntimeManager(context: Context) {
             val portPart = if (parsed.port > 0) ":${parsed.port}" else ""
             return "$scheme://$host$portPart/"
         }
-        private val runtimeIoExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "CorsacRuntimeIO").apply {
-                isDaemon = true
-            }
-        }
+        private val runtimeIoExecutor
+            get() = CorsacExecutors.io
 
         // Step 162 32-bit / 3 GB RAM tuning profile (mirrored in Patch 0012 geckoview-prefs.js).
         internal const val PREF_DOM_IPC_PROCESS_COUNT = 1
@@ -846,6 +854,17 @@ class GeckoRuntimeManager(context: Context) {
             scriptDiskCacheDelayMs = 10000,
             networkBufferCacheSize = 16384,
             jsCompactOnUserInactiveDelayMs = 10000,
+            diskCacheMaxChunksMemoryKb = 4096,
+            diskCacheMaxPriorityChunksMemoryKb = 4096,
+            diskCacheMetadataMemoryLimitKb = 512,
+            keepWebProcessesAlive = 0,
+            imageSurfaceCacheMinExpirationMs = 15000,
+            imageSurfaceCacheDiscardFactor = 2,
+            backgroundTimeoutThrottlingDelayMs = 5000,
+            suspendBackgroundVideoDelayMs = 5000,
+            jsGcAllocationThresholdMb = 12,
+            scriptDelazificationStrategy = 0,
+            httpMaxConnections = 64,
         )
 
         internal val LEGACY_LOW_RAM_TUNING = EngineTuningProfile(
@@ -884,6 +903,17 @@ class GeckoRuntimeManager(context: Context) {
             scriptDiskCacheDelayMs = 10000,
             networkBufferCacheSize = 16384,
             jsCompactOnUserInactiveDelayMs = 15000,
+            diskCacheMaxChunksMemoryKb = 8192,
+            diskCacheMaxPriorityChunksMemoryKb = 8192,
+            diskCacheMetadataMemoryLimitKb = 512,
+            keepWebProcessesAlive = 0,
+            imageSurfaceCacheMinExpirationMs = 20000,
+            imageSurfaceCacheDiscardFactor = 2,
+            backgroundTimeoutThrottlingDelayMs = 5000,
+            suspendBackgroundVideoDelayMs = 5000,
+            jsGcAllocationThresholdMb = 16,
+            scriptDelazificationStrategy = 0,
+            httpMaxConnections = 96,
         )
 
         internal val MODERN_HIGH_RAM_TUNING = EngineTuningProfile(
@@ -924,6 +954,17 @@ class GeckoRuntimeManager(context: Context) {
             scriptDiskCacheDelayMs = 4000,
             networkBufferCacheSize = 32768,
             jsCompactOnUserInactiveDelayMs = 60000,
+            diskCacheMaxChunksMemoryKb = 32768,
+            diskCacheMaxPriorityChunksMemoryKb = 32768,
+            diskCacheMetadataMemoryLimitKb = 1024,
+            keepWebProcessesAlive = 1,
+            imageSurfaceCacheMinExpirationMs = 60000,
+            imageSurfaceCacheDiscardFactor = 2,
+            backgroundTimeoutThrottlingDelayMs = 10000,
+            suspendBackgroundVideoDelayMs = 5000,
+            jsGcAllocationThresholdMb = 27,
+            scriptDelazificationStrategy = 255,
+            httpMaxConnections = 128,
         )
 
         internal val BALANCED_TUNING = EngineTuningProfile(
@@ -962,6 +1003,17 @@ class GeckoRuntimeManager(context: Context) {
             scriptDiskCacheDelayMs = 6000,
             networkBufferCacheSize = 16384,
             jsCompactOnUserInactiveDelayMs = 30000,
+            diskCacheMaxChunksMemoryKb = 16384,
+            diskCacheMaxPriorityChunksMemoryKb = 16384,
+            diskCacheMetadataMemoryLimitKb = 1024,
+            keepWebProcessesAlive = 1,
+            imageSurfaceCacheMinExpirationMs = 30000,
+            imageSurfaceCacheDiscardFactor = 2,
+            backgroundTimeoutThrottlingDelayMs = 10000,
+            suspendBackgroundVideoDelayMs = 5000,
+            jsGcAllocationThresholdMb = 24,
+            scriptDelazificationStrategy = 255,
+            httpMaxConnections = 128,
         )
 
         internal fun shouldWarmUpOnUrlTap(
@@ -1128,24 +1180,35 @@ class GeckoRuntimeManager(context: Context) {
                 "  pdfjs.disabled: false\n" +
                 "  dom.ipc.processCount: ${tuning.domIpcProcessCount}\n" +
                 "  dom.ipc.processPrelaunch.enabled: ${tuning.processPrelaunchEnabled}\n" +
+                "  dom.ipc.keepProcessesAlive.web: ${tuning.keepWebProcessesAlive}\n" +
                 "  fission.webContentIsolationStrategy: ${tuning.webContentIsolationStrategy}\n" +
                 "  browser.cache.disk.smart_size.enabled: ${tuning.diskCacheSmartSizeEnabled}\n" +
                 "  browser.cache.disk.capacity: ${tuning.diskCacheCapacityKb}\n" +
+                "  browser.cache.disk.max_chunks_memory_usage: ${tuning.diskCacheMaxChunksMemoryKb}\n" +
+                "  browser.cache.disk.max_priority_chunks_memory_usage: ${tuning.diskCacheMaxPriorityChunksMemoryKb}\n" +
+                "  browser.cache.disk.metadata_memory_limit: ${tuning.diskCacheMetadataMemoryLimitKb}\n" +
                 "  browser.cache.memory.capacity: ${tuning.memoryCacheCapacityKb}\n" +
                 "  browser.cache.memory.max_entry_size: ${tuning.memoryCacheMaxEntrySizeKb}\n" +
                 "  image.mem.decode_bytes_at_a_time: ${tuning.imageDecodeBytesAtATime}\n" +
                 "  image.mem.surfacecache.max_size_kb: ${tuning.imageSurfaceCacheMaxKb}\n" +
+                "  image.mem.surfacecache.min_expiration_ms: ${tuning.imageSurfaceCacheMinExpirationMs}\n" +
+                "  image.mem.surfacecache.discard_factor: ${tuning.imageSurfaceCacheDiscardFactor}\n" +
                 "  media.memory_cache_max_size: ${tuning.mediaMemoryCacheMaxKb}\n" +
+                "  media.suspend-bkgnd-video.enabled: true\n" +
+                "  media.suspend-bkgnd-video.delay-ms: ${tuning.suspendBackgroundVideoDelayMs}\n" +
                 "  media.av1.enabled: $enableAv1\n" +
                 "  browser.sessionhistory.max_total_viewers: ${tuning.bfcacheMaxTotalViewers}\n" +
+                "  dom.timeout.throttling_delay: ${tuning.backgroundTimeoutThrottlingDelayMs}\n" +
                 "  dom.script_loader.bytecode_cache.enabled: true\n" +
                 "  dom.script_loader.bytecode_cache.strategy: ${tuning.jsBytecodeCacheStrategy}\n" +
+                "  dom.script_loader.delazification.strategy: ${tuning.scriptDelazificationStrategy}\n" +
                 "  dom.script_loader.experimental.navigation_cache: ${tuning.scriptNavigationCacheEnabled}\n" +
                 "  dom.script_loader.experimental.navigation_cache.check_memory_pressure: true\n" +
                 "  dom.script_loader.external_scripts.speculate_async.enabled: ${tuning.scriptSpeculateAsyncEnabled}\n" +
                 "  dom.script_loader.external_scripts.speculate_non_parser_inserted.enabled: ${tuning.scriptSpeculateNonParserInsertedEnabled}\n" +
                 "  dom.script_loader.disk_cache_delay_ms: ${tuning.scriptDiskCacheDelayMs}\n" +
                 "  network.buffer.cache.size: ${tuning.networkBufferCacheSize}\n" +
+                "  network.http.max-connections: ${tuning.httpMaxConnections}\n" +
                 "  network.dnsCacheEntries: ${tuning.dnsCacheEntries}\n" +
                 "  network.dnsCacheExpiration: ${tuning.dnsCacheExpirationSeconds}\n" +
                 "  layout.css.backdrop-filter.enabled: $enableBackdropFilter\n" +
@@ -1175,6 +1238,7 @@ class GeckoRuntimeManager(context: Context) {
                 "  javascript.options.mem.gc_max_parallel_marking_threads: ${tuning.jsGcMaxParallelMarkingThreads}\n" +
                 "  javascript.options.mem.nursery.min_kb: ${tuning.jsNurseryMinKb}\n" +
                 "  javascript.options.mem.nursery.max_kb: ${tuning.jsNurseryMaxKb}\n" +
+                "  javascript.options.mem.gc_allocation_threshold_mb: ${tuning.jsGcAllocationThresholdMb}\n" +
                 "  javascript.options.compact_on_user_inactive_delay: ${tuning.jsCompactOnUserInactiveDelayMs}\n" +
                 "  layout.css.stylo-threads: ${tuning.styloThreads}\n" +
                 "  gfx.canvas.accelerated: ${gpuPolicy.canvasAccelerated}\n" +

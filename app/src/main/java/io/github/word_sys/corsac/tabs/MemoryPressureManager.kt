@@ -3,7 +3,7 @@ package io.github.word_sys.corsac.tabs
 
 import android.content.ComponentCallbacks2
 import android.content.res.Configuration
-import java.util.concurrent.Executors
+import io.github.word_sys.corsac.util.CorsacExecutors
 
 class MemoryPressureManager : ComponentCallbacks2 {
     var tabStoreProvider: (() -> TabStore?)? = null
@@ -16,9 +16,8 @@ class MemoryPressureManager : ComponentCallbacks2 {
     var isDisposableContainer: (String?) -> Boolean = { it == TabContainer.ID_DISPOSABLE }
     var protectedTabIdsProvider: () -> Set<String> = { emptySet() }
 
-    private val flushExecutor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "corsac-mem-flush").apply { isDaemon = true }
-    }
+    private val flushExecutor
+        get() = CorsacExecutors.serialIo
 
     override fun onConfigurationChanged(newConfig: Configuration) {}
 

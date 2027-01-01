@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.tabs
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -15,18 +16,19 @@ import android.os.Looper
 import android.util.LruCache
 import androidx.core.content.ContextCompat
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.util.CorsacExecutors
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.Executors
 import kotlin.math.abs
 import org.mozilla.geckoview.GeckoView
 
 class TabThumbnailManager private constructor(
     private val thumbsDirProvider: () -> File,
     private val clock: () -> Long = { System.currentTimeMillis() },
+    maxCacheBytes: Int = MAX_CACHE_BYTES,
 ) {
     constructor(thumbsDir: File) : this({ thumbsDir })
 
@@ -36,22 +38,23 @@ class TabThumbnailManager private constructor(
         thumbsDirProvider = context.applicationContext.let { appCtx ->
             { File(appCtx.cacheDir, THUMBS_DIR_NAME) }
         },
+        maxCacheBytes = defaultMemoryCacheBytes(context.applicationContext),
     )
 
     private val thumbsDir: File by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         thumbsDirProvider()
     }
 
-    private val memoryCache = object : LruCache<String, Bitmap>(MAX_CACHE_BYTES) {
+    private val memoryCache = object : LruCache<String, Bitmap>(maxCacheBytes.coerceAtLeast(1)) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             value.allocationByteCount.coerceAtLeast(1)
     }
 
+    internal fun cacheMaxSizeBytes(): Int = memoryCache.maxSize()
+
     private val lastCapturedAtByTabId = ConcurrentHashMap<String, Pair<String, Long>>()
 
-    private val executor = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "corsac-thumbs").apply { isDaemon = true }
-    }
+    private val executor = CorsacExecutors.createTimeoutSingleThreadExecutor("corsac-thumbs")
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
@@ -331,18 +334,35 @@ class TabThumbnailManager private constructor(
         File(thumbsDir, "$THUMB_PREFIX${sanitizeId(tabId)}$THUMB_SUFFIX")
 
     private fun sanitizeId(raw: String): String =
-        raw.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        raw.replace(SAFE_ID_REGEX, "_")
 
     companion object {
         const val THUMBS_DIR_NAME = "thumbs"
+        private val SAFE_ID_REGEX = Regex("[^a-zA-Z0-9_-]")
         private const val THUMB_PREFIX = "thumb_"
         private const val THUMB_SUFFIX = ".jpg"
         private const val TMP_SUFFIX = ".tmp"
         private const val MAX_WIDTH_PX = 240
         private const val MAX_HEIGHT_PX = 300
         private const val JPEG_QUALITY = 72
-        private const val MAX_CACHE_BYTES = 4 * 1024 * 1024
+        const val MAX_CACHE_BYTES = 4 * 1024 * 1024
+        const val LOW_RAM_MAX_CACHE_BYTES = 1536 * 1024
         const val CAPTURE_MIN_INTERVAL_MS = 4_000L
+
+        fun computeMemoryCacheBytes(totalMemBytes: Long, isLowRamDevice: Boolean): Int =
+            if (isLowRamDevice || totalMemBytes in 1L..SessionPool.LOW_RAM_THRESHOLD_BYTES) {
+                LOW_RAM_MAX_CACHE_BYTES
+            } else {
+                MAX_CACHE_BYTES
+            }
+
+        private fun defaultMemoryCacheBytes(context: Context): Int {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return LOW_RAM_MAX_CACHE_BYTES
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            return computeMemoryCacheBytes(memInfo.totalMem, am.isLowRamDevice)
+        }
         private val TILE_COLOR_RES_IDS = intArrayOf(
             R.color.top_site_tile_0,
             R.color.top_site_tile_1,

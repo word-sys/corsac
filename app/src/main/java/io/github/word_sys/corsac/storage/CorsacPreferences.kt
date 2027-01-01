@@ -8,10 +8,10 @@ import io.github.word_sys.corsac.ui.home.HomeLayoutConfig
 import io.github.word_sys.corsac.ui.settings.ToolbarDensity
 import io.github.word_sys.corsac.ui.settings.UiShapeStyle
 import io.github.word_sys.corsac.ui.settings.UiSurfaceStyle
+import io.github.word_sys.corsac.util.CorsacExecutors
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
-import java.util.concurrent.Executors
 
 enum class ReaderTheme(val prefValue: String, val cssClass: String) {
     LIGHT("light", "theme-light"),
@@ -1208,11 +1208,8 @@ class CorsacPreferences(context: Context) {
             return "https://$trimmed"
         }
 
-        private val prefsIoExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "CorsacPrefsIO").apply {
-                isDaemon = true
-            }
-        }
+        private val prefsIoExecutor
+            get() = CorsacExecutors.io
 
         // Warm only the theme preference synchronously; load secondary stores off the critical path.
         fun preloadDefaultPrefsOnIo(context: Context) {

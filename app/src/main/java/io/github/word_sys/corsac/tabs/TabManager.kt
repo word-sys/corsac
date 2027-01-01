@@ -8,10 +8,10 @@ import android.os.Looper
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.storage.BackupRepository
+import io.github.word_sys.corsac.util.CorsacExecutors
 import java.util.Collections
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.Executors
 import kotlinx.coroutines.CompletableDeferred
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoView
@@ -473,12 +473,11 @@ class TabManager(
         val nextUrl = state.url.ifBlank { existing.url }
         val nextTitle = state.title.ifBlank { existing.title }
         val nextSerialized = state.lastSessionState ?: existing.serializedState
-        if (nextUrl != existing.url ||
+        val uiChanged = nextUrl != existing.url ||
             nextTitle != existing.title ||
             state.isDesktopMode != existing.isDesktopMode ||
-            state.isSuspended != existing.isSuspended ||
-            nextSerialized != existing.serializedState
-        ) {
+            state.isSuspended != existing.isSuspended
+        if (uiChanged) {
             tabStore.update(tabId) { current ->
                 current.copy(
                     url = nextUrl,
@@ -488,6 +487,8 @@ class TabManager(
                     serializedState = nextSerialized,
                 )
             }
+        } else if (nextSerialized != existing.serializedState) {
+            tabStore.updateSerializedStateSilently(tabId, nextSerialized)
         }
     }
 
@@ -1006,11 +1007,8 @@ class TabManager(
             }
         }
 
-        private fun defaultIoRunner(): (() -> Unit) -> Unit {
-            val executor = Executors.newSingleThreadExecutor { runnable ->
-                Thread(runnable, "corsac-tab-io").apply { isDaemon = true }
-            }
-            return { task -> executor.execute(task) }
+        private fun defaultIoRunner(): (() -> Unit) -> Unit = { task ->
+            CorsacExecutors.serialIo.execute(task)
         }
     }
 }

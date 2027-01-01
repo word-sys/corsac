@@ -3,10 +3,11 @@ package io.github.word_sys.corsac.tabs
 
 import android.content.Context
 import android.os.Looper
+import io.github.word_sys.corsac.util.CorsacExecutors
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.util.concurrent.Executors
+import java.security.MessageDigest
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -31,10 +32,18 @@ class SessionStateSerializer private constructor(
         val activeTabId: String?,
     )
 
+    private data class StateSignature(
+        val length: Int,
+        val h0: Long,
+        val h1: Long,
+        val h2: Long,
+        val h3: Long,
+    )
+
     private val lock = Any()
-    private val lastWrittenStateByTabId = HashMap<String, String>()
+    private val lastWrittenStateByTabId = HashMap<String, StateSignature>()
     private val unloadedDiskStateTabIds = HashSet<String>()
-    private var lastWrittenTabsJson: String? = null
+    private var lastWrittenTabsSig: StateSignature? = null
     @Volatile
     internal var stateFileWriteCount: Int = 0
         private set
@@ -67,9 +76,10 @@ class SessionStateSerializer private constructor(
                 val state = tab.serializedState
                 if (!state.isNullOrBlank()) {
                     unloadedDiskStateTabIds.remove(tab.id)
-                    if (lastWrittenStateByTabId[tab.id] != state || !stateTarget.exists()) {
+                    val stateSig = computeSignature(state)
+                    if (lastWrittenStateByTabId[tab.id] != stateSig || !stateTarget.exists()) {
                         if (writeAtomically(stateTarget, state)) {
-                            lastWrittenStateByTabId[tab.id] = state
+                            lastWrittenStateByTabId[tab.id] = stateSig
                             stateFileWriteCount++
                         }
                     }
@@ -100,9 +110,10 @@ class SessionStateSerializer private constructor(
                 put(KEY_TABS, tabsArray)
             }
             val serializedTabsJson = root.toString()
-            if (lastWrittenTabsJson != serializedTabsJson || !tabsFile.exists()) {
+            val tabsSig = computeSignature(serializedTabsJson)
+            if (lastWrittenTabsSig != tabsSig || !tabsFile.exists()) {
                 if (writeAtomically(tabsFile, serializedTabsJson)) {
-                    lastWrittenTabsJson = serializedTabsJson
+                    lastWrittenTabsSig = tabsSig
                     tabsFileWriteCount++
                 }
             }
@@ -123,11 +134,12 @@ class SessionStateSerializer private constructor(
             }
             unloadedDiskStateTabIds.remove(tab.id)
             val target = stateFile(tab.id)
-            if (lastWrittenStateByTabId[tab.id] == state && target.exists()) {
+            val stateSig = computeSignature(state)
+            if (lastWrittenStateByTabId[tab.id] == stateSig && target.exists()) {
                 return
             }
             if (writeAtomically(target, state)) {
-                lastWrittenStateByTabId[tab.id] = state
+                lastWrittenStateByTabId[tab.id] = stateSig
                 stateFileWriteCount++
             }
         }
@@ -161,13 +173,10 @@ class SessionStateSerializer private constructor(
 
     private fun loadTabStateInternal(tabId: String): String? {
         synchronized(lock) {
-            lastWrittenStateByTabId[tabId]?.let {
-                unloadedDiskStateTabIds.remove(tabId)
-                return it
-            }
             val file = stateFile(tabId)
             if (!file.exists()) {
                 unloadedDiskStateTabIds.remove(tabId)
+                lastWrittenStateByTabId.remove(tabId)
                 return null
             }
             val content = try {
@@ -178,7 +187,7 @@ class SessionStateSerializer private constructor(
             stateFileReadCount++
             unloadedDiskStateTabIds.remove(tabId)
             if (content != null) {
-                lastWrittenStateByTabId[tabId] = content
+                lastWrittenStateByTabId[tabId] = computeSignature(content)
             }
             return content
         }
@@ -214,7 +223,7 @@ class SessionStateSerializer private constructor(
             if (!tabsFile.exists()) {
                 lastWrittenStateByTabId.clear()
                 unloadedDiskStateTabIds.clear()
-                lastWrittenTabsJson = null
+                lastWrittenTabsSig = null
                 pruneOrphansLocked(emptySet())
                 return RestoredSession(emptyList(), null)
             }
@@ -277,7 +286,7 @@ class SessionStateSerializer private constructor(
                         }
                         stateFileReadCount++
                         if (content != null) {
-                            lastWrittenStateByTabId[entry.id] = content
+                            lastWrittenStateByTabId[entry.id] = computeSignature(content)
                         }
                         content
                     } else {
@@ -308,7 +317,7 @@ class SessionStateSerializer private constructor(
             }
 
             pruneOrphansLocked(expectedStateNames)
-            lastWrittenTabsJson = null
+            lastWrittenTabsSig = null
 
             return RestoredSession(tabs = restoredTabs, activeTabId = resolvedActive)
         }
@@ -318,7 +327,7 @@ class SessionStateSerializer private constructor(
         synchronized(lock) {
             lastWrittenStateByTabId.clear()
             unloadedDiskStateTabIds.clear()
-            lastWrittenTabsJson = null
+            lastWrittenTabsSig = null
             if (!sessionsDir.exists()) return
             sessionsDir.listFiles()?.forEach { file ->
                 if (file.name == TABS_FILE_NAME ||
@@ -372,7 +381,7 @@ class SessionStateSerializer private constructor(
         File(sessionsDir, "$STATE_FILE_PREFIX${sanitizeId(tabId)}$STATE_FILE_SUFFIX")
 
     private fun sanitizeId(raw: String): String =
-        raw.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+        raw.replace(SAFE_ID_REGEX, "_")
 
     private fun isStateOrTempFile(name: String): Boolean =
         name.endsWith(TMP_SUFFIX) || (name.startsWith(STATE_FILE_PREFIX) && name.endsWith(STATE_FILE_SUFFIX))
@@ -392,10 +401,26 @@ class SessionStateSerializer private constructor(
 
     companion object {
         const val SESSIONS_DIR_NAME = "sessions"
-        private val ioExecutor = Executors.newSingleThreadExecutor { runnable ->
-            Thread(runnable, "CorsacSessionIO").apply {
-                isDaemon = true
+        private val SAFE_ID_REGEX = Regex("[^a-zA-Z0-9_-]")
+        private val ioExecutor
+            get() = CorsacExecutors.serialIo
+
+        private fun computeSignature(content: String): StateSignature {
+            val digest = MessageDigest.getInstance("SHA-256").digest(content.toByteArray(Charsets.UTF_8))
+            fun readLong(offset: Int): Long {
+                var value = 0L
+                for (i in 0 until 8) {
+                    value = (value shl 8) or (digest[offset + i].toLong() and 0xFFL)
+                }
+                return value
             }
+            return StateSignature(
+                length = content.length,
+                h0 = readLong(0),
+                h1 = readLong(8),
+                h2 = readLong(16),
+                h3 = readLong(24),
+            )
         }
         const val TABS_FILE_NAME = "tabs.json"
         private const val STATE_FILE_PREFIX = "state_"

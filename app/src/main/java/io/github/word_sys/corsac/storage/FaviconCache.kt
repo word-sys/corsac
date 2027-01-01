@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.storage
 
+import android.app.ActivityManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -12,6 +13,7 @@ import android.net.Uri
 import android.util.LruCache
 import androidx.core.content.ContextCompat
 import io.github.word_sys.corsac.R
+import io.github.word_sys.corsac.tabs.SessionPool
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -59,7 +61,7 @@ class FaviconCache(
     diskDir: File? = null,
     private val runtimeProvider: () -> GeckoRuntime? = { null },
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    maxMemoryBytes: Int = MAX_MEMORY_BYTES,
+    maxMemoryBytes: Int = defaultMemoryCacheBytes(context.applicationContext),
     private val maxDiskBytes: Long = MAX_DISK_BYTES,
     private val nowMs: () -> Long = { System.currentTimeMillis() },
     private val diskSweepIntervalWrites: Int = DEFAULT_DISK_SWEEP_INTERVAL_WRITES,
@@ -76,15 +78,23 @@ class FaviconCache(
     @Volatile
     internal var diskSweepCount: Int = 0
         private set
-    private val memoryCache = object : LruCache<String, Bitmap>(maxMemoryBytes) {
+    private val memoryCache = object : LruCache<String, Bitmap>(maxMemoryBytes.coerceAtLeast(1)) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             value.allocationByteCount.coerceAtLeast(1)
     }
+
+    internal fun cacheMaxSizeBytes(): Int = memoryCache.maxSize()
     private val monogramCache = object : LruCache<String, Bitmap>(MAX_MONOGRAM_CACHE_BYTES) {
         override fun sizeOf(key: String, value: Bitmap): Int =
             value.allocationByteCount.coerceAtLeast(1)
     }
     private val scalePaint = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val monogramPaintLock = Any()
+    private val monogramPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        textSize = ICON_SIZE_PX * 0.54f
+        textAlign = Paint.Align.CENTER
+        typeface = Typeface.DEFAULT_BOLD
+    }
 
     fun getCached(url: String): Bitmap? {
         val origin = originForUrl(url) ?: return null
@@ -162,18 +172,15 @@ class FaviconCache(
         val monogramKey = "$letter:$bgColor:$fgColor"
         monogramCache.get(monogramKey)?.takeUnless { it.isRecycled }?.let { return it }
 
-        val bitmap = Bitmap.createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.ARGB_8888)
+        val bitmap = Bitmap.createBitmap(ICON_SIZE_PX, ICON_SIZE_PX, Bitmap.Config.RGB_565)
         val canvas = Canvas(bitmap)
         canvas.drawColor(bgColor)
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = fgColor
-            textSize = ICON_SIZE_PX * 0.54f
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.DEFAULT_BOLD
+        synchronized(monogramPaintLock) {
+            monogramPaint.color = fgColor
+            val baseline = ICON_SIZE_PX / 2f - (monogramPaint.descent() + monogramPaint.ascent()) / 2f
+            canvas.drawText(letter, ICON_SIZE_PX / 2f, baseline, monogramPaint)
         }
-        val baseline = ICON_SIZE_PX / 2f - (paint.descent() + paint.ascent()) / 2f
-        canvas.drawText(letter, ICON_SIZE_PX / 2f, baseline, paint)
         monogramCache.put(monogramKey, bitmap)
         return bitmap
     }
@@ -369,7 +376,23 @@ class FaviconCache(
         const val FAVICONS_DIR_NAME = "favicons"
         const val ICON_SIZE_PX = 48
         const val MAX_MEMORY_BYTES = 2 * 1024 * 1024
+        const val LOW_RAM_MAX_MEMORY_BYTES = 768 * 1024
         private const val MAX_MONOGRAM_CACHE_BYTES = 256 * 1024
+
+        fun computeMemoryCacheBytes(totalMemBytes: Long, isLowRamDevice: Boolean): Int =
+            if (isLowRamDevice || totalMemBytes in 1L..SessionPool.LOW_RAM_THRESHOLD_BYTES) {
+                LOW_RAM_MAX_MEMORY_BYTES
+            } else {
+                MAX_MEMORY_BYTES
+            }
+
+        private fun defaultMemoryCacheBytes(context: Context): Int {
+            val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                ?: return LOW_RAM_MAX_MEMORY_BYTES
+            val memInfo = ActivityManager.MemoryInfo()
+            am.getMemoryInfo(memInfo)
+            return computeMemoryCacheBytes(memInfo.totalMem, am.isLowRamDevice)
+        }
         const val MAX_DISK_BYTES = 8L * 1024L * 1024L
         const val MTIME_TOUCH_INTERVAL_MS = 24L * 60L * 60L * 1000L
         const val DEFAULT_DISK_SWEEP_INTERVAL_WRITES = 16

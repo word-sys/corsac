@@ -136,6 +136,17 @@ class TabStore {
         return updated
     }
 
+    fun updateSerializedStateSilently(id: String, serializedState: String?): Boolean {
+        synchronized(lock) {
+            val index = tabs.indexOfFirst { it.id == id }
+            if (index < 0) return false
+            val current = tabs[index]
+            if (current.serializedState == serializedState) return false
+            tabs[index] = current.copy(serializedState = serializedState)
+            return true
+        }
+    }
+
     fun reorder(fromIndex: Int, toIndex: Int): Boolean {
         val nextSnapshot = synchronized(lock) {
             if (fromIndex !in tabs.indices || toIndex !in tabs.indices || fromIndex == toIndex) {
