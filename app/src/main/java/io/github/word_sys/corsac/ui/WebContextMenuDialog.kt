@@ -11,12 +11,17 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.tabs.TabContainer
+import io.github.word_sys.corsac.ui.settings.ThemeApplier
+import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.util.UrlTrackingSanitizer
 import org.mozilla.geckoview.GeckoSession.ContentDelegate.ContextElement
 
 object WebContextMenuDialog {
     interface Callbacks {
         fun onOpenInNewTab(url: String, isPrivate: Boolean)
+        fun onOpenInBackgroundTab(url: String) {}
+        fun onOpenInContainer(url: String, containerId: String) {}
         fun onViewImage(url: String)
         fun onDownloadImage(url: String)
     }
@@ -25,8 +30,11 @@ object WebContextMenuDialog {
         activity: Activity,
         element: ContextElement,
         callbacks: Callbacks,
-    ) {
-        if (activity.isFinishing || activity.isDestroyed) return
+        isPrivateTab: Boolean = false,
+        containers: List<TabContainer> = emptyList(),
+        allowBackgroundTab: Boolean = false,
+    ): AlertDialog? {
+        if (activity.isFinishing || activity.isDestroyed) return null
 
         val linkUri = element.linkUri?.takeIf { it.isNotBlank() }
         val imageUri = if (element.type == ContextElement.TYPE_IMAGE) {
@@ -41,9 +49,19 @@ object WebContextMenuDialog {
             actions.add(activity.getString(R.string.context_open_new_tab) to {
                 callbacks.onOpenInNewTab(linkUri, false)
             })
+            if (allowBackgroundTab) {
+                actions.add(activity.getString(R.string.context_open_background_tab) to {
+                    callbacks.onOpenInBackgroundTab(linkUri)
+                })
+            }
             actions.add(activity.getString(R.string.context_open_private_tab) to {
                 callbacks.onOpenInNewTab(linkUri, true)
             })
+            if (!isPrivateTab && containers.isNotEmpty()) {
+                actions.add(activity.getString(R.string.context_open_in_container) to {
+                    showContainerPickerDialog(activity, linkUri, containers, callbacks)
+                })
+            }
             actions.add(activity.getString(R.string.context_copy_link) to {
                 copyToClipboard(activity, linkUri, stripTracking = autoClean)
             })
@@ -68,15 +86,46 @@ object WebContextMenuDialog {
                 copyToClipboard(activity, imageUri, stripTracking = false)
             })
         }
-        if (actions.isEmpty()) return
+        if (actions.isEmpty()) return null
 
         val title = element.title?.takeIf { it.isNotBlank() } ?: linkUri ?: imageUri
         val labels = actions.map { it.first }.toTypedArray()
 
-        AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
             .setTitle(title)
             .setItems(labels) { _, index -> actions[index].second() }
-            .show()
+            .create()
+        ThemeApplier.applyDialogChrome(dialog, activity, ThemeController.activeTokens(activity))
+        dialog.show()
+        return dialog
+    }
+
+    internal fun showContainerPickerDialog(
+        activity: Activity,
+        url: String,
+        containers: List<TabContainer>,
+        callbacks: Callbacks,
+    ): AlertDialog? {
+        if (activity.isFinishing || activity.isDestroyed || containers.isEmpty()) return null
+        val labels = containers.map { container ->
+            if (container.isDisposable) {
+                "${container.name} [${activity.getString(R.string.container_disposable_suffix)}]"
+            } else {
+                container.name
+            }
+        }.toTypedArray()
+
+        val dialog = AlertDialog.Builder(activity, R.style.ThemeOverlay_Corsac_SharpDialog)
+            .setTitle(R.string.context_open_in_container_title)
+            .setItems(labels) { _, which ->
+                val chosen = containers.getOrNull(which) ?: return@setItems
+                callbacks.onOpenInContainer(url, chosen.id)
+            }
+            .setNegativeButton(R.string.action_cancel, null)
+            .create()
+        ThemeApplier.applyDialogChrome(dialog, activity, ThemeController.activeTokens(activity))
+        dialog.show()
+        return dialog
     }
 
     private fun copyToClipboard(context: Context, text: String, stripTracking: Boolean) {

@@ -304,6 +304,30 @@ class TabManager(
         return tab
     }
 
+    fun openBackgroundTab(
+        url: String,
+        parentTabId: String? = tabStore.activeTabId(),
+        containerIdOverride: String? = null,
+        useContainerOverride: Boolean = false,
+    ): TabModel {
+        val parent = parentTabId?.let { tabStore.getTab(it) }
+        val isPrivate = parent?.isPrivate == true
+        val desktopMode = parent?.isDesktopMode == true
+        val containerId = when {
+            isPrivate -> null
+            useContainerOverride -> containerIdOverride?.takeIf { it.isNotBlank() }
+            else -> parent?.containerId
+        }
+        return createTab(
+            url = url,
+            isPrivate = isPrivate,
+            parentTabId = parent?.id,
+            select = false,
+            desktopMode = desktopMode,
+            containerId = containerId,
+        )
+    }
+
     fun openChildTabForNewSession(openerTabId: String, uri: String): NewSessionTab {
         val opener = tabStore.getTab(openerTabId)
         val isPrivate = opener?.isPrivate == true

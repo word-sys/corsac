@@ -412,6 +412,30 @@ class BrowserActivity :
             openUrlInSession(url, isPrivate, linkToParent = true)
         }
 
+        override fun onOpenInBackgroundTab(url: String) {
+            val newTab = tabManager.openBackgroundTab(url = url, parentTabId = activeTabId)
+            val snackbar = Snackbar.make(
+                binding.browserRoot,
+                R.string.snackbar_background_tab_opened,
+                Snackbar.LENGTH_LONG,
+            ).setAction(R.string.action_switch_tab) {
+                if (tabManager.tabStore.getTab(newTab.id) != null) {
+                    tabManager.selectTab(newTab.id)
+                }
+            }
+            applySharpSnackbarStyle(snackbar, isPrivate = newTab.isPrivate)
+            toolbarPositionController.anchorSnackbar(snackbar).show()
+        }
+
+        override fun onOpenInContainer(url: String, containerId: String) {
+            openUrlInSession(
+                url = url,
+                isPrivate = false,
+                linkToParent = true,
+                containerId = containerId,
+            )
+        }
+
         override fun onViewImage(url: String) {
             loadUrlInActiveTab(url)
         }
@@ -519,7 +543,20 @@ class BrowserActivity :
         }
 
         override fun onContextMenu(screenX: Int, screenY: Int, element: ContextElement) {
-            WebContextMenuDialog.show(this@BrowserActivity, element, contextMenuCallbacks)
+            val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
+            val containers = if (isPrivate) {
+                emptyList()
+            } else {
+                CorsacApplication.from(this@BrowserActivity).containerStore.getAllContainers()
+            }
+            WebContextMenuDialog.show(
+                activity = this@BrowserActivity,
+                element = element,
+                callbacks = contextMenuCallbacks,
+                isPrivateTab = isPrivate,
+                containers = containers,
+                allowBackgroundTab = true,
+            )
         }
 
         override fun onXpiInstallResponse(url: String): Boolean {
@@ -2494,7 +2531,12 @@ class BrowserActivity :
         openUrlInSession(url, isPrivate = isPrivate)
     }
 
-    private fun openUrlInSession(url: String, isPrivate: Boolean, linkToParent: Boolean = false) {
+    private fun openUrlInSession(
+        url: String,
+        isPrivate: Boolean,
+        linkToParent: Boolean = false,
+        containerId: String? = null,
+    ) {
         if (isPrivate && tabManager.tabStore.privateTabs().isEmpty()) {
             CorsacApplication.from(this).privateLockGate.markUnlocked()
         }
@@ -2509,6 +2551,7 @@ class BrowserActivity :
             isPrivate = isPrivate,
             parentTabId = parentId,
             select = true,
+            containerId = if (isPrivate) null else containerId,
         )
     }
 
