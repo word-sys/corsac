@@ -369,7 +369,16 @@ class GeckoRuntimeManager(context: Context) {
                 av1VideoCodecPolicy = prefs.av1VideoCodecPolicy,
                 cookieBannerMode = prefs.cookieBannerMode,
             )
-            val settings = buildRuntimeSettings(prefs, configFile, trrMode, trrUri)
+            val tuning = resolveDeviceTuningProfile(appContext, prefs.enginePerformanceMode)
+            val gpuProfile = GpuCompatibilityDetector.getInMemoryCached()?.profile ?: GpuProfile.MODERN_GPU
+            val settings = buildRuntimeSettings(
+                prefs = prefs,
+                configFile = configFile,
+                trrMode = trrMode,
+                trrUri = trrUri,
+                tuning = tuning,
+                gpuProfile = gpuProfile,
+            )
 
             GeckoRuntime.create(appContext, settings).also {
                 runtimeInstance = it
@@ -385,6 +394,8 @@ class GeckoRuntimeManager(context: Context) {
         configFile: File,
         trrMode: Int = resolveEffectiveDohConfig(prefs).first,
         trrUri: String = resolveEffectiveDohConfig(prefs).second,
+        tuning: EngineTuningProfile = resolveDeviceTuningProfile(appContext, prefs.enginePerformanceMode),
+        gpuProfile: GpuProfile = GpuCompatibilityDetector.getInMemoryCached()?.profile ?: GpuProfile.MODERN_GPU,
     ): GeckoRuntimeSettings {
         val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
@@ -431,6 +442,8 @@ class GeckoRuntimeManager(context: Context) {
             .consoleOutput(BuildConfig.DEBUG)
             .remoteDebuggingEnabled(prefs.remoteDebuggingEnabled)
             .aboutConfigEnabled(true)
+            .glMsaaLevel(computeGlMsaaLevel(gpuProfile, tuning))
+            .lowMemoryDetection(true)
         if (trrUri.isNotEmpty()) {
             builder.trustedRecursiveResolverUri(trrUri)
         }
@@ -440,6 +453,8 @@ class GeckoRuntimeManager(context: Context) {
         val settings = builder.build()
         // Work around upstream GeckoRuntimeSettings.updateSettings() omitting mPreferredColorScheme in Builder.build().
         settings.setPreferredColorScheme(ThemeController.resolveGeckoColorScheme(appContext))
+        settings.setFetchPriorityEnabled(true)
+        settings.setParallelMarkingEnabled(tuning.jsGcParallelMarking)
         val excludedDomains = prefs.dohExcludedDomains
         if (excludedDomains.isNotEmpty()) {
             settings.setTrustedRecursiveResolverExcludedDomains(excludedDomains)
@@ -976,6 +991,18 @@ class GeckoRuntimeManager(context: Context) {
         internal const val PREF_MEMORY_CACHE_CAPACITY_KB = 16384
         internal const val PREF_IMAGE_SURFACE_CACHE_MAX_KB = 32768
         internal const val PREF_MEDIA_MEMORY_CACHE_MAX_KB = 8192
+        internal const val DEFAULT_GL_MSAA_LEVEL = 4
+
+        internal fun computeGlMsaaLevel(
+            gpuProfile: GpuProfile,
+            tuning: EngineTuningProfile,
+        ): Int = when {
+            gpuProfile == GpuProfile.LEGACY_ADRENO_3XX ||
+                gpuProfile == GpuProfile.LEGACY_MALI_MIDGARD ||
+                gpuProfile == GpuProfile.SWGL_FALLBACK_GPU -> 0
+            tuning == ULTRA_LOW_RAM_TUNING || tuning == LEGACY_LOW_RAM_TUNING -> 0
+            else -> DEFAULT_GL_MSAA_LEVEL
+        }
 
         internal val ULTRA_LOW_RAM_TUNING = EngineTuningProfile(
             domIpcProcessCount = 1,

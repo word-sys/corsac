@@ -38,6 +38,9 @@ class ExtensionManager(
     var onAttachDelegates: ((WebExtension) -> Unit)? = null
     var onExtensionRemoved: ((String) -> Unit)? = null
     var onOptionsPageOpened: ((extension: WebExtension, openAsTab: Boolean) -> Unit)? = null
+    var onExtensionProcessRecovered: ((attempt: Int) -> Unit)? = null
+    var onExtensionProcessDisabledPermanently: (() -> Unit)? = null
+    internal var clockForTesting: () -> Long = { System.currentTimeMillis() }
 
     private val listeners = CopyOnWriteArraySet<Listener>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -49,6 +52,8 @@ class ExtensionManager(
     @Volatile
     private var initialized = false
     private var boundController: WebExtensionController? = null
+    private var extensionProcessRecoveryAttempts: Int = 0
+    private var extensionProcessWindowStartMs: Long = 0L
     private var promptActivityRef: WeakReference<Activity>? = null
     private var tabDelegate: WebExtension.TabDelegate? = null
     private var tabManagerProvider: (() -> TabManager)? = null
@@ -106,6 +111,49 @@ class ExtensionManager(
         }
     }
 
+    private val extensionProcessDelegate = object : WebExtensionController.ExtensionProcessDelegate {
+        override fun onDisabledProcessSpawning() {
+            handleDisabledExtensionProcessSpawning {
+                boundController?.enableExtensionProcessSpawning()
+            }
+        }
+    }
+
+    internal fun handleDisabledExtensionProcessSpawning(enableAction: () -> Unit): Boolean {
+        val attempt: Int?
+        synchronized(lock) {
+            val now = clockForTesting()
+            if (extensionProcessRecoveryAttempts == 0 ||
+                (now - extensionProcessWindowStartMs) >= EXTENSION_PROCESS_RECOVERY_WINDOW_MS
+            ) {
+                extensionProcessRecoveryAttempts = 0
+                extensionProcessWindowStartMs = now
+            }
+            if (extensionProcessRecoveryAttempts < MAX_EXTENSION_PROCESS_RECOVERIES_IN_WINDOW) {
+                extensionProcessRecoveryAttempts++
+                attempt = extensionProcessRecoveryAttempts
+            } else {
+                attempt = null
+            }
+        }
+        return if (attempt != null) {
+            enableAction()
+            onExtensionProcessRecovered?.invoke(attempt)
+            true
+        } else {
+            onExtensionProcessDisabledPermanently?.invoke()
+            false
+        }
+    }
+
+    fun recoverExtensionProcess() {
+        synchronized(lock) {
+            extensionProcessRecoveryAttempts = 0
+            extensionProcessWindowStartMs = 0L
+        }
+        boundController?.enableExtensionProcessSpawning()
+    }
+
     fun initialize() {
         ensureInitialized()
     }
@@ -124,6 +172,7 @@ class ExtensionManager(
         runOnMain {
             controllerToBind.setAddonManagerDelegate(addonManagerDelegate)
             controllerToBind.setPromptDelegate(promptDelegate)
+            controllerToBind.setExtensionProcessDelegate(extensionProcessDelegate)
             refresh()
         }
     }
@@ -612,5 +661,7 @@ class ExtensionManager(
 
     companion object {
         const val MAX_METADATA_ICON_CACHE_BYTES = 512 * 1024
+        internal const val MAX_EXTENSION_PROCESS_RECOVERIES_IN_WINDOW = 3
+        internal const val EXTENSION_PROCESS_RECOVERY_WINDOW_MS = 60_000L
     }
 }
