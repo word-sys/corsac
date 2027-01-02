@@ -14,7 +14,6 @@
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="@dimen/toolbar_height"
-        android:background="?attr/corsacChromeBg"
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="@dimen/spacing_sm"
@@ -84,7 +83,6 @@
         android:id="@+id/awesome_current_page_bar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/corsacChromeBg"
         android:gravity="center_vertical"
         android:minHeight="@dimen/touch_target_min"
         android:orientation="horizontal"
@@ -192,7 +190,6 @@
         android:id="@+id/awesome_paste_container"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/corsacChromeBg"
         android:paddingStart="@dimen/spacing_md"
         android:paddingTop="@dimen/spacing_sm"
         android:paddingEnd="@dimen/spacing_md"
@@ -224,7 +221,6 @@
         android:id="@+id/awesome_engine_strip_scroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/corsacChromeBg"
         android:clipToPadding="false"
         android:overScrollMode="never"
         android:paddingStart="@dimen/spacing_sm"
@@ -253,7 +249,6 @@
         android:id="@+id/awesome_panel_tabs"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/corsacChromeBg"
         android:minHeight="@dimen/touch_target_min"
         android:orientation="horizontal">
 

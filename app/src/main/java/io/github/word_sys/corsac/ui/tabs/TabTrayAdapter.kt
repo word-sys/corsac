@@ -228,7 +228,6 @@ class TabTrayAdapter(
 
             val style = uiSurfaceStyle ?: tokens.surfaceStyle
             bindActiveState(tab)
-            binding.tabCardHeader.setBackgroundColor(headerBg)
             binding.tabCardHeaderDivider.setBackgroundColor(dividerColor)
             binding.tabCardPreview.setBackgroundColor(previewBg)
             binding.tabCardTitle.setTextColor(primaryText)

@@ -466,8 +466,6 @@ class AwesomeScreenController(
         val density = context.resources.displayMetrics.density
         val strokePx = tokens.strokeWidthPx(density)
         binding.awesomeRoot.setBackgroundColor(tokens.bg)
-        (binding.awesomeUrlBox.parent as? View)?.setBackgroundColor(tokens.bg)
-        binding.awesomeCurrentPageBar.setBackgroundColor(tokens.bg)
         binding.awesomeCurrentPageDivider.setBackgroundColor(tokens.divider)
         binding.awesomeCurrentPageTitle.setTextColor(tokens.textPrimary)
         binding.awesomeCurrentPageUrl.setTextColor(tokens.textSecondary)
@@ -502,8 +500,6 @@ class AwesomeScreenController(
             strokeWidthPx = actionStrokePx,
         )
         binding.awesomeBtnEditUrl.setTextColor(tokens.textPrimary)
-        binding.awesomePasteContainer.setBackgroundColor(tokens.bg)
-        binding.awesomePanelTabs.setBackgroundColor(tokens.bg)
         binding.awesomePanelDivider.setBackgroundColor(tokens.divider)
         binding.awesomeUrlBox.background = CorsacDrawableFactory.surface(
             context = context,
@@ -533,7 +529,6 @@ class AwesomeScreenController(
         binding.awesomeTabTopSitesIndicator.setBackgroundColor(tokens.accent)
         binding.awesomeTabBookmarksIndicator.setBackgroundColor(tokens.accent)
         binding.awesomeTabHistoryIndicator.setBackgroundColor(tokens.accent)
-        binding.awesomeEngineStripScroll.setBackgroundColor(tokens.bg)
         binding.awesomeEngineStripDivider.setBackgroundColor(tokens.divider)
         lastEngineChipSignature = null
         updateEngineChips(binding.awesomeUrlInput.text?.toString().orEmpty())

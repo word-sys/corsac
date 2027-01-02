@@ -6,7 +6,6 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:layout_margin="@dimen/spacing_xs"
-    android:background="@drawable/bg_tab_tile"
     android:clickable="true"
     android:focusable="true"
     android:orientation="vertical"
@@ -22,7 +21,6 @@
         android:id="@+id/tab_card_header"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="?attr/corsacChromeSurfaceElevated"
         android:gravity="center_vertical"
         android:minHeight="36dp"
         android:orientation="horizontal"
@@ -33,7 +31,6 @@
             android:id="@+id/tab_card_initial"
             android:layout_width="20dp"
             android:layout_height="20dp"
-            android:background="@drawable/bg_sharp_chip"
             android:gravity="center"
             android:includeFontPadding="false"
             android:singleLine="true"
@@ -95,8 +92,7 @@
     <FrameLayout
         android:id="@+id/tab_card_preview"
         android:layout_width="match_parent"
-        android:layout_height="140dp"
-        android:background="?attr/corsacChromeSurface">
+        android:layout_height="140dp">
 
         <ImageView
             android:id="@+id/tab_card_placeholder"

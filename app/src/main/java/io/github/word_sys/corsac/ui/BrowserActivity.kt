@@ -8,7 +8,7 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.ColorDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -87,6 +87,7 @@ import io.github.word_sys.corsac.ui.menu.BrowserOverflowMenu
 import io.github.word_sys.corsac.ui.menu.TabHistoryPopup
 import io.github.word_sys.corsac.ui.reader.ReaderAppearanceDialog
 import io.github.word_sys.corsac.ui.settings.AppThemePalette
+import io.github.word_sys.corsac.ui.settings.ColorSchemeMode
 import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
 import io.github.word_sys.corsac.ui.settings.CustomThemeSpec
 import io.github.word_sys.corsac.ui.settings.ShapeSlot
@@ -94,8 +95,6 @@ import io.github.word_sys.corsac.ui.settings.ThemeApplier
 import io.github.word_sys.corsac.ui.settings.SettingsActivity
 import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.ui.tabs.TabTrayFragment
-import io.github.word_sys.corsac.ui.theme.AppThemeMode
-import io.github.word_sys.corsac.ui.theme.ThemeManager
 import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
 import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.SecurityInfoDialog
@@ -684,7 +683,7 @@ class BrowserActivity :
         binding = ActivityBrowserBinding.inflate(layoutInflater)
         setContentView(binding.root)
         val tokens = ThemeController.activeTokens(this)
-        binding.browserRoot.setBackgroundColor(tokens.bg)
+        window.setBackgroundDrawable(ColorDrawable(tokens.bg))
         binding.browserToolbar.applyTokens(tokens)
 
         permissionDelegate = SessionPermissionDelegate(this)
@@ -2405,44 +2404,40 @@ class BrowserActivity :
         undoSnackbar = toolbarPositionController.anchorSnackbar(snackbar).also { it.show() }
     }
 
-    private fun applySharpSnackbarStyle(snackbar: Snackbar, isPrivate: Boolean) {
+    internal fun applySharpSnackbarStyle(snackbar: Snackbar, isPrivate: Boolean) {
+        val tokens = ThemeController.activeTokens(this)
         val bgColor = if (isPrivate) {
             ContextCompat.getColor(this, R.color.private_chrome_surface)
         } else {
-            ThemeController.resolveThemeColor(
-                this,
-                R.attr.corsacChromeSurfaceElevated,
-                R.color.chrome_surface_elevated,
-            )
+            tokens.surfaceElevated
         }
         val borderColor = if (isPrivate) {
             ContextCompat.getColor(this, R.color.private_chrome_divider)
         } else {
-            ThemeController.resolveThemeColor(this, R.attr.corsacChromeDivider, R.color.chrome_divider)
+            tokens.divider
         }
         val textColor = if (isPrivate) {
             ContextCompat.getColor(this, R.color.private_chrome_text)
         } else {
-            ThemeController.resolveThemeColor(
-                this,
-                R.attr.corsacChromeTextPrimary,
-                R.color.chrome_text_primary,
-            )
+            tokens.textPrimary
         }
         val actionColor = if (isPrivate) {
-            ContextCompat.getColor(this, R.color.private_accent)
+            tokens.privateAccent ?: ContextCompat.getColor(this, R.color.private_accent)
         } else {
-            ThemeController.resolveThemeColor(this, R.attr.corsacChromeAccent, R.color.chrome_accent)
+            tokens.accent
         }
-        val strokePx = resources.displayMetrics.density.toInt().coerceAtLeast(1)
+        val strokePx = tokens.strokeWidthPx(resources.displayMetrics.density)
         snackbar.setTextColor(textColor)
         snackbar.setActionTextColor(actionColor)
         snackbar.view.apply {
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(bgColor)
-                setStroke(strokePx, borderColor)
-            }
+            background = CorsacDrawableFactory.surface(
+                context = this@BrowserActivity,
+                fillColor = bgColor,
+                strokeColor = borderColor,
+                shapeStyle = tokens.shapeStyle,
+                slot = ShapeSlot.MEDIUM,
+                strokeWidthPx = strokePx,
+            )
             elevation = 0f
         }
     }
@@ -4047,9 +4042,10 @@ class BrowserActivity :
 
     private fun applyThemeModeFromIntent(intent: Intent?) {
         val raw = intent?.getStringExtra(EXTRA_THEME_MODE) ?: return
-        val mode = AppThemeMode.fromPrefValue(raw) ?: return
+        val mode = ColorSchemeMode.fromPrefValue(raw) ?: return
         intent.removeExtra(EXTRA_THEME_MODE)
-        ThemeManager.setMode(this, mode, CorsacApplication.from(this).runtimeManager)
+        ThemeController.setAppTheme(this, mode)
+        ThemeController.setWebColorScheme(this, mode, CorsacApplication.from(this).runtimeManager)
     }
 
     enum class KeyboardShortcut {
