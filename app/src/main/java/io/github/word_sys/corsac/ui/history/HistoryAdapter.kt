@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui.history
 
+import android.content.Context
 import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -14,6 +14,7 @@ import io.github.word_sys.corsac.databinding.ItemAwesomeSectionHeaderBinding
 import io.github.word_sys.corsac.databinding.ItemHistoryBinding
 import io.github.word_sys.corsac.storage.entity.HistoryEntity
 import io.github.word_sys.corsac.util.UrlClassifier
+import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 sealed class HistoryRow {
@@ -26,6 +27,17 @@ class HistoryAdapter(
     private val onEntryLongClick: (HistoryEntity) -> Unit,
     private val onDeleteClick: (HistoryEntity) -> Unit,
 ) : ListAdapter<HistoryRow, RecyclerView.ViewHolder>(DiffCallback) {
+
+    private var cachedTokens: ResolvedThemeTokens? = null
+    private var deleteIconTint: ColorStateList? = null
+
+    private fun ensureThemeTints(ctx: Context) {
+        val tokens = ThemeController.activeTokens(ctx)
+        if (tokens != cachedTokens || deleteIconTint == null) {
+            cachedTokens = tokens
+            deleteIconTint = ColorStateList.valueOf(tokens.textSecondary)
+        }
+    }
 
     override fun getItemViewType(position: Int): Int = when (getItem(position)) {
         is HistoryRow.Header -> VIEW_TYPE_HEADER
@@ -64,12 +76,13 @@ class HistoryAdapter(
     ) : RecyclerView.ViewHolder(binding.root) {
         fun bind(entity: HistoryEntity) {
             val ctx = binding.root.context
+            ensureThemeTints(ctx)
             val displayUrl = UrlClassifier.formatDisplayUrl(entity.url).ifBlank { entity.url }
             binding.historyItemTitle.text = entity.title.ifBlank { displayUrl }
             binding.historyItemUrl.text = displayUrl
             ImageViewCompat.setImageTintList(
                 binding.historyBtnDelete,
-                ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextSecondary, R.color.chrome_text_secondary)),
+                deleteIconTint,
             )
             binding.root.setOnClickListener { onEntryClick(entity) }
             binding.root.setOnLongClickListener {

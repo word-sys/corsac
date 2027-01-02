@@ -22,6 +22,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executor
 import kotlin.math.abs
 import org.mozilla.geckoview.GeckoView
 
@@ -53,6 +54,18 @@ class TabThumbnailManager private constructor(
     internal fun cacheMaxSizeBytes(): Int = memoryCache.maxSize()
 
     private val lastCapturedAtByTabId = ConcurrentHashMap<String, Pair<String, Long>>()
+
+    private val pendingLoadsLock = Any()
+    private val pendingLoads = HashMap<String, MutableList<(Bitmap?) -> Unit>>()
+
+    @Volatile
+    internal var decodeFileCountForTesting: Int = 0
+
+    @Volatile
+    internal var loadExecutorForTesting: Executor? = null
+
+    private val loadExecutor: Executor
+        get() = loadExecutorForTesting ?: executor
 
     private val executor = CorsacExecutors.createTimeoutSingleThreadExecutor("corsac-thumbs")
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -179,20 +192,71 @@ class TabThumbnailManager private constructor(
             onLoaded(null)
             return
         }
-        executor.execute {
-            val file = thumbFile(tabId)
-            val bitmap = if (file.exists()) {
-                val options = BitmapFactory.Options().apply {
-                    inPreferredConfig = Bitmap.Config.RGB_565
-                }
-                BitmapFactory.decodeFile(file.absolutePath, options)
+        val shouldDispatch: Boolean
+        var hitBeforeDispatch: Bitmap? = null
+        synchronized(pendingLoadsLock) {
+            val cached = getCached(tabId)
+            if (cached != null) {
+                hitBeforeDispatch = cached
+                shouldDispatch = false
             } else {
-                null
+                val existing = pendingLoads[tabId]
+                if (existing != null) {
+                    existing.add(onLoaded)
+                    shouldDispatch = false
+                } else {
+                    pendingLoads[tabId] = mutableListOf(onLoaded)
+                    shouldDispatch = true
+                }
             }
-            if (bitmap != null) {
-                memoryCache.put(tabId, bitmap)
+        }
+        hitBeforeDispatch?.let { cached ->
+            onLoaded(cached)
+            return
+        }
+        if (!shouldDispatch) {
+            return
+        }
+        try {
+            loadExecutor.execute {
+                val bitmap = try {
+                    getCached(tabId) ?: run {
+                        val file = thumbFile(tabId)
+                        if (file.exists()) {
+                            val options = BitmapFactory.Options().apply {
+                                inPreferredConfig = Bitmap.Config.RGB_565
+                            }
+                            decodeFileCountForTesting++
+                            BitmapFactory.decodeFile(file.absolutePath, options)?.also { decoded ->
+                                memoryCache.put(tabId, decoded)
+                            }
+                        } else {
+                            null
+                        }
+                    }
+                } catch (_: Throwable) {
+                    null
+                }
+                val callbacks = synchronized(pendingLoadsLock) {
+                    pendingLoads.remove(tabId)
+                } ?: return@execute
+                mainHandler.post {
+                    for (callback in callbacks) {
+                        callback(bitmap)
+                    }
+                }
             }
-            mainHandler.post { onLoaded(bitmap) }
+        } catch (_: Throwable) {
+            val callbacks = synchronized(pendingLoadsLock) {
+                pendingLoads.remove(tabId)
+            }
+            if (callbacks != null) {
+                mainHandler.post {
+                    for (callback in callbacks) {
+                        callback(null)
+                    }
+                }
+            }
         }
     }
 
@@ -235,6 +299,9 @@ class TabThumbnailManager private constructor(
     }
 
     fun shutdown() {
+        synchronized(pendingLoadsLock) {
+            pendingLoads.clear()
+        }
         memoryCache.evictAll()
         executor.shutdownNow()
     }

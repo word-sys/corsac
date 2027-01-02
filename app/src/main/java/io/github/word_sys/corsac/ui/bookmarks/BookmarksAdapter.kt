@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MPL-2.0
 package io.github.word_sys.corsac.ui.bookmarks
 
+import android.content.Context
 import android.content.res.ColorStateList
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import androidx.core.content.ContextCompat
 import androidx.core.widget.ImageViewCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
@@ -14,6 +14,7 @@ import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ItemBookmarkBinding
 import io.github.word_sys.corsac.storage.entity.BookmarkEntity
 import io.github.word_sys.corsac.util.UrlClassifier
+import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class BookmarksAdapter(
@@ -21,6 +22,19 @@ class BookmarksAdapter(
     private val onItemLongClick: (BookmarkEntity, View) -> Unit,
     private val onMoreClick: (BookmarkEntity, View) -> Unit,
 ) : ListAdapter<BookmarkEntity, BookmarksAdapter.BookmarkViewHolder>(DiffCallback) {
+
+    private var cachedTokens: ResolvedThemeTokens? = null
+    private var folderIconTint: ColorStateList? = null
+    private var bookmarkIconTint: ColorStateList? = null
+
+    private fun ensureThemeTints(ctx: Context) {
+        val tokens = ThemeController.activeTokens(ctx)
+        if (tokens != cachedTokens || folderIconTint == null || bookmarkIconTint == null) {
+            cachedTokens = tokens
+            folderIconTint = ColorStateList.valueOf(tokens.accent)
+            bookmarkIconTint = ColorStateList.valueOf(tokens.textPrimary)
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): BookmarkViewHolder {
         val binding = ItemBookmarkBinding.inflate(
@@ -41,19 +55,20 @@ class BookmarksAdapter(
 
         fun bind(item: BookmarkEntity) {
             val ctx = binding.root.context
+            ensureThemeTints(ctx)
             binding.bookmarkTitle.text = item.title
             if (item.isFolder) {
                 binding.bookmarkIcon.setImageResource(R.drawable.ic_folder)
                 ImageViewCompat.setImageTintList(
                     binding.bookmarkIcon,
-                    ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeAccent, R.color.chrome_accent)),
+                    folderIconTint,
                 )
                 binding.bookmarkUrl.visibility = View.GONE
             } else {
                 binding.bookmarkIcon.setImageResource(R.drawable.ic_star_outline)
                 ImageViewCompat.setImageTintList(
                     binding.bookmarkIcon,
-                    ColorStateList.valueOf(ThemeController.resolveThemeColor(ctx, R.attr.corsacChromeTextPrimary, R.color.chrome_text_primary)),
+                    bookmarkIconTint,
                 )
                 val displayUrl = UrlClassifier.formatDisplayUrl(item.url.orEmpty())
                 binding.bookmarkUrl.text = displayUrl.ifBlank { item.url.orEmpty() }

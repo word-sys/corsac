@@ -187,7 +187,9 @@ class RecyclerPayloadAndChipDiffTest {
             assertEquals(20, progressBar.progress)
 
             adapter.submitList(listOf(progressed))
-            ShadowLooper.idleMainLooper()
+            TestStateResetRule.waitForMainLooperCondition {
+                adapter.currentList.firstOrNull()?.downloadedBytes == 600L
+            }
             adapter.onBindViewHolder(holder, 0, mutableListOf(DownloadsAdapter.PAYLOAD_PROGRESS))
             assertEquals(60, progressBar.progress)
             assertSame(originalBg, cancelBtn.background)

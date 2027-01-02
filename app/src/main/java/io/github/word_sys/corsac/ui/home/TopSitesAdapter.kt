@@ -5,7 +5,6 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.view.LayoutInflater
 import android.view.MotionEvent
@@ -23,6 +22,9 @@ import io.github.word_sys.corsac.storage.TopSite
 import io.github.word_sys.corsac.util.UrlClassifier
 import java.util.Locale
 import kotlin.math.abs
+import io.github.word_sys.corsac.ui.settings.CorsacDrawableFactory
+import io.github.word_sys.corsac.ui.settings.ResolvedThemeTokens
+import io.github.word_sys.corsac.ui.settings.ShapeSlot
 import io.github.word_sys.corsac.ui.settings.ThemeController
 
 class TopSitesAdapter(
@@ -31,6 +33,21 @@ class TopSitesAdapter(
     private val faviconProvider: ((String) -> Bitmap?)? = null,
     private val onSiteTouchDown: ((TopSite) -> Unit)? = null,
 ) : ListAdapter<TopSite, TopSitesAdapter.ViewHolder>(DIFF_CALLBACK) {
+
+    private var explicitTokens: ResolvedThemeTokens? = null
+    private var cachedTokens: ResolvedThemeTokens? = null
+    private var cachedHairlinePx: Int = 0
+    private var cachedTileColors: IntArray? = null
+
+    fun setThemeTokens(tokens: ResolvedThemeTokens) {
+        if (explicitTokens != tokens) {
+            explicitTokens = tokens
+            cachedTokens = tokens
+            if (itemCount > 0) {
+                notifyItemRangeChanged(0, itemCount)
+            }
+        }
+    }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val binding = ItemTopSiteBinding.inflate(
@@ -56,14 +73,26 @@ class TopSitesAdapter(
             binding.topSiteTitle.text = label
             binding.topSiteUrl.text = UrlClassifier.formatDisplayUrl(site.url)
 
-            val hairlinePx = context.resources.getDimensionPixelSize(R.dimen.chrome_hairline)
-            val borderColor = ThemeController.resolveThemeColor(context, R.attr.corsacChromeDivider, R.color.chrome_divider)
-            val tileColor = ContextCompat.getColor(context, tileColorResFor(site.url, label))
-            binding.topSiteTile.background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                setColor(tileColor)
-                setStroke(hairlinePx, borderColor)
+            val tokens = explicitTokens ?: ThemeController.activeTokens(context)
+            val tileColors = if (cachedTokens != tokens || cachedHairlinePx <= 0 || cachedTileColors == null) {
+                cachedTokens = tokens
+                cachedHairlinePx = context.resources.getDimensionPixelSize(R.dimen.chrome_hairline)
+                IntArray(TILE_COLOR_RES_IDS.size) { index ->
+                    ContextCompat.getColor(context, TILE_COLOR_RES_IDS[index])
+                }.also { cachedTileColors = it }
+            } else {
+                cachedTileColors!!
             }
+            val tileColor = tileColors[tileColorIndexFor(site.url, label)]
+            val strokePx = if (tokens.showBorders) cachedHairlinePx else 0
+            binding.topSiteTile.background = CorsacDrawableFactory.surface(
+                context = context,
+                fillColor = tileColor,
+                strokeColor = tokens.divider,
+                shapeStyle = tokens.shapeStyle,
+                slot = ShapeSlot.SMALL,
+                strokeWidthPx = strokePx,
+            )
 
             val favicon = faviconProvider?.invoke(site.url)
             if (favicon != null) {
@@ -96,10 +125,9 @@ class TopSitesAdapter(
         }
     }
 
-    private fun tileColorResFor(url: String, label: String): Int {
+    private fun tileColorIndexFor(url: String, label: String): Int {
         val key = (Uri.parse(url).host ?: label).lowercase(Locale.ROOT)
-        val index = abs(key.hashCode()) % TILE_COLOR_RES_IDS.size
-        return TILE_COLOR_RES_IDS[index]
+        return abs(key.hashCode()) % TILE_COLOR_RES_IDS.size
     }
 
     companion object {
