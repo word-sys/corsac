@@ -83,6 +83,17 @@ open class CorsacSession(
     open val isOpen: Boolean
         get() = session.isOpen
 
+    var lastAppliedClearColor: Int? = null
+        private set
+
+    open fun setClearColor(color: Int) {
+        if (lastAppliedClearColor == color) return
+        lastAppliedClearColor = color
+        runCatching {
+            session.compositorController.setClearColor(color)
+        }
+    }
+
     init {
         attachSessionDelegates()
     }

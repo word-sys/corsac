@@ -277,6 +277,8 @@ class CustomTabActivity : AppCompatActivity() {
                 CorsacApplication.from(this).preferences.privateFlagSecureEnabled,
             ),
         )
+        corsacSession.setClearColor(tokens.bg)
+        binding.geckoView.coverUntilFirstPaint(tokens.bg)
         binding.geckoView.setSession(corsacSession.session)
 
         binding.btnClose.setOnClickListener { finish() }
@@ -736,10 +738,13 @@ class CustomTabActivity : AppCompatActivity() {
 
     private fun recoverSession() {
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
+        val bg = ThemeController.activeTokens(this).bg
+        corsacSession.setClearColor(bg)
         if (binding.geckoView.session !== corsacSession.session) {
             if (binding.geckoView.session != null) {
                 binding.geckoView.releaseSession()
             }
+            binding.geckoView.coverUntilFirstPaint(bg)
             binding.geckoView.setSession(corsacSession.session)
         }
         if (!corsacSession.recover(runtime)) {

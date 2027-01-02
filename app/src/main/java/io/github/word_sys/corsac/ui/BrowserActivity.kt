@@ -1059,11 +1059,14 @@ class BrowserActivity :
         }
         val session = activeSession ?: return
         val gv = ensureGeckoView()
+        val clearColor = resolveGeckoSurfaceColor(session.isPrivate)
+        session.setClearColor(clearColor)
         val current = gv.session
         if (current !== session.session) {
             if (current != null) {
                 gv.releaseSession()
             }
+            gv.coverUntilFirstPaint(clearColor)
             gv.setSession(session.session)
         }
         session.setActive(true)
@@ -1886,11 +1889,14 @@ class BrowserActivity :
             )
         }
         val gv = ensureGeckoView()
+        val clearColor = resolveGeckoSurfaceColor(session.isPrivate)
+        session.setClearColor(clearColor)
         val current = gv.session
         if (current !== session.session) {
             if (current != null) {
                 gv.releaseSession()
             }
+            gv.coverUntilFirstPaint(clearColor)
             gv.setSession(session.session)
         }
         val app = CorsacApplication.from(this)
@@ -2291,9 +2297,19 @@ class BrowserActivity :
         }
     }
 
+    internal fun resolveGeckoSurfaceColor(isPrivate: Boolean): Int =
+        if (isPrivate) {
+            ContextCompat.getColor(this, R.color.private_chrome_bg)
+        } else {
+            ThemeController.activeTokens(this).bg
+        }
+
     private fun ensureGeckoView(): GeckoView {
         geckoView?.let { return it }
         val inflated = binding.geckoViewStub.inflate() as GeckoView
+        val isPrivate = activeSession?.isPrivate
+            ?: (::tabManager.isInitialized && tabManager.tabStore.activeTab()?.isPrivate == true)
+        inflated.coverUntilFirstPaint(resolveGeckoSurfaceColor(isPrivate))
         if (privateContentConcealed) {
             inflated.visibility = View.INVISIBLE
         }
@@ -2454,11 +2470,14 @@ class BrowserActivity :
         val runtime = CorsacApplication.from(this).runtimeManager.getOrCreate()
         val restored = session.recover(runtime)
         val gv = ensureGeckoView()
+        val clearColor = resolveGeckoSurfaceColor(session.isPrivate)
+        session.setClearColor(clearColor)
         val current = gv.session
         if (current !== session.session) {
             if (current != null) {
                 gv.releaseSession()
             }
+            gv.coverUntilFirstPaint(clearColor)
             gv.setSession(session.session)
         }
         session.setActive(isActivityStarted)
@@ -3322,6 +3341,9 @@ class BrowserActivity :
         }
         if (::tabManager.isInitialized) {
             applySystemBarPrivacyTint(currentTabState().isPrivate)
+        }
+        activeSession?.let { session ->
+            session.setClearColor(resolveGeckoSurfaceColor(session.isPrivate))
         }
         if (!hasIntentDynamicToolbarOverride) {
             dynamicToolbarController.isEnabled = prefs.hideToolbarOnScroll
