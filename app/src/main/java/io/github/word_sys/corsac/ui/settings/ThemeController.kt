@@ -18,6 +18,7 @@ import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.preference.PreferenceManager
+import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
 import io.github.word_sys.corsac.storage.CorsacPreferences
@@ -77,6 +78,57 @@ object ThemeController {
     internal const val LEGACY_PREFS_NAME = "corsac_theme"
     internal const val LEGACY_KEY_THEME_MODE = "theme_mode"
 
+    private data class ActiveTokensCacheKey(
+        val appContextIdentity: Int,
+        val rawTheme: String?,
+        val uiModeNightMask: Int,
+        val sdkInt: Int,
+        val shapeRaw: String?,
+        val densityRaw: String?,
+        val showBorders: Boolean,
+        val customThemesRaw: String?,
+    )
+
+    private data class CachedTokensEntry(
+        val key: ActiveTokensCacheKey,
+        val tokens: ResolvedThemeTokens,
+        val signature: String,
+    )
+
+    @Volatile
+    private var cachedTokensEntry: CachedTokensEntry? = null
+
+    @Volatile
+    private var fallbackThemeStore: Pair<Int, ThemeStore>? = null
+
+    @Volatile
+    internal var activeTokensComputeCountForTesting: Int = 0
+
+    fun invalidateTokenCache() {
+        cachedTokensEntry = null
+        fallbackThemeStore = null
+    }
+
+    internal fun resetCacheForTesting() {
+        invalidateTokenCache()
+        activeTokensComputeCountForTesting = 0
+    }
+
+    internal fun resolveThemeStore(context: Context): ThemeStore {
+        val appContext = context.applicationContext
+        if (appContext is CorsacApplication) {
+            return appContext.themeStore
+        }
+        val identity = System.identityHashCode(appContext)
+        val cached = fallbackThemeStore
+        if (cached != null && cached.first == identity) {
+            return cached.second
+        }
+        return ThemeStore(appContext).also { store ->
+            fallbackThemeStore = identity to store
+        }
+    }
+
     fun getUiSurfaceStyle(context: Context): UiSurfaceStyle {
         val prefs = defaultPrefs(context)
         return UiSurfaceStyle(
@@ -92,6 +144,7 @@ object ThemeController {
             .putString(KEY_TOOLBAR_DENSITY, style.toolbarDensity.prefValue)
             .putBoolean(KEY_SHOW_CARD_BORDERS, style.showBorders)
             .apply()
+        invalidateTokenCache()
     }
 
     fun defaultAppPalette(sdkInt: Int = Build.VERSION.SDK_INT): AppThemePalette =
@@ -259,7 +312,7 @@ object ThemeController {
 
     fun getActiveCustomTheme(context: Context): CustomThemeSpec? {
         val customId = getActiveCustomThemeId(context) ?: return null
-        return ThemeStore(context).findById(customId)
+        return resolveThemeStore(context).findById(customId)
     }
 
     fun setActiveCustomTheme(
@@ -273,6 +326,7 @@ object ThemeController {
             .putString(KEY_TOOLBAR_DENSITY, spec.toolbarDensity.prefValue)
             .putBoolean(KEY_SHOW_CARD_BORDERS, spec.showBorders)
             .apply()
+        invalidateTokenCache()
         val nightMode = if (spec.isDark) {
             AppCompatDelegate.MODE_NIGHT_YES
         } else {
@@ -288,35 +342,82 @@ object ThemeController {
     fun getActiveThemeSignature(
         context: Context,
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): String {
-        val t = activeTokens(context, sdkInt)
-        return buildString {
-            append(if (t.isCustom) "c:${t.customThemeId}" else "b:${getAppThemePalette(context, sdkInt).prefValue}")
-            append('|').append(t.isDark)
-            append('|').append(t.bg)
-            append('|').append(t.surface)
-            append('|').append(t.surfaceElevated)
-            append('|').append(t.divider)
-            append('|').append(t.textPrimary)
-            append('|').append(t.textSecondary)
-            append('|').append(t.accent)
-            append('|').append(t.onAccent)
-            append('|').append(t.touchHighlight)
-            append('|').append(t.privateAccent)
-            append('|').append(t.shapeStyle.prefValue)
-            append('|').append(t.toolbarDensity.prefValue)
-            append('|').append(t.showBorders)
-        }
-    }
+    ): String = resolveCachedTokensEntry(context, sdkInt).signature
 
     fun activeTokens(
         context: Context,
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): ResolvedThemeTokens {
-        val surfaceStyle = getUiSurfaceStyle(context)
-        val custom = getActiveCustomTheme(context)
+    ): ResolvedThemeTokens = resolveCachedTokensEntry(context, sdkInt).tokens
+
+    private fun resolveCachedTokensEntry(
+        context: Context,
+        sdkInt: Int,
+    ): CachedTokensEntry {
+        val appContext = context.applicationContext
+        val prefs = defaultPrefs(appContext)
+        val rawTheme = prefs.getString(KEY_APP_THEME, null)
+            ?: readLegacyThemeValue(appContext)
+        val isCustomPrefix = rawTheme != null &&
+            rawTheme.startsWith(CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX)
+        val customThemesRaw = if (isCustomPrefix) {
+            resolveThemeStore(appContext).rawThemesJson()
+        } else {
+            null
+        }
+        val shapeRaw = prefs.getString(KEY_UI_SHAPE_STYLE, null)
+        val densityRaw = prefs.getString(KEY_TOOLBAR_DENSITY, null)
+        val showBorders = prefs.getBoolean(KEY_SHOW_CARD_BORDERS, true)
+        val uiModeNightMask = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        val key = ActiveTokensCacheKey(
+            appContextIdentity = System.identityHashCode(appContext),
+            rawTheme = rawTheme,
+            uiModeNightMask = uiModeNightMask,
+            sdkInt = sdkInt,
+            shapeRaw = shapeRaw,
+            densityRaw = densityRaw,
+            showBorders = showBorders,
+            customThemesRaw = customThemesRaw,
+        )
+        val cached = cachedTokensEntry
+        if (cached != null && cached.key == key) {
+            return cached
+        }
+        val computed = computeTokensEntry(
+            context = context,
+            key = key,
+            surfaceStyle = UiSurfaceStyle(
+                shapeStyle = UiShapeStyle.fromPrefValue(shapeRaw),
+                toolbarDensity = ToolbarDensity.fromPrefValue(densityRaw),
+                showBorders = showBorders,
+            ),
+            rawTheme = rawTheme,
+            sdkInt = sdkInt,
+        )
+        activeTokensComputeCountForTesting++
+        cachedTokensEntry = computed
+        return computed
+    }
+
+    private fun computeTokensEntry(
+        context: Context,
+        key: ActiveTokensCacheKey,
+        surfaceStyle: UiSurfaceStyle,
+        rawTheme: String?,
+        sdkInt: Int,
+    ): CachedTokensEntry {
+        val customId = rawTheme
+            ?.takeIf { it.startsWith(CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX) }
+            ?.removePrefix(CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX)
+            ?.takeIf { CustomThemeSpec.isValidId(it) }
+        val custom = if (customId != null) {
+            resolveThemeStore(context).findById(customId)
+        } else {
+            null
+        }
+        val tokens: ResolvedThemeTokens
+        val signaturePrefix: String
         if (custom != null) {
-            return ResolvedThemeTokens(
+            tokens = ResolvedThemeTokens(
                 isCustom = true,
                 customThemeId = custom.id,
                 isDark = custom.isDark,
@@ -332,53 +433,78 @@ object ThemeController {
                 privateAccent = custom.privateAccent,
                 surfaceStyle = surfaceStyle,
             )
-        }
-        val palette = getAppThemePalette(context, sdkInt)
-        val isDark = !isLightPalette(context, palette)
-        val config = Configuration(context.resources.configuration).apply {
-            val nightFlag = if (isDark) {
-                Configuration.UI_MODE_NIGHT_YES
+            signaturePrefix = "c:${custom.id}"
+        } else {
+            val palette = if (rawTheme != null && rawTheme.startsWith(CustomThemeSpec.CUSTOM_THEME_PREF_PREFIX)) {
+                defaultAppPalette(sdkInt)
             } else {
-                Configuration.UI_MODE_NIGHT_NO
+                AppThemePalette.fromPrefValue(rawTheme) ?: defaultAppPalette(sdkInt)
             }
-            uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightFlag
+            val isDark = !isLightPalette(context, palette)
+            val config = Configuration(context.resources.configuration).apply {
+                val nightFlag = if (isDark) {
+                    Configuration.UI_MODE_NIGHT_YES
+                } else {
+                    Configuration.UI_MODE_NIGHT_NO
+                }
+                uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or nightFlag
+            }
+            val themed = ContextThemeWrapper(
+                context.createConfigurationContext(config),
+                themeStyleRes(palette),
+            )
+            tokens = ResolvedThemeTokens(
+                isCustom = false,
+                customThemeId = null,
+                isDark = isDark,
+                bg = resolveThemeColor(themed, R.attr.corsacChromeBg, R.color.chrome_bg),
+                surface = resolveThemeColor(themed, R.attr.corsacChromeSurface, R.color.chrome_surface),
+                surfaceElevated = resolveThemeColor(
+                    themed,
+                    R.attr.corsacChromeSurfaceElevated,
+                    R.color.chrome_surface_elevated,
+                ),
+                divider = resolveThemeColor(themed, R.attr.corsacChromeDivider, R.color.chrome_divider),
+                textPrimary = resolveThemeColor(
+                    themed,
+                    R.attr.corsacChromeTextPrimary,
+                    R.color.chrome_text_primary,
+                ),
+                textSecondary = resolveThemeColor(
+                    themed,
+                    R.attr.corsacChromeTextSecondary,
+                    R.color.chrome_text_secondary,
+                ),
+                accent = resolveThemeColor(themed, R.attr.corsacChromeAccent, R.color.chrome_accent),
+                onAccent = resolveThemeColor(themed, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent),
+                touchHighlight = resolveThemeColor(
+                    themed,
+                    R.attr.corsacChromeTouchHighlight,
+                    R.color.chrome_touch_highlight,
+                ),
+                privateAccent = null,
+                surfaceStyle = surfaceStyle,
+            )
+            signaturePrefix = "b:${palette.prefValue}"
         }
-        val themed = ContextThemeWrapper(
-            context.createConfigurationContext(config),
-            themeStyleRes(palette),
-        )
-        return ResolvedThemeTokens(
-            isCustom = false,
-            customThemeId = null,
-            isDark = isDark,
-            bg = resolveThemeColor(themed, R.attr.corsacChromeBg, R.color.chrome_bg),
-            surface = resolveThemeColor(themed, R.attr.corsacChromeSurface, R.color.chrome_surface),
-            surfaceElevated = resolveThemeColor(
-                themed,
-                R.attr.corsacChromeSurfaceElevated,
-                R.color.chrome_surface_elevated,
-            ),
-            divider = resolveThemeColor(themed, R.attr.corsacChromeDivider, R.color.chrome_divider),
-            textPrimary = resolveThemeColor(
-                themed,
-                R.attr.corsacChromeTextPrimary,
-                R.color.chrome_text_primary,
-            ),
-            textSecondary = resolveThemeColor(
-                themed,
-                R.attr.corsacChromeTextSecondary,
-                R.color.chrome_text_secondary,
-            ),
-            accent = resolveThemeColor(themed, R.attr.corsacChromeAccent, R.color.chrome_accent),
-            onAccent = resolveThemeColor(themed, R.attr.corsacChromeOnAccent, R.color.chrome_on_accent),
-            touchHighlight = resolveThemeColor(
-                themed,
-                R.attr.corsacChromeTouchHighlight,
-                R.color.chrome_touch_highlight,
-            ),
-            privateAccent = null,
-            surfaceStyle = surfaceStyle,
-        )
+        val signature = buildString {
+            append(signaturePrefix)
+            append('|').append(tokens.isDark)
+            append('|').append(tokens.bg)
+            append('|').append(tokens.surface)
+            append('|').append(tokens.surfaceElevated)
+            append('|').append(tokens.divider)
+            append('|').append(tokens.textPrimary)
+            append('|').append(tokens.textSecondary)
+            append('|').append(tokens.accent)
+            append('|').append(tokens.onAccent)
+            append('|').append(tokens.touchHighlight)
+            append('|').append(tokens.privateAccent)
+            append('|').append(tokens.shapeStyle.prefValue)
+            append('|').append(tokens.toolbarDensity.prefValue)
+            append('|').append(tokens.showBorders)
+        }
+        return CachedTokensEntry(key = key, tokens = tokens, signature = signature)
     }
 
     fun getAppThemePalette(
@@ -461,6 +587,7 @@ object ThemeController {
         sdkInt: Int = Build.VERSION.SDK_INT,
     ): Boolean {
         defaultPrefs(context).edit().putString(KEY_APP_THEME, palette.prefValue).apply()
+        invalidateTokenCache()
         return applyAppThemePalette(palette, sdkInt)
     }
 

@@ -20,7 +20,6 @@ import androidx.core.graphics.ColorUtils
 import androidx.core.widget.ImageViewCompat
 import androidx.fragment.app.Fragment
 import com.google.android.material.button.MaterialButton
-import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.DialogThemeColorPickerBinding
 import io.github.word_sys.corsac.databinding.FragmentThemeStudioBinding
@@ -72,8 +71,7 @@ class ThemeStudioFragment :
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val context = requireContext()
-        themeStore = (context.applicationContext as? CorsacApplication)?.themeStore
-            ?: ThemeStore(context)
+        themeStore = ThemeController.resolveThemeStore(context)
         initDraftFromActiveTheme(context)
     }
 

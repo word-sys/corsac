@@ -24,9 +24,12 @@ class ThemeStore(
     @Volatile
     private var cachedThemes: List<CustomThemeSpec> = emptyList()
 
+    internal fun rawThemesJson(): String? = prefs.getString(KEY_CUSTOM_THEMES, null)
+
     fun invalidateCache() {
         cachedRaw = null
         cachedThemes = emptyList()
+        ThemeController.invalidateTokenCache()
     }
 
     fun getAll(): List<CustomThemeSpec> {
@@ -178,6 +181,7 @@ class ThemeStore(
         cachedThemes = themes.toList()
         cachedRaw = json
         prefs.edit().putString(KEY_CUSTOM_THEMES, json).apply()
+        ThemeController.invalidateTokenCache()
     }
 
     private fun parseThemesList(raw: String): List<CustomThemeSpec> {

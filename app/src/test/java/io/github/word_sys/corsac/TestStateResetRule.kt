@@ -68,6 +68,8 @@ class TestStateResetRule(
             runCatching { ShadowLooper.idleMainLooper() }
             resetAppCompatDefaultNightMode()
             CorsacDrawableFactory.clearCache()
+            ThemeController.resetCacheForTesting()
+            (context.applicationContext as? CorsacApplication)?.themeStore?.invalidateCache()
             GpuCompatibilityDetector.resetCacheForTesting()
             MediaCodecCapabilityDetector.resetCacheForTesting()
             LocalCrashInspector.clear(context)
@@ -80,6 +82,8 @@ class TestStateResetRule(
                     .clear()
                     .commit()
             }
+            ThemeController.resetCacheForTesting()
+            (context.applicationContext as? CorsacApplication)?.themeStore?.invalidateCache()
             runCatching { ShadowLooper.idleMainLooper() }
         }
 
