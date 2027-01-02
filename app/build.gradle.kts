@@ -167,6 +167,10 @@ android {
     sourceSets.getByName("releaseDebuggable").java.srcDir("src/release/java")
 }
 
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+
 tasks.named("preBuild") {
     dependsOn(syncThirdPartyNotices)
 }

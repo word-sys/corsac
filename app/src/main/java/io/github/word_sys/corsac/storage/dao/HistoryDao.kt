@@ -37,13 +37,30 @@ interface HistoryDao {
 
     @Query(
         "SELECT * FROM history " +
-            "WHERE url LIKE :httpPattern ESCAPE '\\' " +
-            "OR url LIKE :httpsPattern ESCAPE '\\' " +
-            "OR url LIKE :httpWwwPattern ESCAPE '\\' " +
-            "OR url LIKE :httpsWwwPattern ESCAPE '\\' " +
+            "WHERE (host >= :hostStart AND host < :hostEnd) " +
+            "OR (host >= :wwwStart AND host < :wwwEnd) " +
             "ORDER BY frecencyScore DESC, lastVisitedAt DESC LIMIT :limit",
     )
-    suspend fun searchDomainPrefix(
+    suspend fun searchHostPrefix(
+        hostStart: String,
+        hostEnd: String,
+        wwwStart: String,
+        wwwEnd: String,
+        limit: Int,
+    ): List<HistoryEntity>
+
+    @Query(
+        "SELECT * FROM history " +
+            "WHERE host IN (:hostExact, :wwwHostExact) " +
+            "AND (url LIKE :httpPattern ESCAPE '\\' " +
+            "OR url LIKE :httpsPattern ESCAPE '\\' " +
+            "OR url LIKE :httpWwwPattern ESCAPE '\\' " +
+            "OR url LIKE :httpsWwwPattern ESCAPE '\\') " +
+            "ORDER BY frecencyScore DESC, lastVisitedAt DESC LIMIT :limit",
+    )
+    suspend fun searchHostAndPathPrefix(
+        hostExact: String,
+        wwwHostExact: String,
         httpPattern: String,
         httpsPattern: String,
         httpWwwPattern: String,

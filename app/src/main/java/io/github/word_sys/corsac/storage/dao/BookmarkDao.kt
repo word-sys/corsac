@@ -55,13 +55,30 @@ interface BookmarkDao {
 
     @Query(
         "SELECT * FROM bookmarks WHERE isFolder = 0 AND url IS NOT NULL " +
+            "AND ((host >= :hostStart AND host < :hostEnd) " +
+            "OR (host >= :wwwStart AND host < :wwwEnd)) " +
+            "ORDER BY updatedAt DESC LIMIT :limit",
+    )
+    suspend fun searchHostPrefix(
+        hostStart: String,
+        hostEnd: String,
+        wwwStart: String,
+        wwwEnd: String,
+        limit: Int,
+    ): List<BookmarkEntity>
+
+    @Query(
+        "SELECT * FROM bookmarks WHERE isFolder = 0 AND url IS NOT NULL " +
+            "AND host IN (:hostExact, :wwwHostExact) " +
             "AND (url LIKE :httpPattern ESCAPE '\\' " +
             "OR url LIKE :httpsPattern ESCAPE '\\' " +
             "OR url LIKE :httpWwwPattern ESCAPE '\\' " +
             "OR url LIKE :httpsWwwPattern ESCAPE '\\') " +
             "ORDER BY updatedAt DESC LIMIT :limit",
     )
-    suspend fun searchDomainPrefix(
+    suspend fun searchHostAndPathPrefix(
+        hostExact: String,
+        wwwHostExact: String,
         httpPattern: String,
         httpsPattern: String,
         httpWwwPattern: String,

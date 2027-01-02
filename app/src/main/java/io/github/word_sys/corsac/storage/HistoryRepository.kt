@@ -71,14 +71,29 @@ class HistoryRepository(
         withContext(ioDispatcher) {
             if (limit <= 0) return@withContext emptyList()
             val normalized = normalizeDomainPrefix(prefix) ?: return@withContext emptyList()
-            val escaped = escapeLike(normalized)
-            dao.searchDomainPrefix(
-                httpPattern = "http://$escaped%",
-                httpsPattern = "https://$escaped%",
-                httpWwwPattern = "http://www.$escaped%",
-                httpsWwwPattern = "https://www.$escaped%",
-                limit = limit,
-            )
+            if (normalized.contains('/') || (normalized.contains(':') && !normalized.startsWith('['))) {
+                val hostExact = UrlHostNormalizer.extractHost("http://$normalized")
+                if (hostExact.isEmpty()) return@withContext emptyList()
+                val escaped = escapeLike(normalized)
+                dao.searchHostAndPathPrefix(
+                    hostExact = hostExact,
+                    wwwHostExact = "www.$hostExact",
+                    httpPattern = "http://$escaped%",
+                    httpsPattern = "https://$escaped%",
+                    httpWwwPattern = "http://www.$escaped%",
+                    httpsWwwPattern = "https://www.$escaped%",
+                    limit = limit,
+                )
+            } else {
+                val wwwPrefix = "www.$normalized"
+                dao.searchHostPrefix(
+                    hostStart = normalized,
+                    hostEnd = UrlHostNormalizer.nextPrefixUpperBound(normalized),
+                    wwwStart = wwwPrefix,
+                    wwwEnd = UrlHostNormalizer.nextPrefixUpperBound(wwwPrefix),
+                    limit = limit,
+                )
+            }
         }
 
     suspend fun listRecent(limit: Int = 200): List<HistoryEntity> = withContext(ioDispatcher) {

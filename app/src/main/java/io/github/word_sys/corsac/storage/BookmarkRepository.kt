@@ -187,6 +187,7 @@ class BookmarkRepository(
         val updated = existing.copy(
             title = nextTitle,
             url = nextUrl,
+            host = UrlHostNormalizer.extractHost(nextUrl),
             parentId = nextParentId,
             position = nextPosition,
             updatedAt = clock(),
@@ -248,14 +249,29 @@ class BookmarkRepository(
             if (limit <= 0) return@withContext emptyList()
             val normalized = HistoryRepository.normalizeDomainPrefix(prefix)
                 ?: return@withContext emptyList()
-            val escaped = HistoryRepository.escapeLike(normalized)
-            dao.searchDomainPrefix(
-                httpPattern = "http://$escaped%",
-                httpsPattern = "https://$escaped%",
-                httpWwwPattern = "http://www.$escaped%",
-                httpsWwwPattern = "https://www.$escaped%",
-                limit = limit,
-            )
+            if (normalized.contains('/') || (normalized.contains(':') && !normalized.startsWith('['))) {
+                val hostExact = UrlHostNormalizer.extractHost("http://$normalized")
+                if (hostExact.isEmpty()) return@withContext emptyList()
+                val escaped = HistoryRepository.escapeLike(normalized)
+                dao.searchHostAndPathPrefix(
+                    hostExact = hostExact,
+                    wwwHostExact = "www.$hostExact",
+                    httpPattern = "http://$escaped%",
+                    httpsPattern = "https://$escaped%",
+                    httpWwwPattern = "http://www.$escaped%",
+                    httpsWwwPattern = "https://www.$escaped%",
+                    limit = limit,
+                )
+            } else {
+                val wwwPrefix = "www.$normalized"
+                dao.searchHostPrefix(
+                    hostStart = normalized,
+                    hostEnd = UrlHostNormalizer.nextPrefixUpperBound(normalized),
+                    wwwStart = wwwPrefix,
+                    wwwEnd = UrlHostNormalizer.nextPrefixUpperBound(wwwPrefix),
+                    limit = limit,
+                )
+            }
         }
 
     private suspend fun resolveValidParentId(parentId: Long): Long {
