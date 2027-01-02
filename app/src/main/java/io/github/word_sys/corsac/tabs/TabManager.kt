@@ -213,6 +213,14 @@ class TabManager(
         if (sessionPool.lazyStateLoader == null) {
             sessionPool.lazyStateLoader = { tabId -> serializer.loadTabState(tabId) }
         }
+        if (sessionPool.hasUnloadedStateCheck == null) {
+            sessionPool.hasUnloadedStateCheck = { tabId -> serializer.hasUnloadedTabState(tabId) }
+        }
+        if (sessionPool.asyncStateLoader == null) {
+            sessionPool.asyncStateLoader = { tabId, onLoaded ->
+                serializer.loadTabStateAsync(tabId, onLoaded = onLoaded)
+            }
+        }
     }
 
     fun restoreOrCreateInitialTab(

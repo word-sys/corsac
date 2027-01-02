@@ -43,6 +43,8 @@ class SessionPool(
     var onSessionCreated: ((CorsacSession) -> Unit)? = null
     var onSessionClosing: ((CorsacSession) -> Unit)? = null
     var lazyStateLoader: ((String) -> String?)? = null
+    var asyncStateLoader: ((tabId: String, onLoaded: (String?) -> Unit) -> Unit)? = null
+    var hasUnloadedStateCheck: ((String) -> Boolean)? = null
 
     fun acquire(
         tab: TabModel,
@@ -80,19 +82,38 @@ class SessionPool(
         }
         onSessionCreated?.invoke(session)
         if (tab.isSuspended || !tab.serializedState.isNullOrEmpty()) {
-            val stateToRestore = tab.serializedState
-                ?: lazyStateLoader?.invoke(tab.id)?.also { loaded ->
-                    tabStore.update(tab.id) { current ->
-                        if (current.serializedState.isNullOrEmpty()) {
-                            current.copy(serializedState = loaded)
-                        } else {
-                            current
-                        }
+            val inlineState = tab.serializedState?.takeIf { it.isNotEmpty() }
+            if (inlineState != null) {
+                val restored = session.restoreState(inlineState)
+                if (!restored && tab.url.isNotBlank()) {
+                    session.loadUrl(tab.url)
+                }
+            } else if (hasUnloadedStateCheck?.invoke(tab.id) == false) {
+                if (tab.url.isNotBlank()) {
+                    session.loadUrl(tab.url)
+                }
+            } else if (asyncStateLoader != null) {
+                asyncStateLoader?.invoke(tab.id) { loaded ->
+                    val current = synchronized(lock) { sessions[tab.id] }
+                    if (current !== session || !session.isOpen) return@invoke
+                    val restored = if (!loaded.isNullOrEmpty()) {
+                        tabStore.updateSerializedStateSilently(tab.id, loaded)
+                        session.restoreState(loaded)
+                    } else {
+                        false
+                    }
+                    if (!restored && tab.url.isNotBlank()) {
+                        session.loadUrl(tab.url)
                     }
                 }
-            val restored = stateToRestore?.let { session.restoreState(it) } == true
-            if (!restored && tab.url.isNotBlank()) {
-                session.loadUrl(tab.url)
+            } else {
+                val loaded = lazyStateLoader?.invoke(tab.id)?.also { state ->
+                    tabStore.updateSerializedStateSilently(tab.id, state)
+                }
+                val restored = loaded?.let { session.restoreState(it) } == true
+                if (!restored && tab.url.isNotBlank()) {
+                    session.loadUrl(tab.url)
+                }
             }
         }
         if (tab.isSuspended) {

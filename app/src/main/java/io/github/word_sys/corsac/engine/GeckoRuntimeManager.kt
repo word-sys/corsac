@@ -16,6 +16,7 @@ import io.github.word_sys.corsac.ui.settings.ThemeController
 import io.github.word_sys.corsac.util.CorsacExecutors
 import java.io.File
 import java.util.Locale
+import java.util.concurrent.Executor
 import org.mozilla.geckoview.ContentBlocking
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
@@ -128,12 +129,17 @@ class GeckoRuntimeManager(context: Context) {
     )
 
     private val appContext = context.applicationContext
+    private val configFileLock = Any()
     private var attachedPreferences: CorsacPreferences? = null
     private var prefListener: CorsacPreferences.ChangeListener? = null
     @Volatile
     private var cachedConfigYaml: String? = null
     @Volatile
     private var cachedConfigFile: File? = null
+    @Volatile
+    internal var configWriteExecutorForTesting: Executor? = null
+    private val configWriteExecutor: Executor
+        get() = configWriteExecutorForTesting ?: CorsacExecutors.serialIo
     @Volatile
     private var webExecutor: GeckoWebExecutor? = null
     @Volatile
@@ -626,21 +632,27 @@ class GeckoRuntimeManager(context: Context) {
         av1VideoCodecPolicy: String = prefs.av1VideoCodecPolicy,
         cookieBannerMode: String = prefs.cookieBannerMode,
     ) {
-        ensureRuntimeConfigFile(
-            sendDoNotTrack = sendDoNotTrack,
-            resistFingerprinting = resistFingerprinting,
-            webrtcPolicy = webrtcPolicy,
-            refererTrimmingPolicy = refererTrimmingPolicy,
-            blockWebFonts = blockWebFonts,
-            imageLoadingPolicy = imageLoadingPolicy,
-            reduceVisualEffects = reduceVisualEffects,
-            hardenedJsNoJit = hardenedJsNoJit,
-            proxyConfig = proxyConfig,
-            performanceMode = performanceMode,
-            graphicsCompatibilityMode = graphicsCompatibilityMode,
-            av1VideoCodecPolicy = av1VideoCodecPolicy,
-            cookieBannerMode = cookieBannerMode,
-        )
+        runCatching {
+            configWriteExecutor.execute {
+                runCatching {
+                    ensureRuntimeConfigFile(
+                        sendDoNotTrack = sendDoNotTrack,
+                        resistFingerprinting = resistFingerprinting,
+                        webrtcPolicy = webrtcPolicy,
+                        refererTrimmingPolicy = refererTrimmingPolicy,
+                        blockWebFonts = blockWebFonts,
+                        imageLoadingPolicy = imageLoadingPolicy,
+                        reduceVisualEffects = reduceVisualEffects,
+                        hardenedJsNoJit = hardenedJsNoJit,
+                        proxyConfig = proxyConfig,
+                        performanceMode = performanceMode,
+                        graphicsCompatibilityMode = graphicsCompatibilityMode,
+                        av1VideoCodecPolicy = av1VideoCodecPolicy,
+                        cookieBannerMode = cookieBannerMode,
+                    )
+                }
+            }
+        }
     }
 
     fun persistDoNotTrackPref(enabled: Boolean) {
@@ -758,19 +770,34 @@ class GeckoRuntimeManager(context: Context) {
                 av1VideoCodecPolicy = av1VideoCodecPolicy,
                 cookieBannerMode = cookieBannerMode,
             )
-            val cachedFile = cachedConfigFile
-            if (cachedFile != null && cachedConfigYaml == yaml) {
-                cachedFile
-            } else {
-                val filesDir = appContext.filesDir
-                val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
-                if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != yaml) {
-                    filesDir.mkdirs()
-                    configFile.writeText(yaml, Charsets.UTF_8)
+            synchronized(configFileLock) {
+                val cachedFile = cachedConfigFile
+                if (cachedFile != null && cachedConfigYaml == yaml) {
+                    cachedFile
+                } else {
+                    val filesDir = appContext.filesDir
+                    val configFile = File(filesDir, RUNTIME_CONFIG_FILENAME)
+                    if (!configFile.exists() || configFile.readText(Charsets.UTF_8) != yaml) {
+                        filesDir.mkdirs()
+                        val tmpFile = File(filesDir, "$RUNTIME_CONFIG_FILENAME.tmp")
+                        val renamed = runCatching {
+                            tmpFile.writeText(yaml, Charsets.UTF_8)
+                            if (tmpFile.renameTo(configFile)) {
+                                true
+                            } else {
+                                if (configFile.exists()) configFile.delete()
+                                tmpFile.renameTo(configFile)
+                            }
+                        }.getOrDefault(false)
+                        if (!renamed) {
+                            runCatching { tmpFile.delete() }
+                            configFile.writeText(yaml, Charsets.UTF_8)
+                        }
+                    }
+                    cachedConfigFile = configFile
+                    cachedConfigYaml = yaml
+                    configFile
                 }
-                cachedConfigFile = configFile
-                cachedConfigYaml = yaml
-                configFile
             }
         }
         return if (Looper.myLooper() != null && Looper.myLooper() == Looper.getMainLooper()) {

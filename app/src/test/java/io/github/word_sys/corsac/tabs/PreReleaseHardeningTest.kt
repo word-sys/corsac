@@ -306,6 +306,9 @@ class PreReleaseHardeningTest {
             maxWarmSessions = 4,
             sessionFactory = { tab ->
                 object : CorsacSession(tabId = tab.id, isPrivate = tab.isPrivate) {
+                    override val isOpen: Boolean
+                        get() = true
+
                     override fun restoreState(serializedState: String): Boolean {
                         restoredByTab[tab.id] = serializedState
                         return true
@@ -323,8 +326,11 @@ class PreReleaseHardeningTest {
             runIo = { it() },
         )
 
-        // Waking background tab t2 lazily reads state_t2.json and populates both session and TabStore.
+        // Waking background tab t2 lazily reads state_t2.json asynchronously and populates both session and TabStore.
         pool.acquire(store.getTab("t2")!!)
+        io.github.word_sys.corsac.TestStateResetRule.waitForMainLooperCondition(timeoutMs = 2_000L) {
+            restoredByTab["t2"] != null
+        }
         assertEquals(2, serializer.stateFileReadCount)
         assertEquals("{\"tab\":2}", restoredByTab["t2"])
         assertEquals("{\"tab\":2}", store.getTab("t2")?.serializedState)

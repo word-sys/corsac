@@ -12,6 +12,7 @@ import io.github.word_sys.corsac.util.CorsacExecutors
 import java.net.URI
 import java.util.Locale
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executor
 
 enum class ReaderTheme(val prefValue: String, val cssClass: String) {
     LIGHT("light", "theme-light"),
@@ -1211,11 +1212,14 @@ class CorsacPreferences(context: Context) {
         private val prefsIoExecutor
             get() = CorsacExecutors.io
 
-        // Warm only the theme preference synchronously; load secondary stores off the critical path.
+        @Volatile
+        internal var preloadExecutorForTesting: Executor? = null
+
         fun preloadDefaultPrefsOnIo(context: Context) {
             val appContext = context.applicationContext
+            val executor: Executor = preloadExecutorForTesting ?: prefsIoExecutor
             runCatching {
-                prefsIoExecutor.submit {
+                executor.execute {
                     val prefs = PreferenceManager.getDefaultSharedPreferences(appContext)
                     val appTheme = prefs.getString(KEY_APP_THEME, null)
                     if (appTheme == null) {
@@ -1226,16 +1230,11 @@ class CorsacPreferences(context: Context) {
                             io.github.word_sys.corsac.ui.settings.ThemeController.LEGACY_KEY_THEME_MODE,
                             null,
                         )
-                    } else if (appTheme.startsWith("custom:")) {
-                        appContext.getSharedPreferences(
-                            ThemeStore.PREFS_NAME,
-                            Context.MODE_PRIVATE,
-                        ).contains(ThemeStore.KEY_CUSTOM_THEMES)
                     }
-                }.get()
-            }
-            runCatching {
-                prefsIoExecutor.execute {
+                    appContext.getSharedPreferences(
+                        ThemeStore.PREFS_NAME,
+                        Context.MODE_PRIVATE,
+                    ).contains(ThemeStore.KEY_CUSTOM_THEMES)
                     appContext.getSharedPreferences(
                         TopSitesStore.PREFS_NAME,
                         Context.MODE_PRIVATE,
@@ -1248,10 +1247,6 @@ class CorsacPreferences(context: Context) {
                         ContainerStore.PREFS_NAME,
                         Context.MODE_PRIVATE,
                     ).contains(ContainerStore.KEY_CUSTOM_CONTAINERS)
-                    appContext.getSharedPreferences(
-                        ThemeStore.PREFS_NAME,
-                        Context.MODE_PRIVATE,
-                    ).contains(ThemeStore.KEY_CUSTOM_THEMES)
                 }
             }
         }

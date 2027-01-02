@@ -2,6 +2,7 @@
 package io.github.word_sys.corsac.tabs
 
 import android.content.Context
+import android.os.Handler
 import android.os.Looper
 import io.github.word_sys.corsac.util.CorsacExecutors
 import java.io.File
@@ -158,6 +159,30 @@ class SessionStateSerializer private constructor(
 
     fun hasUnloadedTabState(tabId: String): Boolean =
         synchronized(lock) { tabId in unloadedDiskStateTabIds }
+
+    fun loadTabStateAsync(
+        tabId: String,
+        callbackOnMain: Boolean = true,
+        onLoaded: (String?) -> Unit,
+    ) {
+        val deliveryHandler = if (callbackOnMain) Handler(Looper.getMainLooper()) else null
+        runCatching {
+            ioExecutor.execute {
+                val loaded = loadTabStateInternal(tabId)
+                if (deliveryHandler != null) {
+                    deliveryHandler.post { onLoaded(loaded) }
+                } else {
+                    onLoaded(loaded)
+                }
+            }
+        }.onFailure {
+            if (deliveryHandler != null) {
+                deliveryHandler.post { onLoaded(null) }
+            } else {
+                onLoaded(null)
+            }
+        }
+    }
 
     fun loadTabState(tabId: String): String? {
         return if (Looper.myLooper() != null && Looper.myLooper() == Looper.getMainLooper()) {

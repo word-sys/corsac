@@ -299,7 +299,12 @@ class CorsacApplication : Application() {
         if (!isMainProcess()) return
         LocalCrashInspector.installUncaughtExceptionHandler(this)
         CorsacPreferences.preloadDefaultPrefsOnIo(this)
-        ThemeController.applySavedAppTheme(this)
+        val oldPolicy = StrictMode.allowThreadDiskReads()
+        try {
+            ThemeController.applySavedAppTheme(this)
+        } finally {
+            StrictMode.setThreadPolicy(oldPolicy)
+        }
         registerComponentCallbacks(memoryPressureManager)
         ProcessLifecycleOwner.get().lifecycle.addObserver(privateTimeoutController)
         scheduleDeferredStartupWork()
