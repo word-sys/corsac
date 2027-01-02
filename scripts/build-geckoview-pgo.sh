@@ -57,7 +57,7 @@ Usage:
 
 Three-stage per-ABI cross-language C++ and Rust PGO pipeline:
   --generate     Build cross-PGO instrumented geckoview_example debug APK (--enable-profile-generate=cross)
-  --collect      Run Speedometer 3.1 + StyleBench + ARES-6 + Talos + PDF.js + extension DOM + browsing workloads
+  --collect      Run Speedometer 3.1 + StyleBench + ARES-6 + MotionMark + Wasm/WebGL/Video/WebAudio/PDF.js/Scroll/Dromaeo + extension DOM + browsing workloads
   --use          Build GeckoView AAR with --enable-profile-use=cross and MOZ_PGO_RUST=1
   --cs-pgo       Optional two-stage Clang 21 context-sensitive PGO (-fcs-profile-generate over ThinLTO)
   --skip-online  Skip live internet sites during --collect (keep local benchmarks, PDF.js, and extension page)
@@ -132,8 +132,9 @@ case "$build_abi" in
     gen_objdir="$REPO_ROOT/upstream/obj-corsac-armv7-pgo-gen"
     cs_gen_objdir="$REPO_ROOT/upstream/obj-corsac-armv7-cspgo-gen"
     if [[ -z "$motionmark_wait_s" ]]; then
-      motionmark_wait_s=0
+      motionmark_wait_s=25
     fi
+    wasm_wait_s=20
     ;;
   arm64-v8a)
     abi_slug="arm64"
@@ -143,6 +144,7 @@ case "$build_abi" in
     if [[ -z "$motionmark_wait_s" ]]; then
       motionmark_wait_s=45
     fi
+    wasm_wait_s=15
     ;;
   *)
     echo "Unsupported ABI: $build_abi" >&2
@@ -377,6 +379,14 @@ env:
   MOZ_JAR_LOG_FILE: "/data/user/0/${EXAMPLE_PKG}/files/pgo/en-US.log"
 prefs:
   toolkit.shutdown.fastShutdownStage: 0
+  network.http.http3.enable: true
+  network.http.http3.enable_0rtt: true
+  javascript.options.experimental.self_hosted_cache: true
+  dom.script_loader.experimental.navigation_cache: true
+  dom.script_loader.experimental.navigation_cache.check_memory_pressure: true
+  media.autoplay.default: 0
+  media.autoplay.blocking_policy: 0
+  media.block-autoplay-until-in-foreground: false
 EOF
   if [[ "$build_abi" == "arm64-v8a" ]]; then
     cat <<EOF
@@ -387,7 +397,9 @@ EOF
   image.mem.surfacecache.max_size_kb: 131072
   media.memory_cache_max_size: 32768
   javascript.options.mem.gc_parallel_marking: true
+  javascript.options.mem.gc_parallel_marking_threshold_mb: 8
   gfx.canvas.accelerated: true
+  gfx.canvas.accelerated.async-present: true
   gfx.webrender.allow-partial-present-buffer-age: true
   layout.css.backdrop-filter.enabled: true
   layout.css.scroll-driven-animations.enabled: true
@@ -399,6 +411,7 @@ EOF
   browser.cache.memory.capacity: 16384
   image.mem.surfacecache.max_size_kb: 32768
   media.memory_cache_max_size: 8192
+  gfx.canvas.accelerated.async-present: false
   layout.css.backdrop-filter.enabled: false
   layout.css.scroll-driven-animations.enabled: false
 EOF
@@ -686,7 +699,7 @@ run_collect() {
     "$HTTP_PORT" \
     "$SP3_PORT" \
     "$PGO_ROOT/extensions" <<'PYEOF' &
-import functools, http.server, os, signal, socketserver, sys, threading
+import functools, http.server, os, re, signal, socketserver, sys, threading
 
 pgo_docroot = os.path.abspath(sys.argv[1])
 perfroot = os.path.abspath(sys.argv[2])
@@ -779,7 +792,36 @@ setTimeout(() => {
 </script></body></html>
 """
 
+AV1_PLAYBACK_HTML = b"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Corsac AV1 Playback</title></head>
+<body style="margin:0;background:#000">
+<video id="v" src="/talos/tests/video/clips/testsrc.1080p.60fps.av1.short.mp4" autoplay muted loop playsinline width="640" height="360"></video>
+</body></html>
+"""
+
+TALOS_SHIM_SCRIPT = b"""<script>
+window.TalosPowersContent = window.TalosPowersContent || { focus: function(cb) { setTimeout(function() { if (cb) cb(); }, 50); } };
+window.TalosContentProfiler = window.TalosContentProfiler || {
+  subtestStart: function() { return Promise.resolve(); },
+  subtestEnd: function() { return Promise.resolve(); },
+  mark: function() { return Promise.resolve(); },
+  pause: function() { return Promise.resolve(); },
+  resume: function() { return Promise.resolve(); },
+  finishTest: function() { return Promise.resolve(); },
+};
+window.tpRecordTime = window.tpRecordTime || function() {};
+</script>"""
+
 class PgoHandler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {
+        **http.server.SimpleHTTPRequestHandler.extensions_map,
+        ".wasm": "application/wasm",
+        ".mjs": "application/javascript",
+        ".mp4": "video/mp4",
+        ".webm": "video/webm",
+        ".pdf": "application/pdf",
+    }
+
     def do_GET(self):
         clean = self.path.split("?", 1)[0].split("#", 1)[0]
         if clean == "/corsac-pgo/sample.pdf":
@@ -796,6 +838,13 @@ class PgoHandler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(EXT_WORKLOAD_HTML)
             return
+        if clean == "/corsac-pgo/av1-playback.html":
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(AV1_PLAYBACK_HTML)))
+            self.end_headers()
+            self.wfile.write(AV1_PLAYBACK_HTML)
+            return
         if clean.startswith("/corsac-pgo/ext/") and clean.endswith(".xpi"):
             fname = os.path.basename(clean)
             fpath = os.path.join(ext_root, fname)
@@ -803,6 +852,20 @@ class PgoHandler(http.server.SimpleHTTPRequestHandler):
                 data = open(fpath, "rb").read()
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-xpinstall")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+                return
+        if clean.startswith("/talos/tests/") and clean.endswith((".html", ".htm")):
+            local_path = self.translate_path(self.path)
+            if os.path.isfile(local_path):
+                data = open(local_path, "rb").read()
+                if re.search(rb"<head[^>]*>", data, flags=re.I):
+                    data = re.sub(rb"(<head[^>]*>)", rb"\1\n" + TALOS_SHIM_SCRIPT, data, count=1, flags=re.I)
+                else:
+                    data = TALOS_SHIM_SCRIPT + b"\n" + data
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -913,6 +976,37 @@ PYEOF
     adb_cmd shell input swipe 540 1650 540 450 300 >/dev/null 2>&1 || true
     sleep 2
   done
+
+  open_url "${base}/webkit/PerformanceTests/wasm-godot/index.html" "$wasm_wait_s"
+  open_url "${base}/talos/tests/webgl/benchmarks/terrain/perftest.html" 12
+  open_url "${base}/talos/tests/canvas2d/benchmarks/video/video_upload.html" 10
+  open_url "${base}/talos/tests/offscreencanvas/benchmarks/video/2d_h264_worker.html" 8
+  open_url "${base}/talos/tests/offscreencanvas/benchmarks/video/2d_vp9_worker.html" 8
+  open_url "${base}/talos/tests/offscreencanvas/benchmarks/video/2d_av1_worker.html" 8
+  open_url "${base}/talos/tests/video/video_playback.html" 16
+  open_url "${base}/corsac-pgo/av1-playback.html" 8
+
+  open_url "${base}/talos/tests/pdfpaint/tracemonkey.pdf" 10
+  for _ in 1 2 3; do
+    adb_cmd shell input swipe 540 1650 540 450 300 >/dev/null 2>&1 || true
+    sleep 2
+  done
+  open_url "${base}/talos/tests/pdfpaint/bug1722807_page2.pdf" 8
+  for _ in 1 2; do
+    adb_cmd shell input swipe 540 1650 540 450 300 >/dev/null 2>&1 || true
+    sleep 2
+  done
+
+  open_url "${base}/talos/tests/scroll/tiled.html" 6
+  for _ in 1 2 3 4; do
+    adb_cmd shell input swipe 540 1650 540 450 300 >/dev/null 2>&1 || true
+    sleep 1
+  done
+  open_url "${base}/talos/tests/layout/benchmarks/displaylist_mutate.html" 8
+
+  open_url "${base}/webkit/PerformanceTests/webaudio/index.html?raptor" 15
+  open_url "${base}/talos/tests/dromaeo/dom-query.html?dom-query" 12
+  open_url "${base}/talos/tests/dromaeo/cssquery-jquery.html?cssquery-jquery" 12
 
   open_url "${base}/corsac-pgo/ext-workload.html" 6
   for _ in 1 2; do
