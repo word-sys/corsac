@@ -239,11 +239,6 @@ class PrivacySettingsFragment :
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val policy = newValue as? String ?: return@setOnPreferenceChangeListener false
                 runtimeManager?.persistWebRtcPolicyPref(policy)
-                Toast.makeText(
-                    requireContext(),
-                    R.string.pref_restart_required_notice,
-                    Toast.LENGTH_SHORT,
-                ).show()
                 true
             }
 
@@ -251,11 +246,6 @@ class PrivacySettingsFragment :
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val policy = newValue as? String ?: return@setOnPreferenceChangeListener false
                 runtimeManager?.persistRefererTrimmingPref(policy)
-                Toast.makeText(
-                    requireContext(),
-                    R.string.pref_restart_required_notice,
-                    Toast.LENGTH_SHORT,
-                ).show()
                 true
             }
 
@@ -509,11 +499,6 @@ class PrivacySettingsFragment :
                 noProxyFor = ProxyConfig.formatBypassList(bypassRaw),
             )
             runtimeManager?.persistProxyConfigPref(config)
-            Toast.makeText(
-                requireContext(),
-                R.string.pref_restart_required_notice,
-                Toast.LENGTH_SHORT,
-            ).show()
         }
 
         fun refreshProxyState(mode: String, host: String, portRaw: String, bypassRaw: String) {

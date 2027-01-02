@@ -6,7 +6,9 @@ import android.content.Context
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
 import android.os.Looper
+import androidx.annotation.OptIn
 import io.github.word_sys.corsac.BuildConfig
 import io.github.word_sys.corsac.storage.CorsacPreferences
 import io.github.word_sys.corsac.storage.ProxyConfig
@@ -18,6 +20,8 @@ import java.io.File
 import java.util.Locale
 import java.util.concurrent.Executor
 import org.mozilla.geckoview.ContentBlocking
+import org.mozilla.geckoview.ExperimentalGeckoViewApi
+import org.mozilla.geckoview.GeckoPreferenceController
 import org.mozilla.geckoview.GeckoRuntime
 import org.mozilla.geckoview.GeckoRuntimeSettings
 import org.mozilla.geckoview.GeckoWebExecutor
@@ -128,7 +132,16 @@ class GeckoRuntimeManager(context: Context) {
         val fontSizeFactor: Float? = null,
     )
 
+    sealed class LiveGeckoPref {
+        abstract val name: String
+
+        data class BoolPref(override val name: String, val value: Boolean) : LiveGeckoPref()
+        data class IntPref(override val name: String, val value: Int) : LiveGeckoPref()
+        data class StringPref(override val name: String, val value: String) : LiveGeckoPref()
+    }
+
     private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val configFileLock = Any()
     private var attachedPreferences: CorsacPreferences? = null
     private var prefListener: CorsacPreferences.ChangeListener? = null
@@ -148,6 +161,90 @@ class GeckoRuntimeManager(context: Context) {
     private var lastPreconnectAtMs: Long = 0L
 
     internal var onApplyRuntimeUpdate: ((RuntimeSettingUpdate) -> Unit)? = null
+    internal var onApplyLiveGeckoPrefs: ((List<LiveGeckoPref>, Int) -> Unit)? = null
+    internal var onClearGeckoUserPref: ((String) -> Unit)? = null
+
+    private fun runOnMainThread(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            block()
+        } else {
+            mainHandler.post(block)
+        }
+    }
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    fun setGeckoPrefs(
+        prefs: List<LiveGeckoPref>,
+        branch: Int = GeckoPreferenceController.PREF_BRANCH_DEFAULT,
+    ): Boolean {
+        if (prefs.isEmpty()) return false
+        val override = onApplyLiveGeckoPrefs
+        if (override != null) {
+            override(prefs, branch)
+            return true
+        }
+        if (!isInitialized) return false
+        val payload = prefs.map { pref ->
+            when (pref) {
+                is LiveGeckoPref.BoolPref ->
+                    GeckoPreferenceController.SetGeckoPreference.setBoolPref(pref.name, pref.value, branch)
+                is LiveGeckoPref.IntPref ->
+                    GeckoPreferenceController.SetGeckoPreference.setIntPref(pref.name, pref.value, branch)
+                is LiveGeckoPref.StringPref ->
+                    GeckoPreferenceController.SetGeckoPreference.setStringPref(pref.name, pref.value, branch)
+            }
+        }
+        runOnMainThread {
+            runCatching {
+                GeckoPreferenceController.setGeckoPrefs(payload)
+            }
+        }
+        return true
+    }
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    fun setGeckoPref(
+        pref: LiveGeckoPref,
+        branch: Int = GeckoPreferenceController.PREF_BRANCH_DEFAULT,
+    ): Boolean = setGeckoPrefs(listOf(pref), branch)
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    fun getGeckoPref(
+        prefName: String,
+        onResult: (GeckoPreferenceController.GeckoPreference<*>?) -> Unit,
+    ) {
+        if (!isInitialized) {
+            onResult(null)
+            return
+        }
+        runOnMainThread {
+            val started = runCatching {
+                GeckoPreferenceController.getGeckoPref(prefName).accept(
+                    { value -> onResult(value) },
+                    { onResult(null) },
+                )
+            }.isSuccess
+            if (!started) {
+                onResult(null)
+            }
+        }
+    }
+
+    @OptIn(ExperimentalGeckoViewApi::class)
+    fun clearGeckoUserPref(prefName: String): Boolean {
+        val override = onClearGeckoUserPref
+        if (override != null) {
+            override(prefName)
+            return true
+        }
+        if (!isInitialized) return false
+        runOnMainThread {
+            runCatching {
+                GeckoPreferenceController.clearGeckoUserPref(prefName)
+            }
+        }
+        return true
+    }
 
     var onRuntimeCreated: ((GeckoRuntime) -> Unit)? = null
 
@@ -180,6 +277,10 @@ class GeckoRuntimeManager(context: Context) {
         ) {
             resetSiteZoomCache()
         }
+        if (key == CorsacPreferences.KEY_AV1_VIDEO_CODEC) {
+            persistAv1VideoCodecPolicyPref(prefs.av1VideoCodecPolicy)
+            return
+        }
         if (key == CorsacPreferences.KEY_SEND_DNT ||
             key == CorsacPreferences.KEY_RESIST_FINGERPRINTING ||
             key == CorsacPreferences.KEY_WEBRTC_POLICY ||
@@ -189,7 +290,6 @@ class GeckoRuntimeManager(context: Context) {
             key == CorsacPreferences.KEY_REDUCE_VISUAL_EFFECTS ||
             key == CorsacPreferences.KEY_ENGINE_PERFORMANCE_MODE ||
             key == CorsacPreferences.KEY_GRAPHICS_COMPAT_MODE ||
-            key == CorsacPreferences.KEY_AV1_VIDEO_CODEC ||
             key == CorsacPreferences.KEY_HARDENED_JS_NO_JIT ||
             key == CorsacPreferences.KEY_PROXY_MODE ||
             key == CorsacPreferences.KEY_PROXY_HOST ||
@@ -197,10 +297,15 @@ class GeckoRuntimeManager(context: Context) {
             key == CorsacPreferences.KEY_PROXY_NO_PROXY
         ) {
             persistRuntimeConfigPrefs(prefs)
+            val livePrefs = buildLivePrefsForKey(key, prefs, appContext)
+            if (livePrefs.isNotEmpty()) {
+                setGeckoPrefs(livePrefs)
+            }
             return
         }
         if (key == CorsacPreferences.KEY_COOKIE_BANNER_MODE) {
             persistRuntimeConfigPrefs(prefs)
+            setGeckoPrefs(buildLiveCookieBannerPrefs(prefs.cookieBannerMode))
         }
         val update = computeRuntimeUpdate(key, prefs, appContext) ?: return
         val override = onApplyRuntimeUpdate
@@ -504,6 +609,7 @@ class GeckoRuntimeManager(context: Context) {
 
     fun applyPrivacyPreferences(prefs: CorsacPreferences) {
         persistRuntimeConfigPrefs(prefs)
+        setGeckoPrefs(buildAllLivePrivacyPrefs(prefs))
         if (!isInitialized) return
         val tp = mapTrackingProtectionConfig(prefs.trackingProtectionLevel)
         val cookieBehavior = mapCookieBehavior(prefs.cookiePolicy)
@@ -657,6 +763,7 @@ class GeckoRuntimeManager(context: Context) {
 
     fun persistDoNotTrackPref(enabled: Boolean) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), sendDoNotTrack = enabled)
+        setGeckoPref(LiveGeckoPref.BoolPref("privacy.donottrackheader.enabled", enabled))
     }
 
     fun persistResistFingerprintingPref(enabled: Boolean) {
@@ -665,22 +772,29 @@ class GeckoRuntimeManager(context: Context) {
 
     fun persistWebRtcPolicyPref(policy: String) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), webrtcPolicy = policy)
+        setGeckoPrefs(buildLiveWebRtcPrefs(policy))
     }
 
     fun persistRefererTrimmingPref(policy: String) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), refererTrimmingPolicy = policy)
+        setGeckoPref(LiveGeckoPref.IntPref("network.http.referer.XOriginTrimmingPolicy", mapRefererTrimmingPolicy(policy)))
     }
 
     fun persistBlockWebFontsPref(enabled: Boolean) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), blockWebFonts = enabled)
+        setGeckoPref(LiveGeckoPref.BoolPref("gfx.downloadable_fonts.enabled", !enabled))
     }
 
     fun persistImageLoadingPolicyPref(policy: String) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), imageLoadingPolicy = policy)
+        setGeckoPref(LiveGeckoPref.IntPref("permissions.default.image", mapImageLoadingPolicy(policy)))
     }
 
     fun persistReduceVisualEffectsPref(enabled: Boolean) {
-        persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), reduceVisualEffects = enabled)
+        val prefs = attachedPreferences ?: CorsacPreferences(appContext)
+        persistRuntimeConfigPrefs(prefs, reduceVisualEffects = enabled)
+        val tuning = resolveDeviceTuningProfile(appContext, prefs.enginePerformanceMode)
+        setGeckoPrefs(buildLiveVisualEffectsPrefs(tuning, enabled))
     }
 
     fun persistEnginePerformanceModePref(mode: String) {
@@ -699,6 +813,25 @@ class GeckoRuntimeManager(context: Context) {
             attachedPreferences ?: CorsacPreferences(appContext),
             av1VideoCodecPolicy = policy,
         )
+        val cachedAv1 = MediaCodecCapabilityDetector.getInMemoryCached()?.hasHardwareAv1Decoder
+        if (cachedAv1 != null || onApplyLiveGeckoPrefs != null) {
+            val enabled = MediaCodecCapabilityDetector.resolveAv1Enabled(
+                policy = policy,
+                hasHardwareAv1Decoder = cachedAv1 ?: false,
+            )
+            setGeckoPref(LiveGeckoPref.BoolPref("media.av1.enabled", enabled))
+        } else if (isInitialized) {
+            runCatching {
+                configWriteExecutor.execute {
+                    val hasHardwareAv1 = MediaCodecCapabilityDetector.detectOrLoad(appContext).hasHardwareAv1Decoder
+                    val enabled = MediaCodecCapabilityDetector.resolveAv1Enabled(
+                        policy = policy,
+                        hasHardwareAv1Decoder = hasHardwareAv1,
+                    )
+                    setGeckoPref(LiveGeckoPref.BoolPref("media.av1.enabled", enabled))
+                }
+            }
+        }
     }
 
     fun persistHardenedJsNoJitPref(enabled: Boolean) {
@@ -707,6 +840,7 @@ class GeckoRuntimeManager(context: Context) {
 
     fun persistProxyConfigPref(proxyConfig: ProxyConfig) {
         persistRuntimeConfigPrefs(attachedPreferences ?: CorsacPreferences(appContext), proxyConfig = proxyConfig)
+        setGeckoPrefs(buildLiveProxyPrefs(proxyConfig))
     }
 
     private fun ensureRuntimeConfigFile(
@@ -1152,6 +1286,159 @@ class GeckoRuntimeManager(context: Context) {
             CorsacPreferences.IMAGES_BLOCK_ALL -> 2
             CorsacPreferences.IMAGES_FIRST_PARTY -> 3
             else -> 1
+        }
+
+        internal fun buildLiveWebRtcPrefs(policy: String): List<LiveGeckoPref> {
+            val webrtc = mapWebRtcPolicy(policy)
+            return listOf(
+                LiveGeckoPref.BoolPref("media.peerconnection.enabled", webrtc.enabled),
+                LiveGeckoPref.BoolPref("media.peerconnection.ice.default_address_only", webrtc.defaultAddressOnly),
+                LiveGeckoPref.BoolPref("media.peerconnection.ice.proxy_only", webrtc.proxyOnly),
+                LiveGeckoPref.BoolPref(
+                    "media.peerconnection.ice.proxy_only_if_behind_proxy",
+                    webrtc.proxyOnlyIfBehindProxy,
+                ),
+            )
+        }
+
+        internal fun buildLiveProxyPrefs(proxyConfig: ProxyConfig): List<LiveGeckoPref> {
+            val endpoint = proxyConfig.effectiveEndpoint()
+            val bypass = proxyConfig.effectiveBypassList()
+            return if (endpoint != null &&
+                (proxyConfig.mode == ProxyConfig.MODE_ORBOT || proxyConfig.mode == ProxyConfig.MODE_SOCKS5)
+            ) {
+                val (host, port) = endpoint
+                listOf(
+                    LiveGeckoPref.IntPref("network.proxy.type", 1),
+                    LiveGeckoPref.StringPref("network.proxy.socks", host),
+                    LiveGeckoPref.IntPref("network.proxy.socks_port", port),
+                    LiveGeckoPref.IntPref("network.proxy.socks_version", 5),
+                    LiveGeckoPref.BoolPref("network.proxy.socks_remote_dns", true),
+                    LiveGeckoPref.BoolPref("network.proxy.socks5_remote_dns", true),
+                    LiveGeckoPref.StringPref("network.proxy.http", ""),
+                    LiveGeckoPref.IntPref("network.proxy.http_port", 0),
+                    LiveGeckoPref.StringPref("network.proxy.ssl", ""),
+                    LiveGeckoPref.IntPref("network.proxy.ssl_port", 0),
+                    LiveGeckoPref.StringPref("network.proxy.no_proxies_on", bypass),
+                )
+            } else if (endpoint != null && proxyConfig.mode == ProxyConfig.MODE_HTTP) {
+                val (host, port) = endpoint
+                listOf(
+                    LiveGeckoPref.IntPref("network.proxy.type", 1),
+                    LiveGeckoPref.StringPref("network.proxy.http", host),
+                    LiveGeckoPref.IntPref("network.proxy.http_port", port),
+                    LiveGeckoPref.StringPref("network.proxy.ssl", host),
+                    LiveGeckoPref.IntPref("network.proxy.ssl_port", port),
+                    LiveGeckoPref.StringPref("network.proxy.socks", ""),
+                    LiveGeckoPref.IntPref("network.proxy.socks_port", 0),
+                    LiveGeckoPref.BoolPref("network.proxy.socks_remote_dns", false),
+                    LiveGeckoPref.BoolPref("network.proxy.socks5_remote_dns", false),
+                    LiveGeckoPref.StringPref("network.proxy.no_proxies_on", bypass),
+                )
+            } else {
+                listOf(
+                    LiveGeckoPref.IntPref("network.proxy.type", 5),
+                    LiveGeckoPref.StringPref("network.proxy.socks", ""),
+                    LiveGeckoPref.IntPref("network.proxy.socks_port", 0),
+                    LiveGeckoPref.StringPref("network.proxy.http", ""),
+                    LiveGeckoPref.IntPref("network.proxy.http_port", 0),
+                    LiveGeckoPref.StringPref("network.proxy.ssl", ""),
+                    LiveGeckoPref.IntPref("network.proxy.ssl_port", 0),
+                    LiveGeckoPref.BoolPref("network.proxy.socks_remote_dns", true),
+                    LiveGeckoPref.BoolPref("network.proxy.socks5_remote_dns", true),
+                    LiveGeckoPref.StringPref("network.proxy.no_proxies_on", ""),
+                )
+            }
+        }
+
+        internal fun buildLiveCookieBannerPrefs(mode: String): List<LiveGeckoPref> {
+            val value = mapCookieBannerMode(mode)
+            val enableGlobalRules = value != ContentBlocking.CookieBannerMode.COOKIE_BANNER_MODE_DISABLED
+            return listOf(
+                LiveGeckoPref.IntPref("cookiebanners.service.mode", value),
+                LiveGeckoPref.IntPref("cookiebanners.service.mode.privateBrowsing", value),
+                LiveGeckoPref.BoolPref("cookiebanners.service.enableGlobalRules", enableGlobalRules),
+                LiveGeckoPref.BoolPref("cookiebanners.service.enableGlobalRules.subFrames", enableGlobalRules),
+            )
+        }
+
+        internal fun buildLiveVisualEffectsPrefs(
+            tuning: EngineTuningProfile,
+            reduceVisualEffects: Boolean,
+        ): List<LiveGeckoPref> = listOf(
+            LiveGeckoPref.BoolPref(
+                "layout.css.backdrop-filter.enabled",
+                tuning.backdropFilterEnabled && !reduceVisualEffects,
+            ),
+            LiveGeckoPref.BoolPref(
+                "layout.css.scroll-driven-animations.enabled",
+                tuning.scrollDrivenAnimationsEnabled && !reduceVisualEffects,
+            ),
+        )
+
+        internal fun buildLivePrefsForKey(
+            key: String,
+            prefs: CorsacPreferences,
+            context: Context,
+            hasHardwareAv1Decoder: Boolean? = null,
+        ): List<LiveGeckoPref> = when (key) {
+            CorsacPreferences.KEY_SEND_DNT -> listOf(
+                LiveGeckoPref.BoolPref("privacy.donottrackheader.enabled", prefs.sendDoNotTrackEnabled),
+            )
+            CorsacPreferences.KEY_WEBRTC_POLICY -> buildLiveWebRtcPrefs(prefs.webrtcPolicy)
+            CorsacPreferences.KEY_REFERER_TRIMMING -> listOf(
+                LiveGeckoPref.IntPref(
+                    "network.http.referer.XOriginTrimmingPolicy",
+                    mapRefererTrimmingPolicy(prefs.refererTrimmingPolicy),
+                ),
+            )
+            CorsacPreferences.KEY_BLOCK_WEB_FONTS -> listOf(
+                LiveGeckoPref.BoolPref("gfx.downloadable_fonts.enabled", !prefs.blockWebFontsEnabled),
+            )
+            CorsacPreferences.KEY_IMAGE_LOADING_POLICY -> listOf(
+                LiveGeckoPref.IntPref(
+                    "permissions.default.image",
+                    mapImageLoadingPolicy(prefs.imageLoadingPolicy),
+                ),
+            )
+            CorsacPreferences.KEY_AV1_VIDEO_CODEC -> {
+                val hasHardwareAv1 = hasHardwareAv1Decoder
+                    ?: MediaCodecCapabilityDetector.getInMemoryCached()?.hasHardwareAv1Decoder
+                    ?: MediaCodecCapabilityDetector.detectOrLoad(context).hasHardwareAv1Decoder
+                listOf(
+                    LiveGeckoPref.BoolPref(
+                        "media.av1.enabled",
+                        MediaCodecCapabilityDetector.resolveAv1Enabled(
+                            policy = prefs.av1VideoCodecPolicy,
+                            hasHardwareAv1Decoder = hasHardwareAv1,
+                        ),
+                    ),
+                )
+            }
+            CorsacPreferences.KEY_REDUCE_VISUAL_EFFECTS -> buildLiveVisualEffectsPrefs(
+                tuning = resolveDeviceTuningProfile(context, prefs.enginePerformanceMode),
+                reduceVisualEffects = prefs.reduceVisualEffectsEnabled,
+            )
+            CorsacPreferences.KEY_PROXY_MODE,
+            CorsacPreferences.KEY_PROXY_HOST,
+            CorsacPreferences.KEY_PROXY_PORT,
+            CorsacPreferences.KEY_PROXY_NO_PROXY,
+            -> buildLiveProxyPrefs(prefs.proxyConfig)
+            CorsacPreferences.KEY_COOKIE_BANNER_MODE -> buildLiveCookieBannerPrefs(prefs.cookieBannerMode)
+            else -> emptyList()
+        }
+
+        internal fun buildAllLivePrivacyPrefs(prefs: CorsacPreferences): List<LiveGeckoPref> = buildList {
+            add(LiveGeckoPref.BoolPref("privacy.donottrackheader.enabled", prefs.sendDoNotTrackEnabled))
+            addAll(buildLiveWebRtcPrefs(prefs.webrtcPolicy))
+            add(
+                LiveGeckoPref.IntPref(
+                    "network.http.referer.XOriginTrimmingPolicy",
+                    mapRefererTrimmingPolicy(prefs.refererTrimmingPolicy),
+                ),
+            )
+            addAll(buildLiveCookieBannerPrefs(prefs.cookieBannerMode))
+            addAll(buildLiveProxyPrefs(prefs.proxyConfig))
         }
 
         internal fun buildRuntimeConfigYaml(

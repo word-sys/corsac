@@ -140,11 +140,6 @@ class AdvancedSettingsFragment :
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
                 runtimeManager?.persistBlockWebFontsPref(enabled)
-                Toast.makeText(
-                    requireContext(),
-                    R.string.pref_restart_required_notice,
-                    Toast.LENGTH_SHORT,
-                ).show()
                 true
             }
 
@@ -152,11 +147,6 @@ class AdvancedSettingsFragment :
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val policy = newValue as? String ?: return@setOnPreferenceChangeListener false
                 runtimeManager?.persistImageLoadingPolicyPref(policy)
-                Toast.makeText(
-                    requireContext(),
-                    R.string.pref_restart_required_notice,
-                    Toast.LENGTH_SHORT,
-                ).show()
                 true
             }
 
@@ -188,11 +178,6 @@ class AdvancedSettingsFragment :
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val policy = newValue as? String ?: return@setOnPreferenceChangeListener false
                 runtimeManager?.persistAv1VideoCodecPolicyPref(policy)
-                Toast.makeText(
-                    requireContext(),
-                    R.string.pref_restart_required_notice,
-                    Toast.LENGTH_SHORT,
-                ).show()
                 true
             }
 
@@ -205,11 +190,6 @@ class AdvancedSettingsFragment :
             ?.setOnPreferenceChangeListener { _, newValue ->
                 val enabled = newValue as? Boolean ?: return@setOnPreferenceChangeListener false
                 runtimeManager?.persistReduceVisualEffectsPref(enabled)
-                Toast.makeText(
-                    requireContext(),
-                    R.string.pref_restart_required_notice,
-                    Toast.LENGTH_SHORT,
-                ).show()
                 true
             }
 
