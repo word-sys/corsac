@@ -290,4 +290,52 @@ class DownloadExecutorRoutingTest {
         assertEquals(2, rows.size)
         assertTrue(rows.all { it.status == DownloadEntity.STATUS_FAILED })
     }
+
+    @Test
+    fun enqueueImageDownloadRoutesThroughGeckoWebExecutorWithZeroCookieManagerUsage() = runBlocking {
+        val manager = createManager()
+        val captured = mutableListOf<Pair<WebRequest, Int>>()
+        val imageBytes = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47)
+
+        manager.geckoWebFetcher = { request, flags ->
+            captured.add(request to flags)
+            WebResponse.Builder(request.uri)
+                .statusCode(200)
+                .header("Content-Type", "image/png")
+                .header("Content-Length", imageBytes.size.toString())
+                .body(ByteArrayInputStream(imageBytes))
+                .build()
+        }
+
+        val normalOutcome = manager.enqueueImageDownload(
+            url = "https://example.com/photo.png",
+            referer = "https://example.com/gallery",
+            userAgent = "CorsacTest/1.0",
+            isPrivate = false,
+        )
+        assertTrue(normalOutcome is CorsacDownloadManager.DownloadOutcome.Completed)
+        assertEquals("https://example.com/gallery", captured[0].first.referrer)
+        assertEquals("CorsacTest/1.0", captured[0].first.headers["User-Agent"])
+        assertEquals(GeckoWebExecutor.FETCH_FLAGS_NONE, captured[0].second)
+
+        val privateOutcome = manager.enqueueImageDownload(
+            url = "https://example.com/private.png",
+            referer = "https://example.com/secret",
+            userAgent = "CorsacTest/1.0",
+            isPrivate = true,
+        )
+        assertTrue(privateOutcome is CorsacDownloadManager.DownloadOutcome.Completed)
+        assertEquals(GeckoWebExecutor.FETCH_FLAGS_PRIVATE, captured[1].second)
+
+        // Zero android.webkit.CookieManager references anywhere in app/src/main/java.
+        val mainJavaDir = listOf(File("src/main/java"), File("app/src/main/java")).firstOrNull { it.isDirectory }
+        if (mainJavaDir != null) {
+            val hits = mainJavaDir.walkTopDown()
+                .filter { it.isFile && (it.extension == "kt" || it.extension == "java") }
+                .filter { it.readText(Charsets.UTF_8).contains("android.webkit.CookieManager") }
+                .map { it.path }
+                .toList()
+            assertTrue("Unexpected CookieManager usages: $hits", hits.isEmpty())
+        }
+    }
 }

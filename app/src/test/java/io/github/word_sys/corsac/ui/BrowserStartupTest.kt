@@ -9,12 +9,17 @@ import androidx.coordinatorlayout.widget.CoordinatorLayout
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.TestStateResetRule
+import io.github.word_sys.corsac.engine.GeckoRuntimeManager
+import io.github.word_sys.corsac.storage.CorsacDatabase
 import io.github.word_sys.corsac.storage.CorsacPreferences
+import io.github.word_sys.corsac.ui.downloads.DownloadsAdapter
 import io.github.word_sys.corsac.ui.settings.ThemeController
+import io.github.word_sys.corsac.ui.tabs.TabTrayAdapter
 import io.github.word_sys.corsac.ui.toolbar.BrowserToolbarView
 import io.github.word_sys.corsac.ui.toolbar.DynamicToolbarController
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPosition
 import io.github.word_sys.corsac.ui.toolbar.ToolbarPositionController
+import java.util.concurrent.Executor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -205,6 +210,83 @@ class BrowserStartupTest {
             assertSame(swipeRefresh, container.parent)
             assertSame(container, inflated.parent)
         } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun milestone1ColdStartPreservesMemoizedThemeNonBlockingPrefsIndexesPayloadsAndLivePrefs() {
+        val controller = Robolectric.buildActivity(BrowserActivity::class.java)
+            .create()
+            .start()
+            .resume()
+        val activity = controller.get()
+        val app = CorsacApplication.from(activity)
+        val db = CorsacDatabase.createInMemory(context)
+        try {
+            // V7.6: zero redundant background on browser_root & lazy cold-start invariants.
+            assertNull(activity.findViewById<View>(R.id.browser_root).background)
+            assertFalse(app.isDatabaseInitialized)
+            assertFalse(app.isDownloadManagerInitialized)
+            assertFalse(app.isExtensionManagerInitialized)
+            assertFalse(activity.isGeckoViewInflatedForTesting)
+
+            // V7.2: memoized ThemeController.activeTokens() & singleton ThemeStore.
+            val firstTokens = ThemeController.activeTokens(activity)
+            val computeAfterFirst = ThemeController.activeTokensComputeCountForTesting
+            val secondTokens = ThemeController.activeTokens(activity)
+            assertSame(firstTokens, secondTokens)
+            assertEquals(computeAfterFirst, ThemeController.activeTokensComputeCountForTesting)
+            assertSame(app.themeStore, ThemeController.resolveThemeStore(activity))
+
+            // V7.3 & V7.10: non-blocking async YAML writes + live Gecko pref fallback/dispatch.
+            val manager = GeckoRuntimeManager(context)
+            val queued = mutableListOf<Runnable>()
+            manager.configWriteExecutorForTesting = Executor { queued.add(it) }
+            val prefs = CorsacPreferences(context)
+            manager.persistRuntimeConfigPrefs(prefs)
+            assertEquals(1, queued.size)
+            assertFalse(manager.isInitialized)
+            assertFalse(
+                manager.setGeckoPref(
+                    GeckoRuntimeManager.LiveGeckoPref.BoolPref("gfx.downloadable_fonts.enabled", false),
+                ),
+            )
+            val dispatched = mutableListOf<List<GeckoRuntimeManager.LiveGeckoPref>>()
+            manager.onApplyLiveGeckoPrefs = { live, _ -> dispatched.add(live) }
+            manager.persistBlockWebFontsPref(true)
+            assertEquals(
+                listOf(GeckoRuntimeManager.LiveGeckoPref.BoolPref("gfx.downloadable_fonts.enabled", false)),
+                dispatched.last(),
+            )
+            queued.forEach { it.run() }
+            assertFalse(manager.isInitialized)
+
+            // V7.7: v2 indexes present on CorsacDatabase.
+            val indexNames = HashSet<String>()
+            db.openHelper.writableDatabase.query(
+                "SELECT name FROM sqlite_master WHERE type = 'index'",
+            ).use { cursor ->
+                while (cursor.moveToNext()) {
+                    indexNames.add(cursor.getString(0))
+                }
+            }
+            assertTrue(indexNames.contains("index_history_host"))
+            assertTrue(indexNames.contains("index_bookmarks_host"))
+            assertTrue(indexNames.contains("index_bookmarks_parentId_isFolder_position"))
+
+            // V7.4 & V7.12: partial payload constants & null-safe compositor toolbar callbacks.
+            assertEquals("payload_active", TabTrayAdapter.PAYLOAD_ACTIVE)
+            assertEquals("payload_progress", DownloadsAdapter.PAYLOAD_PROGRESS)
+            val toolbar = activity.findViewById<BrowserToolbarView>(R.id.browser_toolbar)
+            val content = activity.findViewById<View>(R.id.content_container)
+            val posController = ToolbarPositionController(toolbar, content)
+            val dynamic = DynamicToolbarController(toolbar, content, null, posController)
+            dynamic.onShowDynamicToolbar()
+            dynamic.onHideDynamicToolbar()
+            dynamic.onToolbarHeightChanged()
+        } finally {
+            db.close()
             controller.pause().stop().destroy()
         }
     }
