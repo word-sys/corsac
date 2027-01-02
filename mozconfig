@@ -27,6 +27,8 @@ ac_add_options --disable-system-policies
 ac_add_options --disable-system-preferences
 ac_add_options --disable-legacy-profile-creation
 ac_add_options --disable-system-extension-dirs
+# Strip dead Nightly-only Rust jxl_decoder (image.jxl.enabled defaults false in release; AVIF/WebP/PNG/JPEG remain enabled).
+ac_add_options --disable-jxl
 
 export MOZ_TELEMETRY_REPORTING=
 export MOZ_APP_DISPLAYNAME=Corsac

@@ -29,13 +29,19 @@ ac_add_options --disable-legacy-profile-creation
 ac_add_options --disable-system-extension-dirs
 # Disable Mozilla-private Wasm intgemm intrinsics (default-on for aarch64; keeps standard Wasm/SIMD intact).
 ac_add_options --disable-wasm-moz-intgemm
+# Strip dead Nightly-only Rust jxl_decoder (image.jxl.enabled defaults false in release; AVIF/WebP/PNG/JPEG remain enabled).
+ac_add_options --disable-jxl
 
 export MOZ_TELEMETRY_REPORTING=
 export MOZ_APP_DISPLAYNAME=Corsac
 
 ac_add_options --enable-release
 ac_add_options --disable-debug
-CORSAC_OPT_FLAGS="-O3 -march=armv8-a -mtune=cortex-a76 -fomit-frame-pointer -fno-semantic-interposition"
+# Eliminate PLT indirection under Android BIND_NOW and align function entries to 32-byte fetch boundaries on AArch64 (set CORSAC_ALIGN_FUNCTIONS=0 to A/B).
+CORSAC_OPT_FLAGS="-O3 -march=armv8-a -mtune=cortex-a76 -fomit-frame-pointer -fno-semantic-interposition -fno-plt"
+if [ "${CORSAC_ALIGN_FUNCTIONS:-32}" != "0" ]; then
+  CORSAC_OPT_FLAGS="$CORSAC_OPT_FLAGS -falign-functions=${CORSAC_ALIGN_FUNCTIONS:-32}"
+fi
 ac_add_options --enable-linker=lld
 ac_add_options --enable-strip
 ac_add_options --disable-debug-symbols
