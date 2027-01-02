@@ -31,12 +31,9 @@ import com.google.android.material.snackbar.Snackbar
 import io.github.word_sys.corsac.CorsacApplication
 import io.github.word_sys.corsac.R
 import io.github.word_sys.corsac.databinding.ActivityBrowserBinding
-import io.github.word_sys.corsac.databinding.DialogReaderTtsBinding
 import io.github.word_sys.corsac.databinding.ViewAwesomeScreenBinding
 import io.github.word_sys.corsac.databinding.ViewFindInPageBinding
 import io.github.word_sys.corsac.databinding.ViewTabCrashOverlayBinding
-import io.github.word_sys.corsac.downloads.CorsacDownloadManager
-import io.github.word_sys.corsac.downloads.FilenameSanitizer
 import io.github.word_sys.corsac.engine.CorsacSession
 import io.github.word_sys.corsac.engine.FullscreenManager
 import io.github.word_sys.corsac.engine.GeckoRuntimeManager
@@ -49,7 +46,6 @@ import io.github.word_sys.corsac.engine.TabState
 import io.github.word_sys.corsac.extensions.CorsacActionDelegate
 import io.github.word_sys.corsac.extensions.ExtensionActionState
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
-import io.github.word_sys.corsac.extensions.ReaderTtsController
 import io.github.word_sys.corsac.media.BackgroundMediaController
 import io.github.word_sys.corsac.storage.AutoplayPolicy
 import io.github.word_sys.corsac.storage.ClearDataOptions
@@ -106,7 +102,6 @@ import io.github.word_sys.corsac.util.DeviceLockHelper
 import io.github.word_sys.corsac.util.ExternalAppIntentHandler
 import io.github.word_sys.corsac.util.HomeScreenShortcutHelper
 import io.github.word_sys.corsac.util.PrintPdfHelper
-import io.github.word_sys.corsac.util.SavePageHelper
 import io.github.word_sys.corsac.util.ShareHelper
 import io.github.word_sys.corsac.util.UrlTrackingSanitizer
 import io.github.word_sys.corsac.util.UrlClassifier
@@ -147,12 +142,71 @@ class BrowserActivity :
     private var wasActiveSessionLoading: Boolean = false
     private var undoSnackbar: Snackbar? = null
     private lateinit var permissionDelegate: SessionPermissionDelegate
-    private fun ensureDownloadManager(): CorsacDownloadManager =
-        CorsacApplication.from(this).downloadManager.also { manager ->
-            if (manager.onXpiResponse !== xpiResponseHandler) {
-                manager.onXpiResponse = xpiResponseHandler
-            }
-        }
+    private val downloadCoordinatorDelegate = lazy(LazyThreadSafetyMode.NONE) {
+        BrowserDownloadCoordinator(
+            activity = this,
+            scope = lifecycleScope,
+            snackbarAnchorView = { binding.browserRoot },
+            isPrivateTab = { tabManager.tabStore.activeTab()?.isPrivate == true },
+            activeSessionProvider = { activeSession },
+            activeTabIdProvider = { activeTabId ?: tabManager.tabStore.activeTabId() },
+            isHomeVisibleProvider = { isHomeVisible },
+            currentTabStateProvider = { currentTabState() },
+            onInstallXpiFromUrl = { url -> installExtensionFromUrl(url) },
+            onOpenInlinePdfReady = { fileUri, targetTabId ->
+                hideCrashBanner()
+                currentScrollY = 0
+                dynamicToolbarController.onPageNavigation()
+                if (targetTabId != null && targetTabId == activeTabId) {
+                    loadUrlInActiveTab(fileUri)
+                } else {
+                    tabManager.createTab(
+                        url = fileUri,
+                        isPrivate = activeSession?.state?.isPrivate == true,
+                        select = true,
+                    )
+                }
+            },
+            onShowFileOpenError = { result -> showFileOpenError(result) },
+            onOpenDownloadInBrowser = { uri, filename, mimeType ->
+                onOpenDownloadInBrowser(uri, filename, mimeType)
+            },
+            onRequestStoragePermission = { permission ->
+                storagePermissionLauncher.launch(permission)
+            },
+            onRequestNotificationPermissionIfNeeded = { requestNotificationPermissionIfNeeded() },
+            onShowSnackbar = { message, duration -> showSnackbar(message, duration) },
+            onStyleAndAnchorSnackbar = { snackbar, isPrivate ->
+                applySharpSnackbarStyle(snackbar, isPrivate)
+                toolbarPositionController.anchorSnackbar(snackbar).show()
+            },
+        )
+    }
+    private val downloadCoordinator: BrowserDownloadCoordinator
+        get() = downloadCoordinatorDelegate.value
+
+    private val readerCoordinatorDelegate = lazy(LazyThreadSafetyMode.NONE) {
+        BrowserReaderCoordinator(
+            activity = this,
+            activeSessionProvider = { activeSession },
+            onShowSnackbar = { message -> showSnackbar(message) },
+        )
+    }
+    private val readerCoordinator: BrowserReaderCoordinator
+        get() = readerCoordinatorDelegate.value
+
+    private val containerCoordinatorDelegate = lazy(LazyThreadSafetyMode.NONE) {
+        BrowserContainerCoordinator(
+            activity = this,
+            tabManagerProvider = { tabManager },
+            configuredHomepageUrl = { configuredHomepageUrl() },
+            onShowUndoCloseSnackbar = { batch -> showUndoCloseSnackbar(batch) },
+            onShowSnackbar = { message -> showSnackbar(message) },
+        )
+    }
+    private val containerCoordinator: BrowserContainerCoordinator
+        get() = containerCoordinatorDelegate.value
+
     private var extensionUiObserversBound = false
     private fun ensureExtensionUiObserversBound(app: CorsacApplication = CorsacApplication.from(this)) {
         if (extensionUiObserversBound) return
@@ -163,11 +217,6 @@ class BrowserActivity :
         if (isActivityResumed) {
             extManager.attachPromptActivity(this)
         }
-    }
-    private val xpiResponseHandler: (WebResponse) -> Boolean = { response ->
-        runCatching { response.body?.close() }
-        installExtensionFromUrl(response.uri)
-        true
     }
     private lateinit var fullscreenManager: FullscreenManager
     private lateinit var toolbarPositionController: ToolbarPositionController
@@ -318,23 +367,12 @@ class BrowserActivity :
             onCancel?.invoke()
         }
     }
-    private var pendingDownloadAction: (() -> Unit)? = null
-    private var pendingDownloadCancel: (() -> Unit)? = null
     private var pendingFileReadAction: (() -> Unit)? = null
     private var pendingFileReadCancel: (() -> Unit)? = null
     private val storagePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        val action = pendingDownloadAction
-        val cancel = pendingDownloadCancel
-        pendingDownloadAction = null
-        pendingDownloadCancel = null
-        if (granted) {
-            action?.invoke()
-        } else {
-            cancel?.invoke()
-            showSnackbar(getString(R.string.download_permission_denied))
-        }
+        downloadCoordinator.onStoragePermissionResult(granted)
     }
     private val readStoragePermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -584,81 +622,7 @@ class BrowserActivity :
         }
 
         override fun onExternalResponse(response: WebResponse) {
-            val contentType = response.headers.entries
-                .firstOrNull { it.key.equals("content-type", ignoreCase = true) }
-                ?.value
-            val contentDisposition = response.headers.entries
-                .firstOrNull { it.key.equals("content-disposition", ignoreCase = true) }
-                ?.value
-            val isAttachment = contentDisposition
-                ?.contains("attachment", ignoreCase = true) == true
-            val isInlinePdf = IncomingFileHandler.normalizeMimeType(contentType) == "application/pdf" &&
-                !isAttachment &&
-                response.body != null
-            if (isInlinePdf) {
-                val targetTabId = activeTabId ?: tabManager.tabStore.activeTabId()
-                val rawName = Uri.parse(response.uri).lastPathSegment ?: "document.pdf"
-                lifecycleScope.launch {
-                    val result = IncomingFileHandler.stageStream(
-                        context = this@BrowserActivity,
-                        input = response.body!!,
-                        rawFilename = rawName,
-                        mimeType = "application/pdf",
-                    )
-                    if (isDestroyed) return@launch
-                    when (result) {
-                        is IncomingFileHandler.OpenFileResult.Ready -> {
-                            hideCrashBanner()
-                            currentScrollY = 0
-                            dynamicToolbarController.onPageNavigation()
-                            if (targetTabId != null && targetTabId == activeTabId) {
-                                loadUrlInActiveTab(result.fileUri)
-                            } else {
-                                tabManager.createTab(
-                                    url = result.fileUri,
-                                    isPrivate = activeSession?.state?.isPrivate == true,
-                                    select = true,
-                                )
-                            }
-                        }
-                        else -> showFileOpenError(result)
-                    }
-                }
-                return
-            }
-            val isXpi = CorsacDownloadManager.isXpiResponse(response.uri, contentType, contentDisposition)
-            val startDownload = {
-                requestNotificationPermissionIfNeeded()
-                runWithStoragePermission(
-                    onCancel = { runCatching { response.body?.close() } },
-                ) {
-                    val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
-                    val userAgent = activeSession?.session?.settings?.userAgentOverride
-                    val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
-                    lifecycleScope.launch {
-                        val outcome = ensureDownloadManager().handleExternalResponse(
-                            response = response,
-                            referer = referer,
-                            userAgent = userAgent,
-                            isPrivate = isPrivate,
-                        )
-                        if (outcome != null && !isDestroyed) {
-                            presentDownloadOutcome(outcome)
-                        }
-                    }
-                }
-            }
-            if (isXpi) {
-                startDownload()
-            } else {
-                val (filename, resolvedMime) = CorsacDownloadManager.resolveExternalResponseMetadata(response)
-                confirmDangerousDownloadIfNeeded(
-                    filename = filename,
-                    mimeType = resolvedMime,
-                    onCancel = { runCatching { response.body?.close() } },
-                    onProceed = startDownload,
-                )
-            }
+            downloadCoordinator.handleExternalResponse(response)
         }
 
         override fun onCrash() {
@@ -1381,9 +1345,7 @@ class BrowserActivity :
             updateBackCallbackEnabled()
             return
         }
-        if (currentSession != null &&
-            CorsacApplication.from(this).readerModeController.exitReaderMode(currentSession)
-        ) {
+        if (readerCoordinator.exitReaderModeIfActive(currentSession)) {
             updateBackCallbackEnabled()
             return
         }
@@ -1409,8 +1371,8 @@ class BrowserActivity :
         if (isFinishing || isQuitting) {
             app.stopReaderTtsIfInitialized()
         }
-        if (app.isDownloadManagerInitialized && app.downloadManager.onXpiResponse === xpiResponseHandler) {
-            app.downloadManager.onXpiResponse = null
+        if (downloadCoordinatorDelegate.isInitialized()) {
+            downloadCoordinator.onDestroy()
         }
         app.preferences.unregisterListener(preferenceChangeListener)
         if (app.isExtensionManagerInitialized) {
@@ -1442,9 +1404,6 @@ class BrowserActivity :
         if (tabCounterMenuInitialized) {
             tabCounterMenuPopup.dismiss()
         }
-        pendingDownloadCancel?.invoke()
-        pendingDownloadCancel = null
-        pendingDownloadAction = null
         pendingFilePickerCallback = null
         pendingPrivateUnlockAction = null
         pendingPrivateUnlockCancel = null
@@ -1999,42 +1958,26 @@ class BrowserActivity :
     }
 
     override fun getContainers(): List<TabContainer> =
-        CorsacApplication.from(this).containerStore.getAllContainers()
+        containerCoordinator.getContainers()
 
     override fun onNewTabInContainer(containerId: String?) {
-        tabManager.createTab(
-            url = configuredHomepageUrl(),
-            isPrivate = false,
-            select = true,
-            containerId = containerId,
-        )
+        containerCoordinator.newTabInContainer(containerId)
     }
 
     override fun onCloseAllTabsInContainer(containerId: String) {
-        val batch = tabManager.closeAllTabsInContainer(containerId) ?: return
-        val tray = supportFragmentManager.findFragmentByTag(TabTrayFragment.TAG) as? TabTrayFragment
-        if (tray != null) {
-            tray.showUndoSnackbar(batch.count, isPrivate = false)
-        } else {
-            showUndoCloseSnackbar(batch)
-        }
+        containerCoordinator.closeAllTabsInContainer(containerId)
     }
 
     override fun onClearContainerData(containerId: String) {
-        val container = CorsacApplication.from(this).containerStore.findById(containerId) ?: return
-        tabManager.clearContainerData(containerId)
-        if (tabManager.tabStore.activeTab() == null) {
-            tabManager.createTab(url = configuredHomepageUrl(), isPrivate = false, select = true)
-        }
-        showSnackbar(getString(R.string.container_data_cleared, container.name))
+        containerCoordinator.clearContainerData(containerId)
     }
 
     override fun onOpenContainerPicker() {
-        showNewContainerTabDialog()
+        containerCoordinator.showNewContainerTabDialog()
     }
 
     override fun onOpenManageContainers() {
-        showManageContainersDialog()
+        containerCoordinator.showManageContainersDialog()
     }
 
     override fun onTogglePinTab(tab: TabModel) {
@@ -2145,134 +2088,11 @@ class BrowserActivity :
         }
     }
 
-    private fun resolveContainerForTab(tab: TabModel): TabContainer? {
-        if (tab.isPrivate || tab.containerId.isNullOrBlank()) return null
-        return CorsacApplication.from(this).containerStore.findById(tab.containerId)
-    }
+    private fun resolveContainerForTab(tab: TabModel): TabContainer? =
+        containerCoordinator.resolveContainerForTab(tab)
 
     private fun showNewContainerTabDialog() {
-        val containers = CorsacApplication.from(this).containerStore.getAllContainers()
-        val labels = containers.map { container ->
-            if (container.isDisposable) {
-                "${container.name} [${getString(R.string.container_disposable_suffix)}]"
-            } else {
-                container.name
-            }
-        }.toTypedArray()
-
-        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
-            .setTitle(R.string.container_picker_title)
-            .setItems(labels) { _, which ->
-                val chosen = containers.getOrNull(which) ?: return@setItems
-                onNewTabInContainer(chosen.id)
-            }
-            .setNeutralButton(R.string.tab_tray_manage_containers) { _, _ ->
-                showManageContainersDialog()
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
-    }
-
-    private fun showManageContainersDialog() {
-        val store = CorsacApplication.from(this).containerStore
-        val containers = store.getAllContainers()
-        val labels = containers.map { container ->
-            val tags = buildList {
-                if (container.isBuiltIn) add(getString(R.string.container_builtin_label))
-                if (container.isDisposable) add(getString(R.string.container_disposable_suffix))
-            }
-            if (tags.isEmpty()) container.name else "${container.name} (${tags.joinToString(", ")})"
-        }.toTypedArray()
-
-        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
-            .setTitle(R.string.container_manage_title)
-            .setItems(labels) { _, which ->
-                val selected = containers.getOrNull(which) ?: return@setItems
-                showContainerDetailActionsDialog(selected)
-            }
-            .setPositiveButton(R.string.container_add_title) { _, _ ->
-                showAddContainerDialog()
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
-    }
-
-    private fun showContainerDetailActionsDialog(container: TabContainer) {
-        val actions = buildList {
-            add(getString(R.string.container_action_new_tab, container.name))
-            add(getString(R.string.container_action_clear_data, container.name))
-            if (!container.isBuiltIn) {
-                add(getString(R.string.container_action_delete))
-            }
-        }.toTypedArray()
-
-        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
-            .setTitle(container.name)
-            .setItems(actions) { _, which ->
-                when (which) {
-                    0 -> onNewTabInContainer(container.id)
-                    1 -> onClearContainerData(container.id)
-                    2 -> {
-                        val store = CorsacApplication.from(this).containerStore
-                        tabManager.clearContainerData(container.id)
-                        if (store.removeCustomContainer(container.id)) {
-                            showSnackbar(getString(R.string.container_deleted, container.name))
-                        }
-                        if (tabManager.tabStore.activeTab() == null) {
-                            tabManager.createTab(
-                                url = configuredHomepageUrl(),
-                                isPrivate = false,
-                                select = true,
-                            )
-                        }
-                    }
-                }
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
-    }
-
-    private fun showAddContainerDialog() {
-        val density = resources.displayMetrics.density
-        val pad = (16 * density).toInt()
-        val container = android.widget.LinearLayout(this).apply {
-            orientation = android.widget.LinearLayout.VERTICAL
-            setPadding(pad, pad / 2, pad, pad / 2)
-        }
-        val nameInput = android.widget.EditText(this).apply {
-            hint = getString(R.string.container_name_hint)
-            isSingleLine = true
-            filters = arrayOf(android.text.InputFilter.LengthFilter(TabContainer.MAX_NAME_LENGTH))
-        }
-        val disposableBox = android.widget.CheckBox(this).apply {
-            text = getString(R.string.container_disposable_checkbox)
-        }
-        container.addView(nameInput)
-        container.addView(disposableBox)
-
-        val store = CorsacApplication.from(this).containerStore
-        val nextColorIndex = store.getAllContainers().size % TabContainer.COLOR_RES_IDS.size
-
-        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
-            .setTitle(R.string.container_add_title)
-            .setView(container)
-            .setPositiveButton(R.string.custom_engine_action_add) { _, _ ->
-                val rawName = nameInput.text?.toString().orEmpty().trim()
-                if (rawName.isEmpty()) {
-                    showSnackbar(getString(R.string.container_error_name_empty))
-                    return@setPositiveButton
-                }
-                val added = store.addCustomContainer(
-                    name = rawName,
-                    colorIndex = nextColorIndex,
-                    isDisposable = disposableBox.isChecked,
-                )
-                if (added != null) {
-                    showSnackbar(getString(R.string.container_added, added.name))
-                }
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
+        containerCoordinator.showNewContainerTabDialog()
     }
 
     override fun loadTabThumbnail(tab: TabModel, onResult: (Bitmap?) -> Unit) {
@@ -2682,9 +2502,7 @@ class BrowserActivity :
     }
 
     private fun openDownloads() {
-        if (supportFragmentManager.findFragmentByTag(DownloadsFragment.TAG) != null) return
-        DownloadsFragment.newInstance()
-            .show(supportFragmentManager, DownloadsFragment.TAG)
+        downloadCoordinator.openDownloads()
     }
 
     private fun openExtensions() {
@@ -2721,26 +2539,7 @@ class BrowserActivity :
     }
 
     override fun onRetryDownload(url: String) {
-        val filename = FilenameSanitizer.resolveFilename(url, null, null)
-        confirmDangerousDownloadIfNeeded(filename = filename, mimeType = null) {
-            requestNotificationPermissionIfNeeded()
-            runWithStoragePermission {
-                val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
-                val userAgent = activeSession?.session?.settings?.userAgentOverride
-                val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
-                lifecycleScope.launch {
-                    val outcome = ensureDownloadManager().enqueueUrlDownload(
-                        url = url,
-                        referer = referer,
-                        userAgent = userAgent,
-                        isPrivate = isPrivate,
-                    )
-                    if (!isDestroyed) {
-                        presentDownloadOutcome(outcome)
-                    }
-                }
-            }
-        }
+        downloadCoordinator.retryDownload(url)
     }
 
     override fun onOpenHistoryUrl(url: String) {
@@ -2800,103 +2599,7 @@ class BrowserActivity :
     }
 
     private fun onDownloadImageRequested(url: String) {
-        val filename = FilenameSanitizer.resolveFilename(url, null, null)
-        confirmDangerousDownloadIfNeeded(filename = filename, mimeType = null) {
-            requestNotificationPermissionIfNeeded()
-            runWithStoragePermission {
-                val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
-                val userAgent = activeSession?.session?.settings?.userAgentOverride
-                val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
-                lifecycleScope.launch {
-                    val outcome = ensureDownloadManager().enqueueImageDownload(
-                        url = url,
-                        referer = referer,
-                        userAgent = userAgent,
-                        isPrivate = isPrivate,
-                    )
-                    if (!isDestroyed) {
-                        presentDownloadOutcome(outcome)
-                    }
-                }
-            }
-        }
-    }
-
-    private fun confirmDangerousDownloadIfNeeded(
-        filename: String,
-        mimeType: String?,
-        onCancel: () -> Unit = {},
-        onProceed: () -> Unit,
-    ) {
-        if (!CorsacDownloadManager.isDangerousDownload(filename, mimeType)) {
-            onProceed()
-            return
-        }
-        if (isFinishing || isDestroyed) {
-            onCancel()
-            return
-        }
-        var handled = false
-        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
-            .setTitle(R.string.download_dangerous_title)
-            .setMessage(getString(R.string.download_dangerous_message, filename))
-            .setPositiveButton(R.string.download_dangerous_confirm) { _, _ ->
-                handled = true
-                onProceed()
-            }
-            .setNegativeButton(R.string.action_cancel) { _, _ ->
-                if (!handled) {
-                    handled = true
-                    onCancel()
-                }
-            }
-            .setOnCancelListener {
-                if (!handled) {
-                    handled = true
-                    onCancel()
-                }
-            }
-            .setOnDismissListener {
-                if (!handled) {
-                    handled = true
-                    onCancel()
-                }
-            }
-            .show()
-    }
-
-    private fun confirmDangerousOpenIfNeeded(
-        filename: String,
-        mimeType: String?,
-        onProceed: () -> Unit,
-    ) {
-        if (!CorsacDownloadManager.isDangerousDownload(filename, mimeType)) {
-            onProceed()
-            return
-        }
-        if (isFinishing || isDestroyed) return
-        AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
-            .setTitle(R.string.download_open_dangerous_title)
-            .setMessage(getString(R.string.download_open_dangerous_message, filename))
-            .setPositiveButton(R.string.download_open_dangerous_confirm) { _, _ ->
-                onProceed()
-            }
-            .setNegativeButton(R.string.action_cancel, null)
-            .show()
-    }
-
-    private fun runWithStoragePermission(
-        onCancel: (() -> Unit)? = null,
-        action: () -> Unit,
-    ) {
-        if (!CorsacDownloadManager.needsStoragePermission(this)) {
-            action()
-            return
-        }
-        pendingDownloadCancel?.invoke()
-        pendingDownloadAction = action
-        pendingDownloadCancel = onCancel
-        storagePermissionLauncher.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        downloadCoordinator.downloadImage(url)
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -2905,54 +2608,6 @@ class BrowserActivity :
         ) {
             NotificationPermissionHelper.markRequested(this)
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    private fun presentDownloadOutcome(outcome: CorsacDownloadManager.DownloadOutcome) {
-        requestNotificationPermissionIfNeeded()
-        val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
-        when (outcome) {
-            is CorsacDownloadManager.DownloadOutcome.Completed -> {
-                val snackbar = Snackbar.make(
-                    binding.browserRoot,
-                    getString(R.string.download_completed, outcome.filename),
-                    Snackbar.LENGTH_LONG,
-                ).setAction(R.string.action_open) {
-                    confirmDangerousOpenIfNeeded(outcome.filename, outcome.mimeType) {
-                        val intent = ensureDownloadManager().createOpenIntent(outcome.contentUri, outcome.mimeType)
-                        try {
-                            startActivity(intent)
-                        } catch (_: ActivityNotFoundException) {
-                            showSnackbar(getString(R.string.download_no_app_to_open))
-                        }
-                    }
-                }
-                applySharpSnackbarStyle(snackbar, isPrivate)
-                toolbarPositionController.anchorSnackbar(snackbar).show()
-            }
-            is CorsacDownloadManager.DownloadOutcome.Enqueued -> {
-                val snackbar = Snackbar.make(
-                    binding.browserRoot,
-                    getString(R.string.download_started, outcome.filename),
-                    Snackbar.LENGTH_LONG,
-                ).setAction(R.string.action_view_downloads) {
-                    openDownloads()
-                }
-                applySharpSnackbarStyle(snackbar, isPrivate)
-                toolbarPositionController.anchorSnackbar(snackbar).show()
-            }
-            is CorsacDownloadManager.DownloadOutcome.Paused,
-            is CorsacDownloadManager.DownloadOutcome.Cancelled,
-            -> Unit
-            is CorsacDownloadManager.DownloadOutcome.Failed -> {
-                showSnackbar(getString(R.string.download_failed, outcome.filename))
-            }
-            is CorsacDownloadManager.DownloadOutcome.InsufficientStorage -> {
-                showSnackbar(
-                    getString(R.string.download_insufficient_storage, outcome.filename),
-                    Snackbar.LENGTH_LONG,
-                )
-            }
         }
     }
 
@@ -3277,151 +2932,23 @@ class BrowserActivity :
     }
 
     private fun toggleReaderMode() {
-        val session = activeSession ?: return
-        CorsacApplication.from(this).readerModeController.toggleReaderMode(session) {
-            if (!isDestroyed) {
-                showSnackbar(getString(R.string.reader_mode_unavailable))
-            }
-        }
+        readerCoordinator.toggleReaderMode()
     }
 
     private fun reloadOrExitReader(session: CorsacSession) {
-        val reader = CorsacApplication.from(this).readerModeController
-        if (!reader.exitReaderMode(session)) {
-            session.reload()
-        }
+        readerCoordinator.reloadOrExitReader(session)
     }
 
     private fun openReaderAppearanceDialog() {
-        if (isDestroyed || isFinishing || supportFragmentManager.isStateSaved) return
-        if (supportFragmentManager.findFragmentByTag(ReaderAppearanceDialog.TAG) != null) return
-        ReaderAppearanceDialog.newInstance()
-            .show(supportFragmentManager, ReaderAppearanceDialog.TAG)
+        readerCoordinator.openReaderAppearanceDialog()
     }
 
     private fun openReaderListenDialog() {
-        if (isDestroyed || isFinishing) return
-        val session = activeSession ?: return
-        val app = CorsacApplication.from(this)
-        val article = app.readerModeController.activeArticle(session.tabId) ?: run {
-            showSnackbar(getString(R.string.reader_tts_unavailable))
-            return
-        }
-        val tts = app.readerTtsController
-        if (tts.state.tabId != session.tabId || !tts.state.isActive) {
-            if (!tts.start(session.tabId, article)) {
-                showSnackbar(getString(R.string.reader_tts_unavailable))
-                return
-            }
-        }
-        val ttsBinding = DialogReaderTtsBinding.inflate(layoutInflater)
-        val tokens = ThemeController.activeTokens(this)
-        val density = resources.displayMetrics.density
-        val strokePx = tokens.strokeWidthPx(density).coerceAtLeast(1)
-        ttsBinding.root.setBackgroundColor(tokens.surfaceElevated)
-        ttsBinding.readerTtsArticleTitle.setTextColor(tokens.textPrimary)
-        ttsBinding.readerTtsStatus.setTextColor(tokens.textSecondary)
-        ttsBinding.readerTtsSpeedLabel.setTextColor(tokens.textPrimary)
-        ttsBinding.readerTtsSpeedValue.setTextColor(tokens.textPrimary)
-        listOf(ttsBinding.readerTtsSpeedSlower, ttsBinding.readerTtsSpeedFaster).forEach { btn ->
-            btn.setTextColor(tokens.textPrimary)
-            btn.background = CorsacDrawableFactory.surface(
-                context = this,
-                fillColor = tokens.surface,
-                strokeColor = tokens.divider,
-                shapeStyle = tokens.shapeStyle,
-                slot = ShapeSlot.SMALL,
-                strokeWidthPx = strokePx,
-            )
-        }
-        ttsBinding.readerTtsBtnPlayPause.setTextColor(tokens.accent)
-        ttsBinding.readerTtsBtnStop.setTextColor(tokens.textPrimary)
-
-        val dialog = AlertDialog.Builder(this, R.style.ThemeOverlay_Corsac_SharpDialog)
-            .setTitle(R.string.reader_tts_dialog_title)
-            .setView(ttsBinding.root)
-            .setPositiveButton(R.string.action_close, null)
-            .create()
-        ThemeApplier.applyDialogChrome(dialog, this, tokens)
-
-        fun render(uiState: ReaderTtsController.UiState) {
-            ttsBinding.readerTtsArticleTitle.text =
-                uiState.articleTitle.ifBlank { article.title.ifBlank { article.originalUrl } }
-            ttsBinding.readerTtsSpeedValue.text =
-                getString(R.string.reader_tts_speed_value, uiState.speechRate)
-            val canSlower = uiState.speechRate > ReaderTtsController.MIN_SPEECH_RATE
-            val canFaster = uiState.speechRate < ReaderTtsController.MAX_SPEECH_RATE
-            ttsBinding.readerTtsSpeedSlower.isEnabled = canSlower
-            ttsBinding.readerTtsSpeedSlower.alpha = if (canSlower) 1f else 0.4f
-            ttsBinding.readerTtsSpeedFaster.isEnabled = canFaster
-            ttsBinding.readerTtsSpeedFaster.alpha = if (canFaster) 1f else 0.4f
-
-            val chunkNum = (uiState.currentChunkIndex + 1).coerceAtLeast(1)
-            val chunkTotal = uiState.totalChunks.coerceAtLeast(1)
-            when (uiState.playbackState) {
-                ReaderTtsController.PlaybackState.INITIALIZING -> {
-                    ttsBinding.readerTtsStatus.setText(R.string.reader_tts_status_loading)
-                    ttsBinding.readerTtsBtnPlayPause.setText(R.string.reader_tts_action_pause)
-                    ttsBinding.readerTtsBtnPlayPause.isEnabled = true
-                }
-                ReaderTtsController.PlaybackState.PLAYING -> {
-                    ttsBinding.readerTtsStatus.text =
-                        getString(R.string.reader_tts_status_playing, chunkNum, chunkTotal)
-                    ttsBinding.readerTtsBtnPlayPause.setText(R.string.reader_tts_action_pause)
-                    ttsBinding.readerTtsBtnPlayPause.isEnabled = true
-                }
-                ReaderTtsController.PlaybackState.PAUSED -> {
-                    ttsBinding.readerTtsStatus.text =
-                        getString(R.string.reader_tts_status_paused, chunkNum, chunkTotal)
-                    ttsBinding.readerTtsBtnPlayPause.setText(R.string.reader_tts_action_play)
-                    ttsBinding.readerTtsBtnPlayPause.isEnabled = true
-                }
-                ReaderTtsController.PlaybackState.ERROR -> {
-                    ttsBinding.readerTtsStatus.setText(R.string.reader_tts_status_error)
-                    ttsBinding.readerTtsBtnPlayPause.setText(R.string.reader_tts_action_play)
-                    ttsBinding.readerTtsBtnPlayPause.isEnabled = false
-                }
-                ReaderTtsController.PlaybackState.IDLE -> {
-                    if (dialog.isShowing) {
-                        dialog.dismiss()
-                    }
-                }
-            }
-        }
-
-        ttsBinding.readerTtsSpeedSlower.setOnClickListener {
-            tts.stepSpeechRate(-ReaderTtsController.SPEECH_RATE_STEP)
-        }
-        ttsBinding.readerTtsSpeedFaster.setOnClickListener {
-            tts.stepSpeechRate(ReaderTtsController.SPEECH_RATE_STEP)
-        }
-        ttsBinding.readerTtsBtnPlayPause.setOnClickListener {
-            tts.togglePlayPause()
-        }
-        ttsBinding.readerTtsBtnStop.setOnClickListener {
-            tts.stop()
-            dialog.dismiss()
-        }
-
-        val listener: (ReaderTtsController.UiState) -> Unit = { updated ->
-            if (!isDestroyed && !isFinishing) {
-                render(updated)
-            }
-        }
-        tts.onStateChanged = listener
-        dialog.setOnDismissListener {
-            if (tts.onStateChanged === listener) {
-                tts.onStateChanged = null
-            }
-        }
-        render(tts.state)
-        dialog.show()
+        readerCoordinator.openReaderListenDialog()
     }
 
     override fun onReaderAppearanceChanged(appearance: ReaderAppearance) {
-        activeSession?.let { session ->
-            CorsacApplication.from(this).readerModeController.rerenderActiveReader(session)
-        }
+        readerCoordinator.onReaderAppearanceChanged(appearance)
     }
 
     private fun addCurrentPageToHomeScreen() {
@@ -3442,53 +2969,7 @@ class BrowserActivity :
     }
 
     private fun handleSavePageOffline() {
-        val session = activeSession
-        val state = currentTabState()
-        if (isHomeVisible || session == null || !SavePageHelper.isSaveableUrl(state.url)) {
-            showSnackbar(getString(R.string.save_page_unavailable))
-            return
-        }
-        requestNotificationPermissionIfNeeded()
-        runWithStoragePermission {
-            showSnackbar(getString(R.string.save_page_saving))
-            val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
-            lifecycleScope.launch {
-                val result = SavePageHelper.saveSessionOffline(
-                    session = session.session,
-                    url = state.url,
-                    title = state.title,
-                    downloadManager = ensureDownloadManager(),
-                )
-                if (isDestroyed) return@launch
-                when (result) {
-                    is SavePageHelper.SaveResult.Saved -> {
-                        val completed = result.outcome
-                        val snackbar = Snackbar.make(
-                            binding.browserRoot,
-                            getString(R.string.save_page_saved, completed.filename),
-                            Snackbar.LENGTH_LONG,
-                        ).setAction(R.string.action_open) {
-                            onOpenDownloadInBrowser(
-                                completed.contentUri,
-                                completed.filename,
-                                completed.mimeType,
-                            )
-                        }
-                        applySharpSnackbarStyle(snackbar, isPrivate)
-                        toolbarPositionController.anchorSnackbar(snackbar).show()
-                    }
-                    is SavePageHelper.SaveResult.InsufficientStorage -> {
-                        presentDownloadOutcome(result.outcome)
-                    }
-                    SavePageHelper.SaveResult.UnsupportedUrl -> {
-                        showSnackbar(getString(R.string.save_page_unavailable))
-                    }
-                    is SavePageHelper.SaveResult.Failed -> {
-                        showSnackbar(getString(R.string.save_page_failed))
-                    }
-                }
-            }
-        }
+        downloadCoordinator.handleSavePageOffline()
     }
 
     private fun handleSaveAsPdfOrPrint() {
