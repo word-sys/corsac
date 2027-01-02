@@ -1,22 +1,29 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: Corsac Patch <corsac@local>
 Date: Sun, 27 Dec 2026 17:45:00 +0300
-Subject: [PATCH 14/14] trim unused omni.ja assets
+Subject: [PATCH 14/17] trim unused omni.ja assets
 
-Guard desktop/ML/translation/certviewer/DevTools-compat assets and non-English
-hyphenation dictionaries out of Android GeckoView omni.ja while keeping
-en-US hyphenation, PDF.js, Reader Mode, about:config, DevTools actor fallback,
-and WebExtensions intact.
+Guard desktop/ML/translation/certviewer/DevTools-compat assets, non-English
+hyphenation dictionaries, aboutTelemetry/aboutGlean, d3.js, vendor React/Redux,
+PictureInPictureChild, NewTabUtils, MLEngine actors, and desktop print UI out
+of Android GeckoView omni.ja while keeping en-US hyphenation,
+PrintingChild.sys.mjs, simplifyMode.css, PDF.js, Reader Mode, about:config,
+DevTools actor fallback, and WebExtensions intact.
 ---
  devtools/server/actors/compatibility/compatibility.js | 5 ++++-
  devtools/shared/compatibility/dataset/moz.build       | 7 ++++---
  intl/locales/moz.build                                | 3 ++-
  mobile/android/app/geckoview-prefs.js                 | 3 ++-
+ toolkit/actors/moz.build                              | 6 +++++-
  toolkit/components/certviewer/jar.mn                  | 2 ++
+ toolkit/components/ml/actors/moz.build                | 9 +++++----
  toolkit/components/ml/jar.mn                          | 6 ++++--
+ toolkit/components/printing/jar.mn                    | 4 +++-
  toolkit/components/translations/jar.mn                | 2 ++
  toolkit/components/translations/moz.build             | 8 ++++++--
- 8 files changed, 26 insertions(+), 10 deletions(-)
+ toolkit/content/jar.mn                                | 8 +++++++-
+ toolkit/modules/moz.build                             | 6 +++++-
+ 13 files changed, 51 insertions(+), 18 deletions(-)
 
 diff --git a/devtools/server/actors/compatibility/compatibility.js b/devtools/server/actors/compatibility/compatibility.js
 index 86c6a3472b..4f568f85a3 100644
@@ -63,7 +70,7 @@ index 5688314462..5510b8048c 100644
  # en-US is a special case: the dic file is named like en_US.
  FINAL_TARGET_FILES.hyphenation += ["en-US/hyphenation/hyph_en_US" + hyphenation_ext]
 diff --git a/mobile/android/app/geckoview-prefs.js b/mobile/android/app/geckoview-prefs.js
-index bf9eecc1df..41ba62f67c 100644
+index adb5ee3489..ddb1520300 100644
 --- a/mobile/android/app/geckoview-prefs.js
 +++ b/mobile/android/app/geckoview-prefs.js
 @@ -134,7 +134,8 @@ pref("browser.sessionstore.privacy_level", 0);
@@ -76,6 +83,30 @@ index bf9eecc1df..41ba62f67c 100644
  // Used for mocking data for GeckoView Translations tests, should use in addition with an automation check.
  pref("browser.translations.geckoview.enableAllTestMocks", false);
  
+diff --git a/toolkit/actors/moz.build b/toolkit/actors/moz.build
+index 37de22741f..ee1c91704a 100644
+--- a/toolkit/actors/moz.build
++++ b/toolkit/actors/moz.build
+@@ -60,7 +60,6 @@ FINAL_TARGET_FILES.actors += [
+     "KeyPressEventModelCheckerChild.sys.mjs",
+     "NetErrorChild.sys.mjs",
+     "NetErrorParent.sys.mjs",
+-    "PictureInPictureChild.sys.mjs",
+     "PopupAndRedirectBlockingChild.sys.mjs",
+     "PopupAndRedirectBlockingParent.sys.mjs",
+     "PrintingChild.sys.mjs",
+@@ -85,6 +84,11 @@ FINAL_TARGET_FILES.actors += [
+     "WebChannelParent.sys.mjs",
+ ]
+ 
++if CONFIG["MOZ_BUILD_APP"] != "mobile/android":
++    FINAL_TARGET_FILES.actors += [
++        "PictureInPictureChild.sys.mjs",
++    ]
++
+ MOZ_SRC_FILES += [
+     "ColorPickerChild.sys.mjs",
+     "ColorPickerParent.sys.mjs",
 diff --git a/toolkit/components/certviewer/jar.mn b/toolkit/components/certviewer/jar.mn
 index 84dc252606..d26d869d8d 100644
 --- a/toolkit/components/certviewer/jar.mn
@@ -93,6 +124,23 @@ index 84dc252606..d26d869d8d 100644
    content/global/certviewer/certDecoder.mjs  (content/certDecoder.mjs)
    content/global/certviewer/vendor/pkijs.js  (content/vendor/pkijs.js)
 +#endif
+diff --git a/toolkit/components/ml/actors/moz.build b/toolkit/components/ml/actors/moz.build
+index de3e27ae2a..005b4bfc72 100644
+--- a/toolkit/components/ml/actors/moz.build
++++ b/toolkit/components/ml/actors/moz.build
+@@ -2,7 +2,8 @@
+ # License, v. 2.0. If a copy of the MPL was not distributed with this
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+-FINAL_TARGET_FILES.actors += [
+-    "MLEngineChild.sys.mjs",
+-    "MLEngineParent.sys.mjs",
+-]
++if CONFIG["MOZ_BUILD_APP"] != "mobile/android":
++    FINAL_TARGET_FILES.actors += [
++        "MLEngineChild.sys.mjs",
++        "MLEngineParent.sys.mjs",
++    ]
 diff --git a/toolkit/components/ml/jar.mn b/toolkit/components/ml/jar.mn
 index b3e30fe934..3251a048aa 100644
 --- a/toolkit/components/ml/jar.mn
@@ -131,6 +179,26 @@ index b3e30fe934..3251a048aa 100644
  #ifdef NIGHTLY_BUILD
      content/global/ml/ort.webgpu-dev.mjs        	        (vendor/ort.webgpu-dev.mjs)
      content/global/ml/transformers-dev.js       	        (vendor/transformers-dev.js)
+diff --git a/toolkit/components/printing/jar.mn b/toolkit/components/printing/jar.mn
+index 7b753b8fd7..5ec657bfc7 100644
+--- a/toolkit/components/printing/jar.mn
++++ b/toolkit/components/printing/jar.mn
+@@ -7,6 +7,7 @@ toolkit.jar:
+    content/global/printPageSetup.js                 (content/printPageSetup.js)
+    content/global/printPageSetup.xhtml              (content/printPageSetup.xhtml)
+ #endif
++#ifndef ANDROID
+    content/global/print.js                          (content/print.js)
+    content/global/print.html                        (content/print.html)
+    content/global/print.css                         (content/print.css)
+@@ -14,5 +15,6 @@ toolkit.jar:
+    content/global/printPreview.css                  (content/printPreview.css)
+    content/global/printPreviewPagination.js         (content/printPreviewPagination.js)
+    content/global/printUtils.js                     (content/printUtils.js)
+-   content/global/simplifyMode.css                  (content/simplifyMode.css)
+    content/global/toggle-group.css                  (content/toggle-group.css)
++#endif
++   content/global/simplifyMode.css                  (content/simplifyMode.css)
 diff --git a/toolkit/components/translations/jar.mn b/toolkit/components/translations/jar.mn
 index ed20ce2b52..5af3829273 100644
 --- a/toolkit/components/translations/jar.mn
@@ -172,3 +240,68 @@ index 08c587aaa3..b7e97b80b6 100644
 +
  with Files("docs/**"):
      SCHEDULES.exclusive = ["docs"]
+diff --git a/toolkit/content/jar.mn b/toolkit/content/jar.mn
+index 27c97a5166..d8e52b61e8 100644
+--- a/toolkit/content/jar.mn
++++ b/toolkit/content/jar.mn
+@@ -37,14 +37,16 @@ toolkit.jar:
+    content/global/aboutRestricted/aboutRestricted.css (aboutRestricted/aboutRestricted.css)
+    content/global/aboutSupport.js
+ *  content/global/aboutSupport.xhtml
+-#ifndef MOZ_GLEAN_ANDROID
++#if !defined(MOZ_GLEAN_ANDROID) && !defined(ANDROID)
+    content/global/aboutGlean.js
+    content/global/aboutGlean.html
+    content/global/aboutGlean.css
+ #endif
++#ifndef ANDROID
+    content/global/aboutTelemetry.js
+    content/global/aboutTelemetry.xhtml
+    content/global/aboutTelemetry.css
++#endif
+    content/global/aboutUrlClassifier.js
+    content/global/aboutUrlClassifier.xhtml
+    content/global/aboutUrlClassifier.css
+@@ -220,10 +222,13 @@ toolkit.jar:
+    content/global/gmp-sources/widevinecdm_l1.json (gmp-sources/widevinecdm_l1.json)
+ 
+ # Third party files
++#ifndef ANDROID
+    content/global/third_party/d3/d3.js                (/third_party/js/d3/d3.js)
++#endif
+    content/global/third_party/cfworker/json-schema.js (/third_party/js/cfworker/json-schema.js)
+ 
+ # React and Redux vendor libraries
++#ifndef ANDROID
+    content/global/vendor/Redux.sys.mjs (vendor/react/Redux.sys.mjs)
+    content/global/vendor/react.js (vendor/react/react.js)
+    content/global/vendor/react-dom.js (vendor/react/react-dom.js)
+@@ -235,3 +240,4 @@ toolkit.jar:
+    content/global/vendor/react-transition-group.js (vendor/react/react-transition-group.js)
+    content/global/vendor/redux.js (vendor/react/redux.js)
+    content/global/vendor/react-redux.js (vendor/react/react-redux.js)
++#endif
+diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
+index 50d537ee49..bea68bf42e 100644
+--- a/toolkit/modules/moz.build
++++ b/toolkit/modules/moz.build
+@@ -185,7 +185,6 @@ EXTRA_JS_MODULES += [
+     "KeywordUtils.sys.mjs",
+     "Log.sys.mjs",
+     "LogManager.sys.mjs",
+-    "NewTabUtils.sys.mjs",
+     "NLP.sys.mjs",
+     "ObjectUtils.sys.mjs",
+     "OsEnvironment.sys.mjs",
+@@ -213,6 +212,11 @@ EXTRA_JS_MODULES += [
+     "WebChannel.sys.mjs",
+ ]
+ 
++if CONFIG["MOZ_BUILD_APP"] != "mobile/android":
++    EXTRA_JS_MODULES += [
++        "NewTabUtils.sys.mjs",
++    ]
++
+ MOZ_SRC_FILES += [
+     "ColorPickerPanel.sys.mjs",
+     "DateTimePickerPanel.sys.mjs",

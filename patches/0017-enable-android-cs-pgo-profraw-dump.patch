@@ -101,6 +101,3 @@ index 48cdfdf774..0bf793fe90 100644
  #    define NS_FREE_PERMANENT_DATA
  #  endif
  #endif
--- 
-2.34.1
-

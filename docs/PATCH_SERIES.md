@@ -157,18 +157,23 @@ Corsac never vendors Mozilla Gecko source code. All Android API 23 (`armeabi-v7a
 
 ### `0014-trim-unused-omni-ja-assets.patch`
 - **Bugzilla:** N/A (Corsac `omni.ja` size and bloat reduction)
-- **Purpose:** Exclude desktop/unused ML, translations, certificate viewer, DevTools compatibility dataset, and non-English hyphenation dictionaries from Android GeckoView `omni.ja`.
+- **Purpose:** Exclude desktop/unused ML, translations, certificate viewer, DevTools compatibility dataset, non-English hyphenation dictionaries, telemetry/Glean pages, vendored `d3.js`/React/Redux libraries, desktop PiP/NewTab/ML actors, and desktop print UI assets from Android GeckoView `omni.ja`.
 - **Files Touched:**
   - `mobile/android/app/geckoview-prefs.js`
   - `intl/locales/moz.build`
   - `toolkit/components/translations/moz.build`
   - `toolkit/components/translations/jar.mn`
   - `toolkit/components/ml/jar.mn`
+  - `toolkit/components/ml/actors/moz.build`
   - `toolkit/components/certviewer/jar.mn`
+  - `toolkit/components/printing/jar.mn`
+  - `toolkit/content/jar.mn`
+  - `toolkit/actors/moz.build`
+  - `toolkit/modules/moz.build`
   - `devtools/shared/compatibility/dataset/moz.build`
   - `devtools/server/actors/compatibility/compatibility.js`
-- **Details:** Sets `browser.translations.enable: false` and `browser.ml.enable: false`; guards non-`en-US` `hyphenation/*.dic`, `cld-worker.js{.mem}`, heavy translations/ML/certviewer bundles, and `css-properties.json` (`try/catch` fallback in `compatibility.js`) behind `CONFIG["MOZ_BUILD_APP"] != "mobile/android"` / `#ifndef ANDROID`. Preserves `hyph_en_US.dic`, PDF.js, Reader Mode, `about:config`, remote debugging protocol, WebGL2, and WebExtensions.
-- **Rebase Notes:** Guard `toolkit/components/certviewer/jar.mn` entries (never remove `JAR_MANIFESTS` from `certviewer/moz.build`, or Gecko's emitter aborts).
+- **Details:** Sets `browser.translations.enable: false` and `browser.ml.enable: false`; guards non-`en-US` `hyphenation/*.dic`, `cld-worker.js{.mem}`, heavy translations/ML/certviewer bundles, `MLEngineParent`/`MLEngineChild`, `aboutTelemetry.*`/`aboutGlean.*`, `d3.js`, vendored React/Redux (`Redux.sys.mjs`, `react.js`, `react-dom.js`, `prop-types.js`, `react-transition-group.js`, `redux.js`, `react-redux.js`), `PictureInPictureChild.sys.mjs`, `NewTabUtils.sys.mjs`, desktop print UI assets (`print.js`, `print.html`, `print.css`, `printPagination.css`, `printPreview.css`, `printPreviewPagination.js`, `printUtils.js`, `toggle-group.css`), and `css-properties.json` (`try/catch` fallback in `compatibility.js`) behind `CONFIG["MOZ_BUILD_APP"] != "mobile/android"` / `#ifndef ANDROID`. Preserves `hyph_en_US.dic`, `PrintingChild.sys.mjs`, `simplifyMode.css`, `lit.all.mjs`, `chrome/devtools/modules/*`, `onecrl.json`, PDF.js fallback scripts (`*_nowasm_fallback.js`), Reader Mode, `about:config`, remote debugging protocol, WebGL2, and WebExtensions.
+- **Rebase Notes:** Guard `toolkit/components/certviewer/jar.mn` entries (never remove `JAR_MANIFESTS` from `certviewer/moz.build`, or Gecko's emitter aborts). Keep `content/global/simplifyMode.css` outside `#ifndef ANDROID` in `toolkit/components/printing/jar.mn` because `PrintingChild.sys.mjs` loads it.
 
 ### `0015-guard-editorinfo-contentmimetypes-api25.patch`
 - **Bugzilla:** N/A (API 23–24 `contenteditable` IME crash fix)
