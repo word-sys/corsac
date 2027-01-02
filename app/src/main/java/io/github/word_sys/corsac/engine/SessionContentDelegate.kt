@@ -23,6 +23,8 @@ class SessionContentDelegate(
         fun onExternalResponse(response: WebResponse) {}
         fun onXpiInstallResponse(url: String): Boolean = false
         fun onFirstContentfulPaint() {}
+        fun onShowDynamicToolbar() {}
+        fun onHideDynamicToolbar() {}
         fun onCrash() {}
         fun onKill() {}
     }
@@ -73,6 +75,14 @@ class SessionContentDelegate(
 
     override fun onFirstContentfulPaint(session: GeckoSession) {
         listenerProvider()?.onFirstContentfulPaint()
+    }
+
+    override fun onShowDynamicToolbar(session: GeckoSession) {
+        listenerProvider()?.onShowDynamicToolbar()
+    }
+
+    override fun onHideDynamicToolbar(session: GeckoSession) {
+        listenerProvider()?.onHideDynamicToolbar()
     }
 
     override fun onCrash(session: GeckoSession) {

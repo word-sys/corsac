@@ -198,6 +198,7 @@
         <item name="android:textColorSecondary">?attr/corsacChromeTextSecondary</item>
         <item name="android:statusBarColor">?attr/corsacChromeBg</item>
         <item name="android:navigationBarColor">?attr/corsacChromeBg</item>
+        <item name="android:colorEdgeEffect">?attr/corsacChromeAccent</item>
         <item name="android:selectableItemBackground">@drawable/bg_sharp_ripple</item>
         <item name="selectableItemBackground">@drawable/bg_sharp_ripple</item>
         <item name="shapeAppearanceSmallComponent">@style/ShapeAppearance.Corsac.Sharp</item>
@@ -219,6 +220,10 @@
         <item name="switchStyle">@style/Widget.Corsac.SharpSwitch</item>
         <item name="popupMenuStyle">@style/Widget.Corsac.SharpPopupMenu</item>
         <item name="toolbarStyle">@style/Widget.Corsac.SharpToolbar</item>
+    </style>
+
+    <style name="ThemeOverlay.Corsac.PrivateOverscroll" parent="">
+        <item name="android:colorEdgeEffect">@color/private_accent</item>
     </style>
 
     <style name="Theme.Corsac" parent="Base.Theme.Corsac">

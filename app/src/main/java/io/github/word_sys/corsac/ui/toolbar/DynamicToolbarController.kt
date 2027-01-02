@@ -57,6 +57,12 @@ class DynamicToolbarController(
     private var lastAppliedVerticalClipping: Int = Int.MIN_VALUE
     private var lastAppliedMaxHeight: Int = Int.MIN_VALUE
 
+    internal val lastAppliedMaxHeightForTesting: Int
+        get() = lastAppliedMaxHeight
+
+    internal val lastAppliedVerticalClippingForTesting: Int
+        get() = lastAppliedVerticalClipping
+
     fun setImeGlideOffset(offsetPx: Float) {
         val sanitized = if (offsetPx.isNaN()) 0f else offsetPx
         if (sanitized == imeGlideOffsetPx) return
@@ -93,6 +99,22 @@ class DynamicToolbarController(
         targetCollapsed = false
         animatingTargetPx = Float.NaN
         syncMode()
+    }
+
+    fun onShowDynamicToolbar() {
+        expand(animate = true)
+    }
+
+    fun onHideDynamicToolbar() {
+        collapse(animate = true)
+    }
+
+    fun onToolbarHeightChanged() {
+        if (!isEnabled || isFullscreen) return
+        val currentHeight = positionController.toolbarHeightPx()
+        if (geckoView == null || currentHeight != lastAppliedMaxHeight) {
+            syncMode()
+        }
     }
 
     fun expand(animate: Boolean = true) {
@@ -260,6 +282,11 @@ class DynamicToolbarController(
             lastAppliedContentTranslationY = contentTranslationY
         }
         geckoView?.let { gv ->
+            if (isEnabled && !isFullscreen && safeMax != lastAppliedMaxHeight) {
+                gv.setDynamicToolbarMaxHeight(safeMax)
+                lastAppliedMaxHeight = safeMax
+                lastAppliedVerticalClipping = Int.MIN_VALUE
+            }
             if (clipping != lastAppliedVerticalClipping) {
                 gv.setVerticalClipping(clipping)
                 lastAppliedVerticalClipping = clipping

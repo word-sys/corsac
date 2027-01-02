@@ -5,6 +5,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
@@ -23,6 +24,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.view.ContextThemeWrapper
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.ViewCompat
@@ -616,6 +618,14 @@ class BrowserActivity :
             )
         }
 
+        override fun onShowDynamicToolbar() {
+            dynamicToolbarController.onShowDynamicToolbar()
+        }
+
+        override fun onHideDynamicToolbar() {
+            dynamicToolbarController.onHideDynamicToolbar()
+        }
+
         override fun onXpiInstallResponse(url: String): Boolean {
             installExtensionFromUrl(url)
             return true
@@ -673,6 +683,11 @@ class BrowserActivity :
             geckoView = null,
             positionController = toolbarPositionController,
         )
+        binding.browserToolbar.addOnLayoutChangeListener { _, _, top, _, bottom, _, oldTop, _, oldBottom ->
+            if ((bottom - top) != (oldBottom - oldTop)) {
+                dynamicToolbarController.onToolbarHeightChanged()
+            }
+        }
         EdgeToEdgeHelper.applyEdgeToEdgeInsets(
             window = window,
             rootView = binding.browserRoot,
@@ -1069,6 +1084,7 @@ class BrowserActivity :
             gv.coverUntilFirstPaint(clearColor)
             gv.setSession(session.session)
         }
+        applyOverscrollTheme(session)
         session.setActive(true)
         if (::tabManager.isInitialized) {
             tabManager.syncTabPriorityHints(session.tabId)
@@ -1899,6 +1915,7 @@ class BrowserActivity :
             gv.coverUntilFirstPaint(clearColor)
             gv.setSession(session.session)
         }
+        applyOverscrollTheme(session)
         val app = CorsacApplication.from(this)
         val activeUrl = session.state.url
         if (activeUrl.isNotBlank()) {
@@ -2297,6 +2314,21 @@ class BrowserActivity :
         }
     }
 
+    internal fun resolveOverscrollThemeContext(isPrivate: Boolean): Context =
+        if (isPrivate) {
+            ContextThemeWrapper(this, R.style.ThemeOverlay_Corsac_PrivateOverscroll)
+        } else {
+            this
+        }
+
+    private fun applyOverscrollTheme(session: CorsacSession) {
+        runCatching {
+            session.session.overscrollEdgeEffect.setTheme(
+                resolveOverscrollThemeContext(session.isPrivate),
+            )
+        }
+    }
+
     internal fun resolveGeckoSurfaceColor(isPrivate: Boolean): Int =
         if (isPrivate) {
             ContextCompat.getColor(this, R.color.private_chrome_bg)
@@ -2480,6 +2512,7 @@ class BrowserActivity :
             gv.coverUntilFirstPaint(clearColor)
             gv.setSession(session.session)
         }
+        applyOverscrollTheme(session)
         session.setActive(isActivityStarted)
         CorsacApplication.from(this).extensionManager.let { extManager ->
             extManager.bindSessionDelegates(session)
@@ -3344,6 +3377,7 @@ class BrowserActivity :
         }
         activeSession?.let { session ->
             session.setClearColor(resolveGeckoSurfaceColor(session.isPrivate))
+            applyOverscrollTheme(session)
         }
         if (!hasIntentDynamicToolbarOverride) {
             dynamicToolbarController.isEnabled = prefs.hideToolbarOnScroll
