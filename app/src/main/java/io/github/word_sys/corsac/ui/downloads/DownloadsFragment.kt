@@ -218,6 +218,7 @@ class DownloadsFragment : DialogFragment() {
             speedProvider = { rowId -> corsacDownloadManager.getTransferSpeedBps(rowId) },
         )
         adapter = listAdapter
+        binding.downloadsRecycler.setHasFixedSize(true)
         binding.downloadsRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.downloadsRecycler.adapter = listAdapter
         binding.downloadsRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()

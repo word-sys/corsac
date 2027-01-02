@@ -136,6 +136,7 @@ class HistoryFragment : DialogFragment() {
             },
         )
         adapter = listAdapter
+        binding.historyRecycler.setHasFixedSize(true)
         binding.historyRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.historyRecycler.adapter = listAdapter
         binding.historyRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()

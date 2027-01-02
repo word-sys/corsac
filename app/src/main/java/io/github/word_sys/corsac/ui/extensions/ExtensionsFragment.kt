@@ -148,6 +148,7 @@ class ExtensionsFragment : DialogFragment() {
             iconLoader = extensionManager::loadExtensionIcon,
         )
         adapter = listAdapter
+        binding.extensionsRecycler.setHasFixedSize(true)
         binding.extensionsRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.extensionsRecycler.adapter = listAdapter
         binding.extensionsRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()

@@ -41,10 +41,21 @@ class TabStripAdapter(
     }
 
     fun setActiveTabId(tabId: String?) {
-        if (activeTabId == tabId) return
+        val oldId = activeTabId
+        if (oldId == tabId) return
         activeTabId = tabId
-        if (itemCount > 0) {
-            notifyItemRangeChanged(0, itemCount)
+        val items = currentList
+        if (oldId != null) {
+            val oldIndex = items.indexOfFirst { it.id == oldId }
+            if (oldIndex >= 0) {
+                notifyItemChanged(oldIndex, PAYLOAD_ACTIVE)
+            }
+        }
+        if (tabId != null) {
+            val newIndex = items.indexOfFirst { it.id == tabId }
+            if (newIndex >= 0) {
+                notifyItemChanged(newIndex, PAYLOAD_ACTIVE)
+            }
         }
     }
 
@@ -69,11 +80,23 @@ class TabStripAdapter(
         holder.bind(getItem(position))
     }
 
+    override fun onBindViewHolder(
+        holder: StripViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_ACTIVE }) {
+            holder.bindActiveState(getItem(position))
+            return
+        }
+        holder.bind(getItem(position))
+    }
+
     inner class StripViewHolder(
         private val binding: ItemTabStripBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(tab: TabModel) {
+        fun bindActiveState(tab: TabModel) {
             val ctx = binding.root.context
             val density = ctx.resources.displayMetrics.density
             val isActive = tab.id == activeTabId
@@ -121,6 +144,27 @@ class TabStripAdapter(
                 strokeWidthPx = strokePx,
             )
             binding.tabStripItemRoot.clipToOutline = style.shapeStyle != UiShapeStyle.SHARP
+            binding.tabStripTitle.setTextColor(if (isActive) primaryText else secondaryText)
+            binding.tabStripTitle.setTypeface(
+                null,
+                if (isActive) Typeface.BOLD else Typeface.NORMAL,
+            )
+            ImageViewCompat.setImageTintList(
+                binding.tabStripClose,
+                ColorStateList.valueOf(if (isActive) primaryText else secondaryText),
+            )
+            binding.tabStripClose.alpha = if (isActive) 1f else 0.72f
+        }
+
+        fun bind(tab: TabModel) {
+            val ctx = binding.root.context
+            val tokens = themeTokens ?: ThemeController.activeTokens(ctx)
+            val accentColor = if (showingPrivate) {
+                tokens.privateAccent ?: ContextCompat.getColor(ctx, R.color.private_accent)
+            } else {
+                tokens.accent
+            }
+            bindActiveState(tab)
 
             val displayTitle = tab.title.trim().ifEmpty {
                 UrlClassifier.formatDisplayUrl(tab.url).ifEmpty {
@@ -128,17 +172,6 @@ class TabStripAdapter(
                 }
             }
             binding.tabStripTitle.text = displayTitle
-            binding.tabStripTitle.setTextColor(if (isActive) primaryText else secondaryText)
-            binding.tabStripTitle.setTypeface(
-                null,
-                if (isActive) Typeface.BOLD else Typeface.NORMAL,
-            )
-
-            ImageViewCompat.setImageTintList(
-                binding.tabStripClose,
-                ColorStateList.valueOf(if (isActive) primaryText else secondaryText),
-            )
-            binding.tabStripClose.alpha = if (isActive) 1f else 0.72f
 
             if (!showingPrivate && !tab.isPrivate && tab.isPinned) {
                 binding.tabStripPinIcon.visibility = View.VISIBLE
@@ -166,6 +199,8 @@ class TabStripAdapter(
     }
 
     companion object {
+        internal const val PAYLOAD_ACTIVE = "payload_active"
+
         private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<TabModel>() {
             override fun areItemsTheSame(oldItem: TabModel, newItem: TabModel): Boolean =
                 oldItem.id == newItem.id

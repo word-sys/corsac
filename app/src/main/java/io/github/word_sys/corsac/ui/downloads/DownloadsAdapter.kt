@@ -44,14 +44,48 @@ class DownloadsAdapter(
         holder.bind(getItem(position))
     }
 
+    override fun onBindViewHolder(
+        holder: ViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_PROGRESS }) {
+            holder.bindProgressOnly(getItem(position))
+            return
+        }
+        holder.bind(getItem(position))
+    }
+
     inner class ViewHolder(
         private val binding: ItemDownloadBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
 
+        fun bindProgressOnly(entity: DownloadEntity) {
+            val ctx = binding.root.context
+            binding.downloadItemMeta.text = formatMetadata(ctx, entity)
+            val isRunningOrPending = entity.status == DownloadEntity.STATUS_PENDING ||
+                entity.status == DownloadEntity.STATUS_RUNNING
+            val isPaused = entity.status == DownloadEntity.STATUS_PAUSED
+            val showProgress = isRunningOrPending || isPaused
+            if (showProgress) {
+                binding.downloadItemProgress.visibility = View.VISIBLE
+                if (entity.totalBytes > 0L) {
+                    binding.downloadItemProgress.isIndeterminate = false
+                    val percent = ((entity.downloadedBytes * 100L) / entity.totalBytes)
+                        .toInt()
+                        .coerceIn(0, 100)
+                    binding.downloadItemProgress.progress = percent
+                } else {
+                    binding.downloadItemProgress.isIndeterminate = !isPaused
+                }
+            } else {
+                binding.downloadItemProgress.visibility = View.GONE
+            }
+        }
+
         fun bind(entity: DownloadEntity) {
             val ctx = binding.root.context
             val tokens = ThemeController.activeTokens(ctx)
-            val density = ctx.resources.displayMetrics.density
             val hairlinePx = ctx.resources.getDimensionPixelSize(R.dimen.chrome_hairline).coerceAtLeast(1)
             val strokePx = if (tokens.showBorders) hairlinePx else 0
 
@@ -103,7 +137,7 @@ class DownloadsAdapter(
                 strokeWidthPx = hairlinePx,
             )
 
-            binding.downloadItemMeta.text = formatMetadata(ctx, entity)
+            bindProgressOnly(entity)
 
             val isRunningOrPending = entity.status == DownloadEntity.STATUS_PENDING ||
                 entity.status == DownloadEntity.STATUS_RUNNING
@@ -112,20 +146,6 @@ class DownloadsAdapter(
             val canRetry = (entity.status == DownloadEntity.STATUS_FAILED ||
                 entity.status == DownloadEntity.STATUS_CANCELLED) &&
                 isRetryableUrl(entity.url)
-            if (showProgress) {
-                binding.downloadItemProgress.visibility = View.VISIBLE
-                if (entity.totalBytes > 0L) {
-                    binding.downloadItemProgress.isIndeterminate = false
-                    val percent = ((entity.downloadedBytes * 100L) / entity.totalBytes)
-                        .toInt()
-                        .coerceIn(0, 100)
-                    binding.downloadItemProgress.progress = percent
-                } else {
-                    binding.downloadItemProgress.isIndeterminate = !isPaused
-                }
-            } else {
-                binding.downloadItemProgress.visibility = View.GONE
-            }
 
             val buttonBg = {
                 CorsacDrawableFactory.interactiveSurface(
@@ -241,9 +261,31 @@ class DownloadsAdapter(
 
         override fun areContentsTheSame(oldItem: DownloadEntity, newItem: DownloadEntity): Boolean =
             oldItem == newItem
+
+        override fun getChangePayload(oldItem: DownloadEntity, newItem: DownloadEntity): Any? =
+            if (oldItem.status == newItem.status &&
+                oldItem.filename == newItem.filename &&
+                oldItem.mimeType == newItem.mimeType &&
+                oldItem.url == newItem.url &&
+                oldItem.systemDownloadId == newItem.systemDownloadId &&
+                oldItem.contentUri == newItem.contentUri &&
+                (oldItem.downloadedBytes != newItem.downloadedBytes ||
+                    oldItem.totalBytes != newItem.totalBytes)
+            ) {
+                PAYLOAD_PROGRESS
+            } else {
+                null
+            }
     }
 
     companion object {
+        internal const val PAYLOAD_PROGRESS = "payload_progress"
+
+        internal fun diffChangePayloadForTesting(
+            oldItem: DownloadEntity,
+            newItem: DownloadEntity,
+        ): Any? = DiffCallback.getChangePayload(oldItem, newItem)
+
         internal fun isRetryableUrl(url: String): Boolean {
             val lower = url.trim().lowercase(Locale.ROOT)
             return lower.startsWith("http://") || lower.startsWith("https://")

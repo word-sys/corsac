@@ -43,25 +43,44 @@ class TabTrayAdapter(
         if (themeTokens == next && uiSurfaceStyle == next.surfaceStyle) return
         themeTokens = next
         uiSurfaceStyle = next.surfaceStyle
-        notifyItemRangeChanged(0, itemCount)
+        if (itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
     fun setSurfaceStyle(style: UiSurfaceStyle) {
         if (uiSurfaceStyle == style) return
         uiSurfaceStyle = style
-        notifyItemRangeChanged(0, itemCount)
+        if (itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
     fun setActiveTabId(tabId: String?) {
-        if (activeTabId == tabId) return
+        val oldId = activeTabId
+        if (oldId == tabId) return
         activeTabId = tabId
-        notifyItemRangeChanged(0, itemCount)
+        val items = currentList
+        if (oldId != null) {
+            val oldIndex = items.indexOfFirst { it.id == oldId }
+            if (oldIndex >= 0) {
+                notifyItemChanged(oldIndex, PAYLOAD_ACTIVE)
+            }
+        }
+        if (tabId != null) {
+            val newIndex = items.indexOfFirst { it.id == tabId }
+            if (newIndex >= 0) {
+                notifyItemChanged(newIndex, PAYLOAD_ACTIVE)
+            }
+        }
     }
 
     fun setPrivacyMode(isPrivate: Boolean) {
         if (showingPrivate == isPrivate) return
         showingPrivate = isPrivate
-        notifyItemRangeChanged(0, itemCount)
+        if (itemCount > 0) {
+            notifyItemRangeChanged(0, itemCount)
+        }
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TabViewHolder {
@@ -77,6 +96,24 @@ class TabTrayAdapter(
         holder.bind(getItem(position))
     }
 
+    override fun onBindViewHolder(
+        holder: TabViewHolder,
+        position: Int,
+        payloads: MutableList<Any>,
+    ) {
+        if (payloads.isNotEmpty() && payloads.all { it == PAYLOAD_ACTIVE || it == PAYLOAD_PIN }) {
+            val tab = getItem(position)
+            if (PAYLOAD_ACTIVE in payloads) {
+                holder.bindActiveState(tab)
+            }
+            if (PAYLOAD_PIN in payloads) {
+                holder.bindPinState(tab)
+            }
+            return
+        }
+        holder.bind(getItem(position))
+    }
+
     override fun onViewRecycled(holder: TabViewHolder) {
         holder.clear()
         super.onViewRecycled(holder)
@@ -88,20 +125,16 @@ class TabTrayAdapter(
 
         private var boundTabId: String? = null
 
-        fun bind(tab: TabModel) {
-            boundTabId = tab.id
+        fun bindActiveState(tab: TabModel) {
             val ctx = binding.root.context
             val density = ctx.resources.displayMetrics.density
             val isActive = tab.id == activeTabId
-
             val tokens = themeTokens ?: ThemeController.activeTokens(ctx)
             val headerBg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_surface) else tokens.surfaceElevated
             val previewBg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_bg) else tokens.surface
             val dividerColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else tokens.divider
             val accentColor = if (showingPrivate) tokens.privateAccent ?: ContextCompat.getColor(ctx, R.color.private_accent) else tokens.accent
             val primaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else tokens.textPrimary
-            val secondaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else tokens.textSecondary
-
             val style = uiSurfaceStyle ?: tokens.surfaceStyle
             val activeStrokePx = (2f * density).toInt().coerceAtLeast(1)
             val borderStrokePx = if (isActive) activeStrokePx else style.strokeWidthPx(density)
@@ -114,9 +147,6 @@ class TabTrayAdapter(
                 strokeWidthPx = borderStrokePx,
             )
             binding.tabCardRoot.clipToOutline = style.shapeStyle != UiShapeStyle.SHARP
-            binding.tabCardHeader.setBackgroundColor(headerBg)
-            binding.tabCardHeaderDivider.setBackgroundColor(dividerColor)
-            binding.tabCardPreview.setBackgroundColor(previewBg)
 
             val initialFill = if (isActive) accentColor else previewBg
             val initialStroke = if (isActive) accentColor else dividerColor
@@ -134,18 +164,15 @@ class TabTrayAdapter(
                 strokeWidthPx = if (isActive) (1f * density).toInt().coerceAtLeast(1) else style.strokeWidthPx(density),
             )
             binding.tabCardInitial.setTextColor(initialTextColor)
-            binding.tabCardTitle.setTextColor(primaryText)
+        }
 
-            val primaryTint = ColorStateList.valueOf(primaryText)
-            val mutedTint = ColorStateList.valueOf(secondaryText)
-            ImageViewCompat.setImageTintList(binding.tabCardClose, primaryTint)
-            ImageViewCompat.setImageTintList(binding.tabCardSuspended, mutedTint)
-            ImageViewCompat.setImageTintList(binding.tabCardPlaceholder, mutedTint)
-
-            val displayTitle = resolveDisplayTitle(tab, ctx.getString(R.string.tab_untitled))
-            binding.tabCardTitle.text = displayTitle
-            binding.tabCardInitial.text = extractInitial(displayTitle, tab.url)
-            binding.tabCardSuspended.visibility = if (tab.isSuspended) View.VISIBLE else View.GONE
+        fun bindPinState(tab: TabModel) {
+            val ctx = binding.root.context
+            val density = ctx.resources.displayMetrics.density
+            val tokens = themeTokens ?: ThemeController.activeTokens(ctx)
+            val accentColor = if (showingPrivate) tokens.privateAccent ?: ContextCompat.getColor(ctx, R.color.private_accent) else tokens.accent
+            val secondaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else tokens.textSecondary
+            val style = uiSurfaceStyle ?: tokens.surfaceStyle
             if (!showingPrivate && !tab.isPrivate) {
                 binding.tabCardPin.visibility = View.VISIBLE
                 binding.tabCardPin.contentDescription = ctx.getString(
@@ -185,6 +212,38 @@ class TabTrayAdapter(
                 binding.tabCardPinBadge.visibility = View.GONE
                 binding.tabCardRoot.setOnLongClickListener(null)
             }
+        }
+
+        fun bind(tab: TabModel) {
+            boundTabId = tab.id
+            val ctx = binding.root.context
+            val density = ctx.resources.displayMetrics.density
+
+            val tokens = themeTokens ?: ThemeController.activeTokens(ctx)
+            val headerBg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_surface) else tokens.surfaceElevated
+            val previewBg = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_bg) else tokens.surface
+            val dividerColor = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_divider) else tokens.divider
+            val primaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else tokens.textPrimary
+            val secondaryText = if (showingPrivate) ContextCompat.getColor(ctx, R.color.private_chrome_text) else tokens.textSecondary
+
+            val style = uiSurfaceStyle ?: tokens.surfaceStyle
+            bindActiveState(tab)
+            binding.tabCardHeader.setBackgroundColor(headerBg)
+            binding.tabCardHeaderDivider.setBackgroundColor(dividerColor)
+            binding.tabCardPreview.setBackgroundColor(previewBg)
+            binding.tabCardTitle.setTextColor(primaryText)
+
+            val primaryTint = ColorStateList.valueOf(primaryText)
+            val mutedTint = ColorStateList.valueOf(secondaryText)
+            ImageViewCompat.setImageTintList(binding.tabCardClose, primaryTint)
+            ImageViewCompat.setImageTintList(binding.tabCardSuspended, mutedTint)
+            ImageViewCompat.setImageTintList(binding.tabCardPlaceholder, mutedTint)
+
+            val displayTitle = resolveDisplayTitle(tab, ctx.getString(R.string.tab_untitled))
+            binding.tabCardTitle.text = displayTitle
+            binding.tabCardInitial.text = extractInitial(displayTitle, tab.url)
+            binding.tabCardSuspended.visibility = if (tab.isSuspended) View.VISIBLE else View.GONE
+            bindPinState(tab)
             if (tab.isSuspended) {
                 binding.tabCardSleepBadge.setTextColor(primaryText)
                 binding.tabCardSleepBadge.background = CorsacDrawableFactory.surface(
@@ -269,12 +328,24 @@ class TabTrayAdapter(
     }
 
     companion object {
+        internal const val PAYLOAD_ACTIVE = "payload_active"
+        internal const val PAYLOAD_PIN = "payload_pin"
+
         private val DIFF_CALLBACK = object : DiffUtil.ItemCallback<TabModel>() {
             override fun areItemsTheSame(oldItem: TabModel, newItem: TabModel): Boolean =
                 oldItem.id == newItem.id
 
             override fun areContentsTheSame(oldItem: TabModel, newItem: TabModel): Boolean =
                 oldItem == newItem
+
+            override fun getChangePayload(oldItem: TabModel, newItem: TabModel): Any? =
+                if (oldItem.isPinned != newItem.isPinned &&
+                    oldItem.copy(isPinned = newItem.isPinned) == newItem
+                ) {
+                    PAYLOAD_PIN
+                } else {
+                    null
+                }
         }
     }
 }

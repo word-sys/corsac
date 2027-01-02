@@ -209,6 +209,7 @@ class BookmarksFragment : DialogFragment() {
             onMoreClick = { item, _ -> showItemActionsDialog(item) },
         )
         adapter = listAdapter
+        binding.bookmarksRecycler.setHasFixedSize(true)
         binding.bookmarksRecycler.layoutManager = LinearLayoutManager(requireContext())
         binding.bookmarksRecycler.adapter = listAdapter
         binding.bookmarksRecycler.itemAnimator = CorsacMotion.createSharpItemAnimator()

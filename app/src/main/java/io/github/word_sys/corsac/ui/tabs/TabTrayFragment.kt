@@ -98,7 +98,23 @@ class TabTrayFragment : DialogFragment() {
     private var searchExplicitVisibility: Boolean? = null
     private var updatingSearchField: Boolean = false
     private var currentSnapshot: TabStore.Snapshot = TabStore.Snapshot(emptyList(), null)
+    private data class ContainerChipSummary(
+        val id: String,
+        val name: String,
+        val colorResId: Int,
+        val count: Int,
+    )
+
+    private data class ContainerChipsKey(
+        val selectedContainerId: String?,
+        val normalCount: Int,
+        val containers: List<ContainerChipSummary>,
+        val tokens: ResolvedThemeTokens,
+    )
+
     private var containersById: Map<String, TabContainer> = emptyMap()
+    private var lastContainerChipsKey: ContainerChipsKey? = null
+    internal var containerChipRebuildCountForTesting: Int = 0
 
     private val tabsListener = TabStore.Listener { snapshot ->
         val view = _binding?.root ?: return@Listener
@@ -350,6 +366,7 @@ class TabTrayFragment : DialogFragment() {
         binding.tabTrayRecycler.adapter = null
         adapter = null
         containersById = emptyMap()
+        lastContainerChipsKey = null
         _binding = null
         super.onDestroyView()
     }
@@ -561,9 +578,37 @@ class TabTrayFragment : DialogFragment() {
         if (showingPrivate) return
         val ctx = dialog?.context ?: requireContext()
         val bar = binding.tabTrayContainerBar
+        if (selectedContainerId != null && !containersById.containsKey(selectedContainerId)) {
+            selectedContainerId = null
+        }
+        val tokens = ThemeController.activeTokens(ctx)
+        val normalCount = currentSnapshot.tabs.count { !it.isPrivate }
+        val containerCounts = HashMap<String, Int>(containers.size)
+        for (tab in currentSnapshot.tabs) {
+            if (!tab.isPrivate && tab.containerId != null) {
+                containerCounts[tab.containerId] = (containerCounts[tab.containerId] ?: 0) + 1
+            }
+        }
+        val key = ContainerChipsKey(
+            selectedContainerId = selectedContainerId,
+            normalCount = normalCount,
+            containers = containers.map { c ->
+                ContainerChipSummary(
+                    id = c.id,
+                    name = c.name,
+                    colorResId = c.colorResId,
+                    count = containerCounts[c.id] ?: 0,
+                )
+            },
+            tokens = tokens,
+        )
+        if (key == lastContainerChipsKey && bar.childCount > 0) {
+            return
+        }
+        lastContainerChipsKey = key
+        containerChipRebuildCountForTesting++
         bar.removeAllViews()
         val density = ctx.resources.displayMetrics.density
-        val tokens = ThemeController.activeTokens(ctx)
         val padH = (10 * density).toInt()
         val padV = (5 * density).toInt()
         val marginEnd = (6 * density).toInt()
@@ -574,10 +619,6 @@ class TabTrayFragment : DialogFragment() {
         val accentColor = tokens.accent
         val onAccent = tokens.onAccent
         val tileText = ContextCompat.getColor(ctx, R.color.chrome_tile_text)
-
-        if (selectedContainerId != null && !containersById.containsKey(selectedContainerId)) {
-            selectedContainerId = null
-        }
 
         fun makeChip(label: String, isSelected: Boolean, chipColor: Int): TextView {
             val strokePx = if (isSelected || tokens.showBorders) hairlinePx else 0
@@ -614,7 +655,6 @@ class TabTrayFragment : DialogFragment() {
             }
         }
 
-        val normalCount = currentSnapshot.tabs.count { !it.isPrivate }
         val allBase = ctx.getString(R.string.tab_tray_container_all)
         val allLabel = if (normalCount > 0) "$allBase ($normalCount)" else allBase
         val allChip = makeChip(
@@ -632,7 +672,7 @@ class TabTrayFragment : DialogFragment() {
         bar.addView(allChip)
 
         containers.forEach { container ->
-            val count = currentSnapshot.tabs.count { !it.isPrivate && it.containerId == container.id }
+            val count = containerCounts[container.id] ?: 0
             val label = if (count > 0) "${container.name} ($count)" else container.name
             val chipColor = ContextCompat.getColor(ctx, container.colorResId)
             val chip = makeChip(
