@@ -408,4 +408,183 @@ class GeckoRuntimeManagerTest {
         assertTrue(rejectOrAcceptYaml.contains("  cookiebanners.service.enableGlobalRules: true\n"))
         assertTrue(rejectOrAcceptYaml.contains("  cookiebanners.service.enableGlobalRules.subFrames: true\n"))
     }
+
+    @Test
+    fun esr153PerfRamBatteryPrefsEmitExpectedTierValuesAndMonotonicBudgets() {
+        val tiers = listOf(
+            GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING,
+            GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING,
+            GeckoRuntimeManager.BALANCED_TUNING,
+            GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+        )
+        for (i in 0 until tiers.lastIndex) {
+            val lower = tiers[i]
+            val higher = tiers[i + 1]
+            assertTrue(lower.mediaMemoryCachesCombinedLimitKb <= higher.mediaMemoryCachesCombinedLimitKb)
+            assertTrue(lower.skiaFontCacheSizeMb <= higher.skiaFontCacheSizeMb)
+            assertTrue(lower.jsGcMallocThresholdBaseMb <= higher.jsGcMallocThresholdBaseMb)
+            assertTrue(lower.minBackgroundTimeoutMs >= higher.minBackgroundTimeoutMs)
+            assertTrue(lower.processPriorityBackgroundGracePeriodMs <= higher.processPriorityBackgroundGracePeriodMs)
+        }
+        for (tier in tiers) {
+            assertTrue(tier.mediaCacheResumeThresholdSec <= tier.mediaCacheReadaheadLimitSec)
+        }
+
+        val ultra = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.ULTRA_LOW_RAM_TUNING,
+        )
+        assertTrue(ultra.contains("  network.http.http3.slow_start_algorithm: 1\n"))
+        assertTrue(ultra.contains("  network.http.http3.retry_different_ip_family: true\n"))
+        assertTrue(ultra.contains("  network.http.speculative-parallel-limit: 0\n"))
+        assertTrue(ultra.contains("  network.http.max-persistent-connections-per-server: 6\n"))
+        assertTrue(ultra.contains("  network.dnsCacheExpirationGracePeriod: 1800\n"))
+        assertTrue(ultra.contains("  network.ssl_tokens_cache_persistence: true\n"))
+        assertTrue(ultra.contains("  javascript.options.mem.gc_balanced_heap_limits: true\n"))
+        assertTrue(ultra.contains("  javascript.options.mem.gc_incremental_slice_ms: 5\n"))
+        assertTrue(ultra.contains("  javascript.options.mem.gc_malloc_threshold_base_mb: 16\n"))
+        assertTrue(ultra.contains("  javascript.options.mem.gc_high_frequency_small_heap_growth: 150\n"))
+        assertTrue(ultra.contains("  javascript.options.mem.gc_low_frequency_heap_growth: 120\n"))
+        assertTrue(ultra.contains("  javascript.options.mem.nursery_eager_collection_threshold_kb: 128\n"))
+        assertTrue(ultra.contains("  gfx.content.skia-font-cache-size: 2\n"))
+        assertTrue(ultra.contains("  image.mem.shared.unmap.min_expiration_ms: 15000\n"))
+        assertTrue(ultra.contains("  nglayout.initialpaint.delay_in_oopif: 5\n"))
+        assertTrue(ultra.contains("  media.memory_caches_combined_limit_kb: 16384\n"))
+        assertTrue(ultra.contains("  media.cache_readahead_limit: 20\n"))
+        assertTrue(ultra.contains("  media.cache_resume_threshold: 10\n"))
+        assertTrue(ultra.contains("  dom.min_background_timeout_value: 2000\n"))
+        assertTrue(ultra.contains("  dom.ipc.processPriorityManager.backgroundGracePeriodMS: 1000\n"))
+
+        val legacy = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.LEGACY_LOW_RAM_TUNING,
+        )
+        assertTrue(legacy.contains("  network.http.speculative-parallel-limit: 0\n"))
+        assertTrue(legacy.contains("  javascript.options.mem.gc_balanced_heap_limits: true\n"))
+        assertTrue(legacy.contains("  javascript.options.mem.gc_malloc_threshold_base_mb: 24\n"))
+        assertTrue(legacy.contains("  gfx.content.skia-font-cache-size: 3\n"))
+        assertTrue(legacy.contains("  image.mem.shared.unmap.min_expiration_ms: 25000\n"))
+        assertTrue(legacy.contains("  media.memory_caches_combined_limit_kb: 32768\n"))
+        assertTrue(legacy.contains("  media.cache_readahead_limit: 30\n"))
+        assertTrue(legacy.contains("  media.cache_resume_threshold: 15\n"))
+        assertTrue(legacy.contains("  dom.min_background_timeout_value: 1500\n"))
+        assertTrue(legacy.contains("  dom.ipc.processPriorityManager.backgroundGracePeriodMS: 1500\n"))
+
+        val balanced = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.BALANCED_TUNING,
+        )
+        assertTrue(balanced.contains("  network.http.speculative-parallel-limit: 6\n"))
+        assertTrue(balanced.contains("  javascript.options.mem.gc_balanced_heap_limits: false\n"))
+        assertTrue(balanced.contains("  javascript.options.mem.gc_malloc_threshold_base_mb: 32\n"))
+        assertTrue(balanced.contains("  gfx.content.skia-font-cache-size: 5\n"))
+        assertTrue(balanced.contains("  media.memory_caches_combined_limit_kb: 65536\n"))
+        assertTrue(balanced.contains("  dom.ipc.processPriorityManager.backgroundGracePeriodMS: 2500\n"))
+
+        val modern = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+        )
+        assertTrue(modern.contains("  network.http.speculative-parallel-limit: 12\n"))
+        assertTrue(modern.contains("  network.http.max-persistent-connections-per-server: 8\n"))
+        assertTrue(modern.contains("  javascript.options.mem.gc_balanced_heap_limits: false\n"))
+        assertTrue(modern.contains("  javascript.options.mem.gc_incremental_slice_ms: 4\n"))
+        assertTrue(modern.contains("  javascript.options.mem.gc_malloc_threshold_base_mb: 38\n"))
+        assertTrue(modern.contains("  javascript.options.mem.gc_high_frequency_small_heap_growth: 300\n"))
+        assertTrue(modern.contains("  javascript.options.mem.gc_low_frequency_heap_growth: 150\n"))
+        assertTrue(modern.contains("  javascript.options.mem.nursery_eager_collection_threshold_kb: 512\n"))
+        assertTrue(modern.contains("  gfx.content.skia-font-cache-size: 8\n"))
+        assertTrue(modern.contains("  image.mem.shared.unmap.min_expiration_ms: 60000\n"))
+        assertTrue(modern.contains("  media.memory_caches_combined_limit_kb: 131072\n"))
+        assertTrue(modern.contains("  media.cache_readahead_limit: 60\n"))
+        assertTrue(modern.contains("  media.cache_resume_threshold: 30\n"))
+        assertTrue(modern.contains("  dom.min_background_timeout_value: 1000\n"))
+        assertTrue(modern.contains("  dom.ipc.processPriorityManager.backgroundGracePeriodMS: 3000\n"))
+    }
+
+    @Test
+    fun speculativeLimitAndSslTokenPersistenceRespectPrivacyAndProxyGates() {
+        val defaultModern = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+        )
+        assertTrue(defaultModern.contains("  network.http.speculative-parallel-limit: 12\n"))
+        assertTrue(defaultModern.contains("  network.ssl_tokens_cache_persistence: true\n"))
+
+        val privateYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            privateOnly = true,
+        )
+        assertTrue(privateYaml.contains("  network.http.speculative-parallel-limit: 0\n"))
+        assertTrue(privateYaml.contains("  network.ssl_tokens_cache_persistence: false\n"))
+
+        val rfpYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            resistFingerprinting = true,
+        )
+        assertTrue(rfpYaml.contains("  network.http.speculative-parallel-limit: 0\n"))
+        assertTrue(rfpYaml.contains("  network.ssl_tokens_cache_persistence: false\n"))
+
+        val proxyYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            proxyConfig = io.github.word_sys.corsac.storage.ProxyConfig(
+                mode = io.github.word_sys.corsac.storage.ProxyConfig.MODE_ORBOT,
+            ),
+        )
+        assertTrue(proxyYaml.contains("  network.http.speculative-parallel-limit: 0\n"))
+        assertTrue(proxyYaml.contains("  network.ssl_tokens_cache_persistence: true\n"))
+
+        val clearOnQuitYaml = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            tuning = GeckoRuntimeManager.MODERN_HIGH_RAM_TUNING,
+            clearDataOnQuit = true,
+        )
+        assertTrue(clearOnQuitYaml.contains("  network.http.speculative-parallel-limit: 12\n"))
+        assertTrue(clearOnQuitYaml.contains("  network.ssl_tokens_cache_persistence: false\n"))
+    }
+
+    @Test
+    fun webRenderPboUploadsIsGatedToModernAndXclipseGpus() {
+        val modernAuto = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            gpuProfile = GpuProfile.MODERN_GPU,
+        )
+        val xclipseAuto = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            gpuProfile = GpuProfile.SAMSUNG_XCLIPSE,
+        )
+        val modernHardware = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            gpuProfile = GpuProfile.MODERN_GPU,
+            graphicsCompatibilityMode = io.github.word_sys.corsac.storage.CorsacPreferences.GRAPHICS_MODE_HARDWARE,
+        )
+        val modernSoftware = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            gpuProfile = GpuProfile.MODERN_GPU,
+            graphicsCompatibilityMode = io.github.word_sys.corsac.storage.CorsacPreferences.GRAPHICS_MODE_SOFTWARE,
+        )
+        val adreno3xx = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            gpuProfile = GpuProfile.LEGACY_ADRENO_3XX,
+        )
+        val maliMidgard = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            gpuProfile = GpuProfile.LEGACY_MALI_MIDGARD,
+        )
+        val swgl = GeckoRuntimeManager.buildRuntimeConfigYaml(
+            sendDoNotTrack = false,
+            gpuProfile = GpuProfile.SWGL_FALLBACK_GPU,
+        )
+
+        assertTrue(modernAuto.contains("  gfx.webrender.pbo-uploads: true\n"))
+        assertTrue(xclipseAuto.contains("  gfx.webrender.pbo-uploads: true\n"))
+        assertTrue(modernHardware.contains("  gfx.webrender.pbo-uploads: true\n"))
+        assertTrue(modernSoftware.contains("  gfx.webrender.pbo-uploads: false\n"))
+        assertTrue(adreno3xx.contains("  gfx.webrender.pbo-uploads: false\n"))
+        assertTrue(maliMidgard.contains("  gfx.webrender.pbo-uploads: false\n"))
+        assertTrue(swgl.contains("  gfx.webrender.pbo-uploads: false\n"))
+    }
 }

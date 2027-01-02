@@ -40,6 +40,7 @@ data class GpuRuntimePolicy(
     val webRenderAllowPartialPresentBufferAge: Boolean,
     val canvasAccelerated: Boolean,
     val canvasAcceleratedAsyncPresent: Boolean,
+    val webRenderPboUploads: Boolean = false,
 )
 
 object GpuCompatibilityDetector {
@@ -104,6 +105,7 @@ object GpuCompatibilityDetector {
                 webRenderAllowPartialPresentBufferAge = false,
                 canvasAccelerated = false,
                 canvasAcceleratedAsyncPresent = false,
+                webRenderPboUploads = false,
             )
         }
         val autoPolicy = when (profile) {
@@ -155,6 +157,7 @@ object GpuCompatibilityDetector {
                 webRenderAllowPartialPresentBufferAge = tuning.webRenderAllowPartialPresentBufferAge,
                 canvasAccelerated = true,
                 canvasAcceleratedAsyncPresent = true,
+                webRenderPboUploads = true,
             )
             GpuProfile.MODERN_GPU -> GpuRuntimePolicy(
                 forceSoftwareWebRender = false,
@@ -166,6 +169,7 @@ object GpuCompatibilityDetector {
                 webRenderAllowPartialPresentBufferAge = tuning.webRenderAllowPartialPresentBufferAge,
                 canvasAccelerated = true,
                 canvasAcceleratedAsyncPresent = true,
+                webRenderPboUploads = true,
             )
         }
         return if (normalizedMode == CorsacPreferences.GRAPHICS_MODE_HARDWARE) {

@@ -90,6 +90,22 @@ class GeckoRuntimeManager(context: Context) {
         val jsGcAllocationThresholdMb: Int = 27,
         val scriptDelazificationStrategy: Int = 255,
         val httpMaxConnections: Int = 128,
+        val speculativeParallelLimit: Int = 6,
+        val httpMaxPersistentConnectionsPerServer: Int = 6,
+        val dnsCacheExpirationGracePeriodSeconds: Int = 1800,
+        val jsGcBalancedHeapLimits: Boolean = false,
+        val jsGcIncrementalSliceMs: Int = 5,
+        val jsGcMallocThresholdBaseMb: Int = 32,
+        val jsGcHighFrequencySmallHeapGrowth: Int = 250,
+        val jsGcLowFrequencyHeapGrowth: Int = 140,
+        val jsNurseryEagerCollectionThresholdKb: Int = 256,
+        val skiaFontCacheSizeMb: Int = 5,
+        val imageSharedUnmapMinExpirationMs: Int = 45000,
+        val mediaMemoryCachesCombinedLimitKb: Int = 65536,
+        val mediaCacheReadaheadLimitSec: Int = 45,
+        val mediaCacheResumeThresholdSec: Int = 25,
+        val minBackgroundTimeoutMs: Int = 1000,
+        val processPriorityBackgroundGracePeriodMs: Int = 2500,
     )
 
     data class TrackingProtectionConfig(
@@ -294,7 +310,8 @@ class GeckoRuntimeManager(context: Context) {
             key == CorsacPreferences.KEY_PROXY_MODE ||
             key == CorsacPreferences.KEY_PROXY_HOST ||
             key == CorsacPreferences.KEY_PROXY_PORT ||
-            key == CorsacPreferences.KEY_PROXY_NO_PROXY
+            key == CorsacPreferences.KEY_PROXY_NO_PROXY ||
+            key == CorsacPreferences.KEY_CLEAR_ON_QUIT
         ) {
             persistRuntimeConfigPrefs(prefs)
             val livePrefs = buildLivePrefsForKey(key, prefs, appContext)
@@ -368,6 +385,7 @@ class GeckoRuntimeManager(context: Context) {
                 graphicsCompatibilityMode = prefs.graphicsCompatibilityMode,
                 av1VideoCodecPolicy = prefs.av1VideoCodecPolicy,
                 cookieBannerMode = prefs.cookieBannerMode,
+                clearDataOnQuit = prefs.clearDataOnQuitEnabled,
             )
             val tuning = resolveDeviceTuningProfile(appContext, prefs.enginePerformanceMode)
             val gpuProfile = GpuCompatibilityDetector.getInMemoryCached()?.profile ?: GpuProfile.MODERN_GPU
@@ -726,6 +744,7 @@ class GeckoRuntimeManager(context: Context) {
             graphicsCompatibilityMode = prefs.graphicsCompatibilityMode,
             av1VideoCodecPolicy = prefs.av1VideoCodecPolicy,
             cookieBannerMode = prefs.cookieBannerMode,
+            clearDataOnQuit = prefs.clearDataOnQuitEnabled,
         )
     }
 
@@ -752,6 +771,7 @@ class GeckoRuntimeManager(context: Context) {
         graphicsCompatibilityMode: String = prefs.graphicsCompatibilityMode,
         av1VideoCodecPolicy: String = prefs.av1VideoCodecPolicy,
         cookieBannerMode: String = prefs.cookieBannerMode,
+        clearDataOnQuit: Boolean = prefs.clearDataOnQuitEnabled,
     ) {
         runCatching {
             configWriteExecutor.execute {
@@ -770,6 +790,7 @@ class GeckoRuntimeManager(context: Context) {
                         graphicsCompatibilityMode = graphicsCompatibilityMode,
                         av1VideoCodecPolicy = av1VideoCodecPolicy,
                         cookieBannerMode = cookieBannerMode,
+                        clearDataOnQuit = clearDataOnQuit,
                     )
                 }
             }
@@ -872,6 +893,7 @@ class GeckoRuntimeManager(context: Context) {
         graphicsCompatibilityMode: String = CorsacPreferences.GRAPHICS_MODE_AUTO,
         av1VideoCodecPolicy: String = CorsacPreferences.AV1_POLICY_HARDWARE_ONLY,
         cookieBannerMode: String = CorsacPreferences.COOKIE_BANNER_OFF,
+        clearDataOnQuit: Boolean = false,
     ): File {
         val tuning = resolveDeviceTuningProfile(appContext, performanceMode)
         val cachedGpu = GpuCompatibilityDetector.getInMemoryCached()
@@ -893,6 +915,7 @@ class GeckoRuntimeManager(context: Context) {
                 hasHardwareAv1Decoder = cachedMedia.hasHardwareAv1Decoder,
                 av1VideoCodecPolicy = av1VideoCodecPolicy,
                 cookieBannerMode = cookieBannerMode,
+                clearDataOnQuit = clearDataOnQuit,
             )
             val cachedFile = cachedConfigFile
             if (cachedFile != null && cachedConfigYaml == fastYaml) {
@@ -918,6 +941,7 @@ class GeckoRuntimeManager(context: Context) {
                 hasHardwareAv1Decoder = hasHardwareAv1,
                 av1VideoCodecPolicy = av1VideoCodecPolicy,
                 cookieBannerMode = cookieBannerMode,
+                clearDataOnQuit = clearDataOnQuit,
             )
             synchronized(configFileLock) {
                 val cachedFile = cachedConfigFile
@@ -1053,6 +1077,22 @@ class GeckoRuntimeManager(context: Context) {
             jsGcAllocationThresholdMb = 12,
             scriptDelazificationStrategy = 0,
             httpMaxConnections = 64,
+            speculativeParallelLimit = 0,
+            httpMaxPersistentConnectionsPerServer = 6,
+            dnsCacheExpirationGracePeriodSeconds = 1800,
+            jsGcBalancedHeapLimits = true,
+            jsGcIncrementalSliceMs = 5,
+            jsGcMallocThresholdBaseMb = 16,
+            jsGcHighFrequencySmallHeapGrowth = 150,
+            jsGcLowFrequencyHeapGrowth = 120,
+            jsNurseryEagerCollectionThresholdKb = 128,
+            skiaFontCacheSizeMb = 2,
+            imageSharedUnmapMinExpirationMs = 15000,
+            mediaMemoryCachesCombinedLimitKb = 16384,
+            mediaCacheReadaheadLimitSec = 20,
+            mediaCacheResumeThresholdSec = 10,
+            minBackgroundTimeoutMs = 2000,
+            processPriorityBackgroundGracePeriodMs = 1000,
         )
 
         internal val LEGACY_LOW_RAM_TUNING = EngineTuningProfile(
@@ -1102,6 +1142,22 @@ class GeckoRuntimeManager(context: Context) {
             jsGcAllocationThresholdMb = 16,
             scriptDelazificationStrategy = 0,
             httpMaxConnections = 96,
+            speculativeParallelLimit = 0,
+            httpMaxPersistentConnectionsPerServer = 6,
+            dnsCacheExpirationGracePeriodSeconds = 1800,
+            jsGcBalancedHeapLimits = true,
+            jsGcIncrementalSliceMs = 5,
+            jsGcMallocThresholdBaseMb = 24,
+            jsGcHighFrequencySmallHeapGrowth = 200,
+            jsGcLowFrequencyHeapGrowth = 125,
+            jsNurseryEagerCollectionThresholdKb = 192,
+            skiaFontCacheSizeMb = 3,
+            imageSharedUnmapMinExpirationMs = 25000,
+            mediaMemoryCachesCombinedLimitKb = 32768,
+            mediaCacheReadaheadLimitSec = 30,
+            mediaCacheResumeThresholdSec = 15,
+            minBackgroundTimeoutMs = 1500,
+            processPriorityBackgroundGracePeriodMs = 1500,
         )
 
         internal val MODERN_HIGH_RAM_TUNING = EngineTuningProfile(
@@ -1153,6 +1209,22 @@ class GeckoRuntimeManager(context: Context) {
             jsGcAllocationThresholdMb = 27,
             scriptDelazificationStrategy = 255,
             httpMaxConnections = 128,
+            speculativeParallelLimit = 12,
+            httpMaxPersistentConnectionsPerServer = 8,
+            dnsCacheExpirationGracePeriodSeconds = 1800,
+            jsGcBalancedHeapLimits = false,
+            jsGcIncrementalSliceMs = 4,
+            jsGcMallocThresholdBaseMb = 38,
+            jsGcHighFrequencySmallHeapGrowth = 300,
+            jsGcLowFrequencyHeapGrowth = 150,
+            jsNurseryEagerCollectionThresholdKb = 512,
+            skiaFontCacheSizeMb = 8,
+            imageSharedUnmapMinExpirationMs = 60000,
+            mediaMemoryCachesCombinedLimitKb = 131072,
+            mediaCacheReadaheadLimitSec = 60,
+            mediaCacheResumeThresholdSec = 30,
+            minBackgroundTimeoutMs = 1000,
+            processPriorityBackgroundGracePeriodMs = 3000,
         )
 
         internal val BALANCED_TUNING = EngineTuningProfile(
@@ -1202,6 +1274,22 @@ class GeckoRuntimeManager(context: Context) {
             jsGcAllocationThresholdMb = 24,
             scriptDelazificationStrategy = 255,
             httpMaxConnections = 128,
+            speculativeParallelLimit = 6,
+            httpMaxPersistentConnectionsPerServer = 6,
+            dnsCacheExpirationGracePeriodSeconds = 1800,
+            jsGcBalancedHeapLimits = false,
+            jsGcIncrementalSliceMs = 5,
+            jsGcMallocThresholdBaseMb = 32,
+            jsGcHighFrequencySmallHeapGrowth = 250,
+            jsGcLowFrequencyHeapGrowth = 140,
+            jsNurseryEagerCollectionThresholdKb = 256,
+            skiaFontCacheSizeMb = 5,
+            imageSharedUnmapMinExpirationMs = 45000,
+            mediaMemoryCachesCombinedLimitKb = 65536,
+            mediaCacheReadaheadLimitSec = 45,
+            mediaCacheResumeThresholdSec = 25,
+            minBackgroundTimeoutMs = 1000,
+            processPriorityBackgroundGracePeriodMs = 2500,
         )
 
         internal fun shouldWarmUpOnUrlTap(
@@ -1484,6 +1572,8 @@ class GeckoRuntimeManager(context: Context) {
             hasHardwareAv1Decoder: Boolean = false,
             av1VideoCodecPolicy: String = CorsacPreferences.AV1_POLICY_HARDWARE_ONLY,
             cookieBannerMode: String = CorsacPreferences.COOKIE_BANNER_OFF,
+            privateOnly: Boolean = false,
+            clearDataOnQuit: Boolean = false,
         ): String {
             val webrtc = mapWebRtcPolicy(webrtcPolicy)
             val refererTrim = mapRefererTrimmingPolicy(refererTrimmingPolicy)
@@ -1491,6 +1581,13 @@ class GeckoRuntimeManager(context: Context) {
             val enableBackdropFilter = tuning.backdropFilterEnabled && !reduceVisualEffects
             val enableScrollDrivenAnimations = tuning.scrollDrivenAnimationsEnabled && !reduceVisualEffects
             val enableJit = !hardenedJsNoJit
+            val effectiveSpeculativeParallelLimit =
+                if (privateOnly || resistFingerprinting || proxyConfig.mode != ProxyConfig.MODE_SYSTEM) {
+                    0
+                } else {
+                    tuning.speculativeParallelLimit
+                }
+            val sslTokensCachePersistence = !privateOnly && !resistFingerprinting && !clearDataOnQuit
             val enableAv1 = MediaCodecCapabilityDetector.resolveAv1Enabled(
                 policy = av1VideoCodecPolicy,
                 hasHardwareAv1Decoder = hasHardwareAv1Decoder,
@@ -1534,12 +1631,18 @@ class GeckoRuntimeManager(context: Context) {
                 "  image.mem.surfacecache.max_size_kb: ${tuning.imageSurfaceCacheMaxKb}\n" +
                 "  image.mem.surfacecache.min_expiration_ms: ${tuning.imageSurfaceCacheMinExpirationMs}\n" +
                 "  image.mem.surfacecache.discard_factor: ${tuning.imageSurfaceCacheDiscardFactor}\n" +
+                "  image.mem.shared.unmap.min_expiration_ms: ${tuning.imageSharedUnmapMinExpirationMs}\n" +
                 "  media.memory_cache_max_size: ${tuning.mediaMemoryCacheMaxKb}\n" +
+                "  media.memory_caches_combined_limit_kb: ${tuning.mediaMemoryCachesCombinedLimitKb}\n" +
+                "  media.cache_readahead_limit: ${tuning.mediaCacheReadaheadLimitSec}\n" +
+                "  media.cache_resume_threshold: ${tuning.mediaCacheResumeThresholdSec}\n" +
                 "  media.suspend-bkgnd-video.enabled: true\n" +
                 "  media.suspend-bkgnd-video.delay-ms: ${tuning.suspendBackgroundVideoDelayMs}\n" +
                 "  media.av1.enabled: $enableAv1\n" +
                 "  browser.sessionhistory.max_total_viewers: ${tuning.bfcacheMaxTotalViewers}\n" +
                 "  dom.timeout.throttling_delay: ${tuning.backgroundTimeoutThrottlingDelayMs}\n" +
+                "  dom.min_background_timeout_value: ${tuning.minBackgroundTimeoutMs}\n" +
+                "  dom.ipc.processPriorityManager.backgroundGracePeriodMS: ${tuning.processPriorityBackgroundGracePeriodMs}\n" +
                 "  dom.script_loader.bytecode_cache.enabled: true\n" +
                 "  dom.script_loader.bytecode_cache.strategy: ${tuning.jsBytecodeCacheStrategy}\n" +
                 "  dom.script_loader.delazification.strategy: ${tuning.scriptDelazificationStrategy}\n" +
@@ -1550,12 +1653,18 @@ class GeckoRuntimeManager(context: Context) {
                 "  dom.script_loader.disk_cache_delay_ms: ${tuning.scriptDiskCacheDelayMs}\n" +
                 "  network.buffer.cache.size: ${tuning.networkBufferCacheSize}\n" +
                 "  network.http.max-connections: ${tuning.httpMaxConnections}\n" +
+                "  network.http.max-persistent-connections-per-server: ${tuning.httpMaxPersistentConnectionsPerServer}\n" +
+                "  network.http.speculative-parallel-limit: $effectiveSpeculativeParallelLimit\n" +
                 "  network.dnsCacheEntries: ${tuning.dnsCacheEntries}\n" +
                 "  network.dnsCacheExpiration: ${tuning.dnsCacheExpirationSeconds}\n" +
+                "  network.dnsCacheExpirationGracePeriod: ${tuning.dnsCacheExpirationGracePeriodSeconds}\n" +
+                "  network.ssl_tokens_cache_persistence: $sslTokensCachePersistence\n" +
                 "  layout.css.backdrop-filter.enabled: $enableBackdropFilter\n" +
                 "  layout.css.scroll-driven-animations.enabled: $enableScrollDrivenAnimations\n" +
                 "  network.http.http3.enable: true\n" +
                 "  network.http.http3.enable_0rtt: true\n" +
+                "  network.http.http3.slow_start_algorithm: 1\n" +
+                "  network.http.http3.retry_different_ip_family: true\n" +
                 "  network.early-hints.enabled: true\n" +
                 webRenderModeLine +
                 programBinaryDiskLine +
@@ -1563,7 +1672,10 @@ class GeckoRuntimeManager(context: Context) {
                 "  gfx.webrender.precache-shaders: ${gpuPolicy.webRenderPrecacheShaders}\n" +
                 "  gfx.webrender.max-partial-present-rects: ${gpuPolicy.webRenderMaxPartialPresentRects}\n" +
                 "  gfx.webrender.allow-partial-present-buffer-age: ${gpuPolicy.webRenderAllowPartialPresentBufferAge}\n" +
+                "  gfx.webrender.pbo-uploads: ${gpuPolicy.webRenderPboUploads}\n" +
+                "  gfx.content.skia-font-cache-size: ${tuning.skiaFontCacheSizeMb}\n" +
                 "  nglayout.initialpaint.delay: ${tuning.initialPaintDelayMs}\n" +
+                "  nglayout.initialpaint.delay_in_oopif: ${tuning.initialPaintDelayMs}\n" +
                 "  apz.overscroll.enabled: true\n" +
                 "  gfx.downloadable_fonts.enabled: ${!blockWebFonts}\n" +
                 "  permissions.default.image: $imageDefault\n" +
@@ -1577,6 +1689,12 @@ class GeckoRuntimeManager(context: Context) {
                 "  javascript.options.mem.gc_parallel_marking: ${tuning.jsGcParallelMarking}\n" +
                 "  javascript.options.mem.gc_parallel_marking_threshold_mb: ${tuning.jsGcParallelMarkingThresholdMb}\n" +
                 "  javascript.options.mem.gc_max_parallel_marking_threads: ${tuning.jsGcMaxParallelMarkingThreads}\n" +
+                "  javascript.options.mem.gc_balanced_heap_limits: ${tuning.jsGcBalancedHeapLimits}\n" +
+                "  javascript.options.mem.gc_incremental_slice_ms: ${tuning.jsGcIncrementalSliceMs}\n" +
+                "  javascript.options.mem.gc_malloc_threshold_base_mb: ${tuning.jsGcMallocThresholdBaseMb}\n" +
+                "  javascript.options.mem.gc_high_frequency_small_heap_growth: ${tuning.jsGcHighFrequencySmallHeapGrowth}\n" +
+                "  javascript.options.mem.gc_low_frequency_heap_growth: ${tuning.jsGcLowFrequencyHeapGrowth}\n" +
+                "  javascript.options.mem.nursery_eager_collection_threshold_kb: ${tuning.jsNurseryEagerCollectionThresholdKb}\n" +
                 "  javascript.options.mem.nursery.min_kb: ${tuning.jsNurseryMinKb}\n" +
                 "  javascript.options.mem.nursery.max_kb: ${tuning.jsNurseryMaxKb}\n" +
                 "  javascript.options.mem.gc_allocation_threshold_mb: ${tuning.jsGcAllocationThresholdMb}\n" +
