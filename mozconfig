@@ -17,6 +17,16 @@ ac_add_options --disable-geckodriver
 ac_add_options --disable-debug-js-modules
 ac_add_options --disable-webspeech
 ac_add_options --disable-parental-controls
+# Strip unused desktop, enterprise, and automation subsystems (keeps WebExtensions, PDF.js, Print, Reader, WebRTC, Accessibility, DevTools RDP).
+ac_add_options --disable-webdriver
+ac_add_options --disable-negotiateauth
+ac_add_options --disable-real-time-tracing
+ac_add_options --disable-backgroundtasks
+ac_add_options --disable-pref-extensions
+ac_add_options --disable-system-policies
+ac_add_options --disable-system-preferences
+ac_add_options --disable-legacy-profile-creation
+ac_add_options --disable-system-extension-dirs
 
 export MOZ_TELEMETRY_REPORTING=
 export MOZ_APP_DISPLAYNAME=Corsac
