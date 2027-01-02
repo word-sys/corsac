@@ -33,16 +33,18 @@ export MOZ_APP_DISPLAYNAME=Corsac
 
 ac_add_options --enable-release
 ac_add_options --disable-debug
-CORSAC_OPT_FLAGS="-O3 -mfpu=neon -mthumb -mtune=cortex-a53 -fomit-frame-pointer"
+CORSAC_OPT_FLAGS="-O3 -mfpu=neon -mthumb -mtune=cortex-a53 -fomit-frame-pointer -fno-semantic-interposition"
 ac_add_options --enable-linker=lld
 ac_add_options --enable-strip
 ac_add_options --disable-debug-symbols
 ac_add_options --with-android-min-sdk=23
 ac_add_options --with-android-version=23
-# Clang 21.1.8 + Rust 1.94.1 (LLVM 21.1.8) cross-language ThinLTO + lld layout tuning.
+ac_add_options --num-content-services=10
+# Clang 21.1.8 + Rust 1.94.1 (LLVM 21.1.8) cross-language ThinLTO, NEON Rust SIMD, and lld layout tuning.
 ac_add_options --enable-lto=cross
+ac_add_options --enable-rust-simd
 # Keep APS2 packed relocations (API 23+); never enable DT_RELR (API 28+).
-export LDFLAGS="-Wl,--icf=safe -Wl,-z,keep-text-section-prefix -Wl,--pack-dyn-relocs=android -Wl,-O2 -Wl,--thinlto-jobs=4"
+export LDFLAGS="-Wl,--lto-O3 -Wl,--icf=safe -Wl,-z,keep-text-section-prefix -Wl,--pack-dyn-relocs=android -Wl,-O2 -Wl,--thinlto-jobs=4"
 
 if [ -n "${CORSAC_PGO_PROFILE:-}" ] && [ -f "$CORSAC_PGO_PROFILE" ]; then
   ac_add_options --enable-profile-use=cross
