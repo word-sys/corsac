@@ -16,7 +16,6 @@ import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Base64
-import android.webkit.CookieManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.github.word_sys.corsac.extensions.ExtensionInstaller
@@ -27,9 +26,9 @@ import io.github.word_sys.corsac.util.IdnUrlGuard
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.net.HttpURLConnection
-import java.net.URL
 import java.net.URLDecoder
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -40,15 +39,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoWebExecutor
+import org.mozilla.geckoview.WebRequest
 import org.mozilla.geckoview.WebResponse
 
 class CorsacDownloadManager(
     context: Context,
     private val database: CorsacDatabase,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
+    private val runtimeProvider: () -> GeckoRuntime? = { null },
 ) {
     private val appContext = context.applicationContext
     private val managerScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private val webExecutorLock = Any()
+    private var cachedRuntime: GeckoRuntime? = null
+    private var cachedExecutor: GeckoWebExecutor? = null
 
     var onXpiResponse: ((WebResponse) -> Boolean)? = null
 
@@ -57,6 +63,8 @@ class CorsacDownloadManager(
         val contentLength: Long,
         val inputStream: InputStream,
         val closeable: () -> Unit,
+        val mimeType: String? = null,
+        val contentDisposition: String? = null,
     )
 
     private class ActiveDownloadControl(
@@ -80,13 +88,14 @@ class CorsacDownloadManager(
         mimeType: String?,
     ) -> Pair<String, String>?)? = null
     internal var availableStorageBytesProvider: () -> Long = ::queryAvailableStorageBytes
-    internal var httpStreamOpener: (
+    internal var geckoWebFetcher: ((request: WebRequest, flags: Int) -> WebResponse?)? = null
+    internal var httpStreamOpener: ((
         url: String,
         rangeStart: Long,
         userAgent: String?,
         referer: String?,
         cookie: String?,
-    ) -> HttpStreamResponse = ::openHttpUrlConnection
+    ) -> HttpStreamResponse)? = null
 
     fun getTransferSpeedBps(rowId: Long): Long = activeDownloads[rowId]?.bytesPerSecond ?: 0L
 
@@ -129,6 +138,7 @@ class CorsacDownloadManager(
         response: WebResponse,
         referer: String? = null,
         userAgent: String? = null,
+        isPrivate: Boolean = false,
     ): DownloadOutcome? {
         val headers = response.headers
         val contentType = findHeader(headers, "content-type")
@@ -171,7 +181,7 @@ class CorsacDownloadManager(
                 )
             }
             lowerUri.startsWith("http://") || lowerUri.startsWith("https://") -> {
-                enqueueSystemDownload(
+                streamNewHttpDownload(
                     url = response.uri,
                     filename = filename,
                     mimeType = contentType,
@@ -179,6 +189,7 @@ class CorsacDownloadManager(
                     userAgent = effectiveUserAgent,
                     referer = effectiveReferer,
                     cookie = cookieHeader,
+                    isPrivate = isPrivate,
                 )
             }
             else -> {
@@ -191,16 +202,19 @@ class CorsacDownloadManager(
         url: String,
         referer: String? = null,
         userAgent: String? = null,
+        isPrivate: Boolean = false,
     ): DownloadOutcome = enqueueUrlDownload(
         url = url,
         referer = referer,
         userAgent = userAgent,
+        isPrivate = isPrivate,
     )
 
     suspend fun enqueueUrlDownload(
         url: String,
         referer: String? = null,
         userAgent: String? = null,
+        isPrivate: Boolean = false,
     ): DownloadOutcome {
         val lower = url.lowercase(Locale.ROOT)
         if (lower.startsWith("data:")) {
@@ -212,15 +226,15 @@ class CorsacDownloadManager(
         if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
             return DownloadOutcome.Failed(filename)
         }
-        val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
-        return enqueueSystemDownload(
+        return streamNewHttpDownload(
             url = url,
             filename = filename,
             mimeType = null,
             totalBytes = -1L,
             userAgent = userAgent,
             referer = referer,
-            cookie = cookie,
+            cookie = null,
+            isPrivate = isPrivate,
         )
     }
 
@@ -287,8 +301,14 @@ class CorsacDownloadManager(
 
         var httpResponse: HttpStreamResponse? = null
         try {
-            val cookie = runCatching { CookieManager.getInstance().getCookie(entity.url) }.getOrNull()
-            val response = httpStreamOpener(entity.url, 0L, null, null, cookie)
+            val response = openHttpStream(
+                url = entity.url,
+                rangeStart = 0L,
+                userAgent = null,
+                referer = null,
+                cookie = null,
+                isPrivate = false,
+            )
             httpResponse = response
             if (response.responseCode != HttpURLConnection.HTTP_OK &&
                 response.responseCode != HttpURLConnection.HTTP_PARTIAL
@@ -365,8 +385,14 @@ class CorsacDownloadManager(
 
         var httpResponse: HttpStreamResponse? = null
         try {
-            val cookie = runCatching { CookieManager.getInstance().getCookie(entity.url) }.getOrNull()
-            val response = httpStreamOpener(entity.url, existingBytes, null, null, cookie)
+            val response = openHttpStream(
+                url = entity.url,
+                rangeStart = existingBytes,
+                userAgent = null,
+                referer = null,
+                cookie = null,
+                isPrivate = false,
+            )
             httpResponse = response
 
             val append: Boolean
@@ -467,87 +493,6 @@ class CorsacDownloadManager(
         return File(dir, "part_$rowId.tmp")
     }
 
-    private suspend fun enqueueSystemDownload(
-        url: String,
-        filename: String,
-        mimeType: String?,
-        totalBytes: Long,
-        userAgent: String?,
-        referer: String?,
-        cookie: String?,
-    ): DownloadOutcome = withContext(ioDispatcher) {
-        val storageCheck = evaluateAvailableStorage(totalBytes, availableStorageBytesProvider())
-        if (!storageCheck.hasEnoughSpace) {
-            return@withContext DownloadOutcome.InsufficientStorage(
-                filename = filename,
-                requiredBytes = storageCheck.requiredBytes,
-                availableBytes = storageCheck.availableBytes,
-            )
-        }
-        val hasCustomFolder = !customDownloadTreeUriProvider().isNullOrBlank() ||
-            legacyOutputDirOverride != null
-        if (hasCustomFolder) {
-            return@withContext streamNewHttpDownload(
-                url = url,
-                filename = filename,
-                mimeType = mimeType,
-                totalBytes = totalBytes,
-                userAgent = userAgent,
-                referer = referer,
-                cookie = cookie,
-            )
-        }
-        val dm = appContext.getSystemService(Context.DOWNLOAD_SERVICE) as? DownloadManager
-            ?: return@withContext DownloadOutcome.Failed(filename)
-        return@withContext runCatching {
-            val request = DownloadManager.Request(Uri.parse(url)).apply {
-                setTitle(filename)
-                if (!mimeType.isNullOrBlank()) {
-                    setMimeType(mimeType)
-                }
-                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, filename)
-                if (!userAgent.isNullOrBlank()) {
-                    addRequestHeader("User-Agent", userAgent)
-                }
-                if (!referer.isNullOrBlank()) {
-                    addRequestHeader("Referer", referer)
-                }
-                if (!cookie.isNullOrBlank()) {
-                    addRequestHeader("Cookie", cookie)
-                }
-            }
-            val systemId = dm.enqueue(request)
-            val rowId = insertDownloadRow(
-                systemDownloadId = systemId,
-                url = url,
-                filename = filename,
-                mimeType = mimeType,
-                contentUri = null,
-                totalBytes = totalBytes,
-                downloadedBytes = 0L,
-                status = DownloadEntity.STATUS_RUNNING,
-            )
-            DownloadOutcome.Enqueued(
-                rowId = rowId,
-                systemDownloadId = systemId,
-                filename = filename,
-            )
-        }.getOrElse {
-            insertDownloadRow(
-                systemDownloadId = -1L,
-                url = url,
-                filename = filename,
-                mimeType = mimeType,
-                contentUri = null,
-                totalBytes = totalBytes,
-                downloadedBytes = 0L,
-                status = DownloadEntity.STATUS_FAILED,
-            )
-            DownloadOutcome.Failed(filename)
-        }
-    }
-
     private suspend fun streamNewHttpDownload(
         url: String,
         filename: String,
@@ -556,7 +501,16 @@ class CorsacDownloadManager(
         userAgent: String?,
         referer: String?,
         cookie: String?,
-    ): DownloadOutcome {
+        isPrivate: Boolean,
+    ): DownloadOutcome = withContext(ioDispatcher) {
+        val preflight = evaluateAvailableStorage(totalBytes, availableStorageBytesProvider())
+        if (!preflight.hasEnoughSpace) {
+            return@withContext DownloadOutcome.InsufficientStorage(
+                filename = filename,
+                requiredBytes = preflight.requiredBytes,
+                availableBytes = preflight.availableBytes,
+            )
+        }
         val dao = database.downloadDao()
         val rowId = insertDownloadRow(
             systemDownloadId = -1L,
@@ -582,8 +536,15 @@ class CorsacDownloadManager(
             allowPauseResume = true,
         )
         var httpResponse: HttpStreamResponse? = null
-        return try {
-            val response = httpStreamOpener(url, 0L, userAgent, referer, cookie)
+        try {
+            val response = openHttpStream(
+                url = url,
+                rangeStart = 0L,
+                userAgent = userAgent,
+                referer = referer,
+                cookie = cookie,
+                isPrivate = isPrivate,
+            )
             httpResponse = response
             if (response.responseCode != HttpURLConnection.HTTP_OK &&
                 response.responseCode != HttpURLConnection.HTTP_PARTIAL
@@ -591,15 +552,21 @@ class CorsacDownloadManager(
                 staging.delete()
                 dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
                 DownloadNotificationController.showFailed(appContext, rowId, filename)
-                return DownloadOutcome.Failed(filename)
+                return@withContext DownloadOutcome.Failed(filename)
+            }
+            val resolvedMime = mimeType ?: response.mimeType
+            val resolvedFilename = if (response.contentDisposition != null || (mimeType == null && resolvedMime != null)) {
+                FilenameSanitizer.resolveFilename(url, response.contentDisposition, resolvedMime)
+            } else {
+                filename
             }
             val resolvedTotal = if (response.contentLength > 0L) response.contentLength else totalBytes
             val storageCheck = evaluateAvailableStorage(resolvedTotal, availableStorageBytesProvider())
             if (!storageCheck.hasEnoughSpace) {
                 dao.updateStatus(rowId, DownloadEntity.STATUS_FAILED)
-                DownloadNotificationController.showFailed(appContext, rowId, filename)
-                return DownloadOutcome.InsufficientStorage(
-                    filename = filename,
+                DownloadNotificationController.showFailed(appContext, rowId, resolvedFilename)
+                return@withContext DownloadOutcome.InsufficientStorage(
+                    filename = resolvedFilename,
                     requiredBytes = storageCheck.requiredBytes,
                     availableBytes = storageCheck.availableBytes,
                 )
@@ -611,8 +578,8 @@ class CorsacDownloadManager(
                 append = false,
                 initialBytes = 0L,
                 totalBytes = resolvedTotal,
-                filename = filename,
-                mimeType = mimeType,
+                filename = resolvedFilename,
+                mimeType = resolvedMime,
                 control = control,
             )
         } catch (_: Exception) {
@@ -978,38 +945,109 @@ class CorsacDownloadManager(
         }
     }
 
-    private fun openHttpUrlConnection(
+    private fun openHttpStream(
         url: String,
         rangeStart: Long,
         userAgent: String?,
         referer: String?,
         cookie: String?,
+        isPrivate: Boolean,
     ): HttpStreamResponse {
-        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
-            connectTimeout = CONNECT_TIMEOUT_MS
-            readTimeout = READ_TIMEOUT_MS
-            instanceFollowRedirects = true
-            if (rangeStart > 0L) {
-                setRequestProperty("Range", "bytes=$rangeStart-")
-            }
-            if (!userAgent.isNullOrBlank()) {
-                setRequestProperty("User-Agent", userAgent)
-            }
-            if (!referer.isNullOrBlank()) {
-                setRequestProperty("Referer", referer)
-            }
-            if (!cookie.isNullOrBlank()) {
-                setRequestProperty("Cookie", cookie)
-            }
-            connect()
+        val override = httpStreamOpener
+        if (override != null) {
+            return override(url, rangeStart, userAgent, referer, cookie)
         }
-        val code = connection.responseCode
-        val contentLength = connection.getHeaderField("Content-Length")?.trim()?.toLongOrNull() ?: -1L
+        return openGeckoWebStream(
+            url = url,
+            rangeStart = rangeStart,
+            userAgent = userAgent,
+            referer = referer,
+            cookie = cookie,
+            isPrivate = isPrivate,
+        )
+    }
+
+    internal fun buildGeckoWebRequest(
+        url: String,
+        rangeStart: Long,
+        userAgent: String?,
+        referer: String?,
+        cookie: String?,
+    ): WebRequest {
+        val builder = WebRequest.Builder(url)
+            .method("GET")
+            .cacheMode(WebRequest.CACHE_MODE_NO_STORE)
+        if (rangeStart > 0L) {
+            builder.header("Range", "bytes=$rangeStart-")
+        }
+        if (!userAgent.isNullOrBlank()) {
+            builder.header("User-Agent", userAgent)
+        }
+        if (!referer.isNullOrBlank()) {
+            builder.referrer(referer)
+        }
+        if (!cookie.isNullOrBlank()) {
+            builder.header("Cookie", cookie)
+        }
+        return builder.build()
+    }
+
+    private fun getOrCreateWebExecutor(runtime: GeckoRuntime): GeckoWebExecutor =
+        synchronized(webExecutorLock) {
+            val current = cachedExecutor
+            if (current != null && cachedRuntime === runtime) {
+                current
+            } else {
+                GeckoWebExecutor(runtime).also { created ->
+                    cachedRuntime = runtime
+                    cachedExecutor = created
+                }
+            }
+        }
+
+    private fun openGeckoWebStream(
+        url: String,
+        rangeStart: Long,
+        userAgent: String?,
+        referer: String?,
+        cookie: String?,
+        isPrivate: Boolean,
+    ): HttpStreamResponse {
+        val request = buildGeckoWebRequest(
+            url = url,
+            rangeStart = rangeStart,
+            userAgent = userAgent,
+            referer = referer,
+            cookie = cookie,
+        )
+        val flags = if (isPrivate) {
+            GeckoWebExecutor.FETCH_FLAGS_PRIVATE
+        } else {
+            GeckoWebExecutor.FETCH_FLAGS_NONE
+        }
+        val webResponse = geckoWebFetcher?.invoke(request, flags)
+            ?: runtimeProvider()?.let { runtime ->
+                getOrCreateWebExecutor(runtime)
+                    .fetch(request, flags)
+                    .poll(CONNECT_TIMEOUT_MS.toLong())
+            }
+            ?: throw IOException("GeckoWebExecutor unavailable")
+        webResponse.setReadTimeoutMillis(READ_TIMEOUT_MS.toLong())
+        val headers = webResponse.headers
+        val contentLength = findHeader(headers, "content-length")?.trim()?.toLongOrNull() ?: -1L
+        val mimeType = findHeader(headers, "content-type")
+            ?.substringBefore(';')
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+        val contentDisposition = findHeader(headers, "content-disposition")
+        val bodyStream = webResponse.body ?: ByteArrayInputStream(ByteArray(0))
         return HttpStreamResponse(
-            responseCode = code,
+            responseCode = webResponse.statusCode,
             contentLength = contentLength,
-            inputStream = connection.inputStream,
-            closeable = { connection.disconnect() },
+            inputStream = bodyStream,
+            closeable = { runCatching { webResponse.body?.close() } },
+            mimeType = mimeType,
+            contentDisposition = contentDisposition,
         )
     }
 

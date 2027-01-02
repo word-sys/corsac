@@ -635,11 +635,13 @@ class BrowserActivity :
                 ) {
                     val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
                     val userAgent = activeSession?.session?.settings?.userAgentOverride
+                    val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
                     lifecycleScope.launch {
                         val outcome = ensureDownloadManager().handleExternalResponse(
                             response = response,
                             referer = referer,
                             userAgent = userAgent,
+                            isPrivate = isPrivate,
                         )
                         if (outcome != null && !isDestroyed) {
                             presentDownloadOutcome(outcome)
@@ -2730,11 +2732,13 @@ class BrowserActivity :
             runWithStoragePermission {
                 val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
                 val userAgent = activeSession?.session?.settings?.userAgentOverride
+                val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
                 lifecycleScope.launch {
                     val outcome = ensureDownloadManager().enqueueUrlDownload(
                         url = url,
                         referer = referer,
                         userAgent = userAgent,
+                        isPrivate = isPrivate,
                     )
                     if (!isDestroyed) {
                         presentDownloadOutcome(outcome)
@@ -2807,11 +2811,13 @@ class BrowserActivity :
             runWithStoragePermission {
                 val referer = activeSession?.state?.url?.takeIf { it.isNotBlank() }
                 val userAgent = activeSession?.session?.settings?.userAgentOverride
+                val isPrivate = tabManager.tabStore.activeTab()?.isPrivate == true
                 lifecycleScope.launch {
                     val outcome = ensureDownloadManager().enqueueImageDownload(
                         url = url,
                         referer = referer,
                         userAgent = userAgent,
+                        isPrivate = isPrivate,
                     )
                     if (!isDestroyed) {
                         presentDownloadOutcome(outcome)

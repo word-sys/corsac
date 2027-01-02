@@ -59,7 +59,11 @@ class CorsacApplication : Application() {
     }
     val downloadManager: CorsacDownloadManager by lazy {
         downloadManagerInitialized = true
-        CorsacDownloadManager(this, database)
+        CorsacDownloadManager(
+            context = this,
+            database = database,
+            runtimeProvider = { runtimeManager.getOrCreate() },
+        )
     }
     val bookmarkRepository: BookmarkRepository by lazy {
         BookmarkRepository(database.bookmarkDao())
