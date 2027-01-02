@@ -68,11 +68,13 @@
     @org.mozilla.gecko.annotation.ReflectionTarget <fields>;
 }
 
-# Room database, entities, and generated DAO implementations.
--keep class * extends androidx.room.RoomDatabase { *; }
--keep class io.github.word_sys.corsac.storage.CorsacDatabase* { *; }
--keep class io.github.word_sys.corsac.storage.entity.** { *; }
--keep class io.github.word_sys.corsac.storage.dao.** { *; }
+# Room database subclasses and generated *_Impl constructors resolved reflectively by Room.
+-keep,allowoptimization class * extends androidx.room.RoomDatabase {
+    <init>();
+}
+-keep class io.github.word_sys.corsac.storage.CorsacDatabase_Impl {
+    <init>();
+}
 
 # PreferenceFragmentCompat subclasses and Preference widgets inflated by XML class names.
 -keep public class * extends androidx.preference.PreferenceFragmentCompat {
